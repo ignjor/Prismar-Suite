@@ -83,6 +83,36 @@ export type Database = {
 
         Relationships: []
       }
+
+      tipo_prenda: {
+        Row: {
+          id: string
+          nombre: string
+          /** Plantilla de nombres de medidas; `[]` si no requiere medidas. */
+          medidas: string[]
+          order: number
+          created_at: string
+        }
+
+        Insert: {
+          id?: string
+          nombre: string
+          medidas?: string[]
+          /** Lo asigna el trigger de PostgreSQL con MAX("order") + 1. */
+          order?: number
+          created_at?: string
+        }
+
+        Update: {
+          id?: string
+          nombre?: string
+          medidas?: string[]
+          order?: number
+          created_at?: string
+        }
+
+        Relationships: []
+      }
     }
 
     Views: {
@@ -104,6 +134,13 @@ export type Database = {
       reorder_empresa: {
         Args: {
           p_empresa_id: string
+          p_action: string
+        }
+        Returns: undefined
+      }
+      reorder_tipo_prenda: {
+        Args: {
+          p_tipo_prenda_id: string
           p_action: string
         }
         Returns: undefined

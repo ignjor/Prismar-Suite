@@ -12,6 +12,7 @@ import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
 import { EmpresasPage } from './features/empresas/EmpresasPage'
 import { TallasPage } from './features/tallas/TallasPage'
+import { TiposPrendaPage } from './features/tipos-prenda/TiposPrendaPage'
 import { UsersPage } from './features/users/UsersPage'
 
 /**
@@ -34,11 +35,6 @@ const PENDING_MODULES = [
     title: 'Productos',
     description: 'Administra los productos disponibles para los pedidos.',
   },
-  {
-    path: '/tipos-de-prenda',
-    title: 'Tipos de Prenda',
-    description: 'Define los tipos de prenda y las medidas que utiliza cada uno.',
-  },
 ]
 
 function App() {
@@ -52,6 +48,7 @@ function App() {
         <Route element={<AppShell />}>
           <Route index element={<Navigate to={DEFAULT_ROUTE} replace />} />
           <Route path="/empresas" element={<EmpresasPage />} />
+          <Route path="/tipos-de-prenda" element={<TiposPrendaPage />} />
           <Route path="/tallas" element={<TallasPage />} />
 
           <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
