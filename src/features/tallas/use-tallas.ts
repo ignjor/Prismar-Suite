@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { createTalla, deleteTalla, fetchTallas, updateTalla } from './tallas-api'
+import {
+  createTalla,
+  deleteTalla,
+  fetchTallas,
+  reorderTalla,
+  updateTalla,
+  type TallaReorderAction,
+} from './tallas-api'
 
 /**
  * Las claves incluyen el identificador del usuario para que la caché de una
@@ -42,4 +49,12 @@ export function useUpdateTalla(userId: string | undefined) {
 
 export function useDeleteTalla(userId: string | undefined) {
   return useTallasMutation(userId, (id: string) => deleteTalla(id))
+}
+
+export function useReorderTalla(userId: string | undefined) {
+  return useTallasMutation(
+    userId,
+    (variables: { id: string; action: TallaReorderAction }) =>
+      reorderTalla(variables.id, variables.action),
+  )
 }

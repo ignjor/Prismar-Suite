@@ -6,22 +6,29 @@ import type { Database } from '../../types/database'
 
 type TallaRecord = Database['public']['Tables']['tallas']['Row']
 
-/** Datos que la aplicación necesita de cada talla: solo su identificador y su nombre. */
-export type Talla = Pick<TallaRecord, 'id' | 'nombre'>
+/** Datos que la aplicación necesita de cada talla. */
+export type Talla = Pick<TallaRecord, 'id' | 'nombre' | 'order'>
 
-const TALLA_COLUMNS = 'id, nombre'
+export type TallaReorderAction = 'up' | 'down' | 'first' | 'last'
 
-type ErrorScope = 'load' | 'create' | 'update' | 'delete'
+const TALLA_COLUMNS = 'id, nombre, order'
+
+type ErrorScope = 'load' | 'create' | 'update' | 'delete' | 'reorder'
 
 const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
   load: 'No se pudieron cargar las tallas.',
   create: 'No se pudo crear la talla.',
   update: 'No se pudo actualizar la talla.',
   delete: 'No se pudo eliminar la talla.',
+  reorder: 'No se pudo reordenar la talla.',
 }
 
 function describeTallasError(error: PostgrestError, scope: ErrorScope): string {
   if (error.code === '23505') {
+    if (error.message.includes('tallas_order_unique')) {
+      return 'No se pudo guardar la posición de la talla. Actualiza la lista e inténtalo de nuevo.'
+    }
+
     return 'Ya existe una talla con ese nombre.'
   }
 
@@ -35,6 +42,18 @@ function describeTallasError(error: PostgrestError, scope: ErrorScope): string {
 
   if (error.code === '42501') {
     return 'No tienes permisos para realizar esta operación.'
+  }
+
+  if (error.code === '22023') {
+    return 'La acción de reordenamiento no es válida.'
+  }
+
+  if (error.code === 'P0002') {
+    return 'La talla ya no existe. Actualiza la lista.'
+  }
+
+  if (error.code === 'PGRST202') {
+    return 'La función de reordenamiento no está disponible. Aplica la migración pendiente.'
   }
 
   if (error.code === 'PGRST205' || error.code === '42P01') {
@@ -56,7 +75,7 @@ export async function fetchTallas(): Promise<Talla[]> {
   const { data, error } = await supabase
     .from('tallas')
     .select(TALLA_COLUMNS)
-    .order('nombre', { ascending: true })
+    .order('order', { ascending: true })
 
   if (error) throw new Error(describeTallasError(error, 'load'))
 
@@ -64,6 +83,7 @@ export async function fetchTallas(): Promise<Talla[]> {
   return (data ?? []).map((talla) => ({
     id: talla.id,
     nombre: normalizeUppercaseText(talla.nombre),
+    order: talla.order,
   }))
 }
 
@@ -102,4 +122,16 @@ export async function deleteTalla(id: string): Promise<void> {
   if (!data || data.length === 0) {
     throw new Error('No se pudo eliminar la talla. Puede que no exista o que no tengas permisos.')
   }
+}
+
+export async function reorderTalla(
+  id: string,
+  action: TallaReorderAction,
+): Promise<void> {
+  const { error } = await supabase.rpc('reorder_talla', {
+    p_talla_id: id,
+    p_action: action,
+  })
+
+  if (error) throw new Error(describeTallasError(error, 'reorder'))
 }

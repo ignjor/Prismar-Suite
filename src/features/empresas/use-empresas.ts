@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { createEmpresa, deleteEmpresa, fetchEmpresas, updateEmpresa } from './empresas-api'
+import {
+  createEmpresa,
+  deleteEmpresa,
+  fetchEmpresas,
+  reorderEmpresa,
+  updateEmpresa,
+  type EmpresaReorderAction,
+} from './empresas-api'
 
 /**
  * Las claves incluyen el identificador del usuario para que la caché de una
@@ -42,4 +49,12 @@ export function useUpdateEmpresa(userId: string | undefined) {
 
 export function useDeleteEmpresa(userId: string | undefined) {
   return useEmpresasMutation(userId, (id: string) => deleteEmpresa(id))
+}
+
+export function useReorderEmpresa(userId: string | undefined) {
+  return useEmpresasMutation(
+    userId,
+    (variables: { id: string; action: EmpresaReorderAction }) =>
+      reorderEmpresa(variables.id, variables.action),
+  )
 }

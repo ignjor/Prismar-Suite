@@ -7,8 +7,14 @@ import { canManageBusinessData } from '../auth/roles'
 import { DeleteTallaModal } from './DeleteTallaModal'
 import { TallaFormModal } from './TallaFormModal'
 import { TallasTable } from './TallasTable'
-import type { Talla } from './tallas-api'
-import { useCreateTalla, useDeleteTalla, useTallasQuery, useUpdateTalla } from './use-tallas'
+import type { Talla, TallaReorderAction } from './tallas-api'
+import {
+  useCreateTalla,
+  useDeleteTalla,
+  useReorderTalla,
+  useTallasQuery,
+  useUpdateTalla,
+} from './use-tallas'
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
@@ -57,6 +63,7 @@ export function TallasPage() {
   const createMutation = useCreateTalla(userId)
   const updateMutation = useUpdateTalla(userId)
   const deleteMutation = useDeleteTalla(userId)
+  const reorderMutation = useReorderTalla(userId)
 
   const [searchTerm, setSearchTerm] = useState('')
   const [formTarget, setFormTarget] = useState<{ talla: Talla | null } | null>(null)
@@ -74,7 +81,19 @@ export function TallasPage() {
     )
   }, [tallasQuery.data, normalizedSearch])
 
+  // El orden de los movimientos se calcula sobre la lista completa, no sobre
+  // el subconjunto filtrado por la búsqueda.
+  const orderedIds = useMemo(
+    () => (tallasQuery.data ?? []).map((talla) => talla.id),
+    [tallasQuery.data],
+  )
+
   const isSaving = createMutation.isPending || updateMutation.isPending
+  const isBusy =
+    isSaving ||
+    deleteMutation.isPending ||
+    reorderMutation.isPending ||
+    tallasQuery.isFetching
 
   const handleSave = async (nombre: string) => {
     if (!formTarget) return
@@ -108,6 +127,15 @@ export function TallasPage() {
     }
   }
 
+  const handleMove = async (talla: Talla, action: TallaReorderAction) => {
+    try {
+      await reorderMutation.mutateAsync({ id: talla.id, action })
+      toast.success('Orden de tallas actualizado.')
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No se pudo reordenar la talla.'))
+    }
+  }
+
   const renderPanelContent = () => {
     if (tallasQuery.isPending) {
       return <TallasSkeleton />
@@ -126,7 +154,10 @@ export function TallasPage() {
       return (
         <TallasTable
           tallas={visibleTallas}
+          orderedIds={orderedIds}
           canManage={canManage}
+          isBusy={isBusy}
+          onMove={(talla, action) => void handleMove(talla, action)}
           onEdit={(talla) => setFormTarget({ talla })}
           onDelete={(talla) => setDeleteTarget(talla)}
         />
