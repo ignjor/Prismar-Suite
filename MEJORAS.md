@@ -14,7 +14,7 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 | Estado del árbol de trabajo | Sucio al inicio de la auditoría: `README.md` (contenido eliminado por el usuario), `src/main.tsx` y `src/features/tallas/TallasPage.tsx` con cambios sin commitear. Los dos archivos de código no se modificaron durante la auditoría; `README.md` se reescribió como entregable |
 | Node.js / npm | Node v22.22.3 · npm 10.9.8 |
 | Alcance | Todo el repositorio: `src/`, `supabase/`, configuración Vite/TS/ESLint, dependencias, `.gitignore`, reglas `.clinerules`, Memory Bank y documentación |
-| Acceso a Supabase | Solo clave publicable (`VITE_SUPABASE_PUBLISHABLE_KEY`) del entorno local. Sin `service_role`, sin Supabase CLI instalado, sin `supabase/config.toml` |
+| Acceso a Supabase | En la auditoría: solo clave publicable y sin CLI. Posteriormente se instaló Supabase CLI 3.6.0 y se validó todo en el stack local, sin tocar el remoto (sección 11) |
 | Operaciones sobre datos | Únicamente lecturas HTTP a la API REST y a `/auth/v1/settings`. No se ejecutaron migraciones ni escrituras |
 | Reglas evaluadas | `.clinerules/01-engineering-standards.md` y `.clinerules/02-memory-bank.md` |
 
@@ -43,15 +43,15 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
   2. Las políticas declaradas para `tallas` conceden CRUD completo a cualquier usuario `authenticated` (RLS-01) y el registro público está habilitado (SEC-01).
   3. No existe el modelo de datos del negocio (pedidos, pagos, clientes, cuentas, productos) ni migraciones reproducibles (DATA-01, DATA-05).
   4. No hay pruebas automatizadas ni CI (TEST-01, OPS-01).
-- **Estado de las pruebas:** lint, typecheck y build correctos; `npm audit` sin vulnerabilidades; inexistencia de suite de pruebas en la auditoría. Con posterioridad se añadieron 90 aserciones pgTAP, **no ejecutadas** (ver sección 11).
+- **Estado de las pruebas:** lint, typecheck y build correctos; `npm audit` sin vulnerabilidades; la auditoría no tenía suite. Con posterioridad se añadieron y ejecutaron **90 aserciones pgTAP** y **41 comprobaciones de integración de `admin-users`**, todas aprobadas en local (sección 11).
 
 ### 2.1 Tabla resumen de hallazgos
 
 | ID | Categoría | Hallazgo | Severidad | Estado |
 |---|---|---|---|---|
 | SEC-01 | Seguridad / Auth | Registro público de cuentas habilitado en Supabase Auth | Alta | Resuelto por configuración externa; verificado 2026-12-12 |
-| AUTH-01 | Autenticación/Autorización | RBAC inexistente: solo se comprueba que exista sesión | Alta | Corregido en repositorio; pendiente de aplicar y validar |
-| RLS-01 | RLS | Políticas de `tallas` permisivas para todo rol `authenticated` | Alta | Corregido en repositorio; pendiente de aplicar y validar |
+| AUTH-01 | Autenticación/Autorización | RBAC inexistente: solo se comprueba que exista sesión | Alta | Implementado y validado en local; pendiente remoto |
+| RLS-01 | RLS | Políticas de `tallas` permisivas para todo rol `authenticated` | Alta | Implementado y validado en local; pendiente remoto |
 | AUTH-02 | Autenticación | Carrera entre `getSession()` y `onAuthStateChange` | Media | Pendiente |
 | AUTH-03 | Autenticación | Sin recuperación de contraseña ni tratamiento global de sesión expirada | Media | Pendiente |
 | SEC-02 | Seguridad | Sin cabeceras de seguridad ni CSP en el repositorio | Media | Pendiente |
@@ -65,8 +65,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 | ARCH-03 | Arquitectura | Ausencia de Error Boundary | Media | Pendiente |
 | ARCH-04 | Arquitectura | Adaptador Zod–React Hook Form propio con soporte limitado | Media | Pendiente |
 | PERF-01 | Rendimiento | Bundle único de 688,61 kB sin división por rutas | Media | Pendiente |
-| TEST-01 | Pruebas | Sin framework ni pruebas automatizadas | Media | Parcial: pgTAP de BD preparado; sin pruebas de frontend |
-| TEST-02 | Pruebas | Sin verificación de RLS ni de autorización | Media | Parcial: 90 aserciones pgTAP preparadas, no ejecutadas |
+| TEST-01 | Pruebas | Sin framework ni pruebas automatizadas | Media | 90 pruebas pgTAP aprobadas en local; sin pruebas de frontend |
+| TEST-02 | Pruebas | Sin verificación de RLS ni de autorización | Media | 90 pgTAP + 41 comprobaciones de Edge aprobadas en local; remoto pendiente |
 | OPS-01 | Operaciones | Sin CI/CD | Media | Pendiente |
 | OPS-02 | Operaciones | Sin configuración de despliegue ni rewrite SPA | Media | Pendiente |
 | DOC-01 | Documentación | El README en `HEAD` describía módulos y RBAC inexistentes | Media | Corregido en repositorio (README actualizado) |
@@ -88,8 +88,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 | SEC-03 | Seguridad | Sesión persistida en `localStorage` sin controles compensatorios | Informativa | Pendiente |
 | SEC-04 | Seguridad | Sin MFA ni política de contraseñas en la aplicación | Informativa | Pendiente |
 | DEP-03 | Dependencias | 254 dependencias y devtools experimentales para una SPA mínima | Informativa | Pendiente |
-| OPS-04 | Operaciones | Migraciones y Edge Function pendientes de aplicar/desplegar | Media | Pendiente |
-| SEC-05 | Seguridad | JWT vigente tras eliminación o cambio de rol | Informativa | Mitigado en diseño |
+| OPS-04 | Operaciones | Migraciones y Edge Function pendientes de aplicar/desplegar | Media | Aplicado y probado en local; remoto pendiente |
+| SEC-05 | Seguridad | JWT vigente tras eliminación o cambio de rol | Informativa | Validado en local: 401/403 sin autorización |
 
 ---
 
@@ -841,17 +841,17 @@ Los incumplimientos de Engineering Standards se concentran en seguridad y prueba
 | Hallazgo | Estado tras la entrega | Fecha | Archivos y migraciones | Pruebas relacionadas | Evidencia |
 |---|---|---|---|---|---|
 | SEC-01 | Resuelto por configuración externa (no modificada por este cambio) | 2026-12-12 | — | — | `GET /auth/v1/settings` devuelve `disable_signup: true` y `mailer_autoconfirm: false` |
-| AUTH-01 | Corregido en repositorio; sin aplicar ni validar en remoto | 2026-12-12 | `20261212000000_create_users_rbac.sql`, `src/features/auth/*`, `src/App.tsx`, `src/components/AppShell.tsx`, `src/components/navigation.ts`, `supabase/functions/admin-users/*` | `02_rls_users`, `03_rls_tallas`, `04_admin_guardrails` | `tsc -b`, lint y build correctos; pgTAP no ejecutado (sin CLI/Docker) |
-| RLS-01 | Corregido en repositorio; sin aplicar ni validar en remoto | 2026-12-12 | `20261212000100_secure_tallas_rls.sql` | `03_rls_tallas` (17 aserciones) | Migración versionada; pruebas preparadas, no ejecutadas |
+| AUTH-01 | Implementado y validado en local; pendiente aplicar/validar en remoto | 2026-12-12 | `20261212000000_create_users_rbac.sql`, `src/features/auth/*`, `src/App.tsx`, `src/components/AppShell.tsx`, `src/components/navigation.ts`, `supabase/functions/admin-users/*` | `02_rls_users`, `03_rls_tallas`, `04_admin_guardrails`; integración `admin-users` | 90/90 pgTAP PASS; 41/41 comprobaciones de Edge PASS; lint, `tsc -b` y build correctos |
+| RLS-01 | Implementado y validado en local; pendiente aplicar/validar en remoto | 2026-12-12 | `20261212000100_secure_tallas_rls.sql` | `03_rls_tallas` (17 aserciones) | 17/17 PASS; matriz verificada en PostgreSQL local |
 | DATA-02 | Parcialmente corregido (solo Tallas) | 2026-12-12 | `src/features/tallas/tallas-api.ts` | Pendiente de prueba de integración | `UPDATE`/`DELETE` encadenan `.select('id')` y fallan con 0 filas |
 | ARCH-02 | Corregido en repositorio | 2026-12-12 | `src/App.tsx`, `src/components/navigation.ts` | Verificación estática | Rutas declaradas explícitamente; el menú ya no genera URLs |
-| TEST-01 | Parcial: pruebas de BD preparadas; sin pruebas de frontend | 2026-12-12 | `supabase/tests/database/*`, `package.json` | 90 aserciones pgTAP | No ejecutadas |
-| TEST-02 | Parcial: verificación de RLS escrita, no ejecutada | 2026-12-12 | `supabase/tests/database/*` | 90 aserciones | No ejecutadas |
+| TEST-01 | 90 pgTAP aprobadas en local; sin pruebas de frontend | 2026-12-12 | `supabase/tests/database/*`, `supabase/tests/edge/*`, `package.json` | 90 pgTAP + 41 Edge | `Result: PASS`; integración local 41/41 |
+| TEST-02 | 90 pgTAP + 41 comprobaciones de Edge aprobadas en local; remoto pendiente | 2026-12-12 | `supabase/tests/database/*`, `supabase/tests/edge/*` | 90 pgTAP + 41 Edge | RLS y autorización verificadas en el stack local |
 | DOC-01 | Corregido en repositorio | 2026-12-12 | `README.md` | Revisión documental | README actualizado con RBAC, RLS, Edge Function y bootstrap |
 | DOC-02 | Corregido en repositorio | 2026-12-12 | `memory-bank/*` | Revisión documental | Memoria con el estado verificado |
 | CACHE-01 | Parcial | 2026-12-12 | `src/features/auth/AuthProvider.tsx` | Revisión de código | Limpieza de caché al cambiar de usuario, además del cierre de sesión |
-| OPS-04 (nuevo) | Pendiente | 2026-12-12 | Migraciones y Edge Function | — | Nada se aplicó ni desplegó: el proyecto remoto sigue sin `public.users` y con las políticas antiguas |
-| SEC-05 (nuevo) | Mitigado en diseño | 2026-12-12 | `current_app_role()`, `AuthProvider` | Pendiente de prueba con sesión real | Un JWT vigente puede sobrevivir a la eliminación; el rol/perfil se consultan en BD y el cliente bloquea cuentas sin perfil |
+| OPS-04 (nuevo) | Local aplicado y probado; remoto pendiente | 2026-12-12 | Migraciones y Edge Function | 90 pgTAP + 41 Edge | Migraciones aplicadas con `db reset --local`; función servida localmente con `verifyJWT: true`; remoto intacto |
+| SEC-05 (nuevo) | Validado en local | 2026-12-12 | `current_app_role()`, `AuthProvider`, `admin-users` | Integración `admin-users` | Rol degradado: JWT vigente recibe 403; cuenta Auth eliminada: 401/403; perfil eliminado: 403 |
 
 ### 11.2 Detalle de AUTH-01 y RLS-01
 
@@ -864,12 +864,19 @@ Los incumplimientos de Engineering Standards se concentran en seguridad y prueba
 - Edge Function `admin-users` con JWT, exigencia de rol Admin, validación Zod y cliente privilegiado solo en servidor.
 - Tallas: la UI oculta acciones a User y RLS las deniega en la base de datos.
 
-**AUTH-01 — no validado:**
+**AUTH-01 — validado en local (2026-12-12):**
 
-- Las migraciones no se aplicaron al proyecto remoto.
-- La Edge Function no se desplegó.
-- No se probó el login ni el CRUD con cuentas reales de cada rol.
-- Las 90 aserciones pgTAP no se ejecutaron (Supabase CLI ausente y Docker no operativo).
+- Stack Supabase local arrancado; migraciones aplicadas con `db reset --local`.
+- 90/90 aserciones pgTAP aprobadas.
+- 41/41 comprobaciones de integración de `admin-users` aprobadas con cuentas temporales.
+- Un JWT vigente pierde permisos al degradar el rol (403), al eliminar la cuenta Auth (401/403) y al eliminar solo el perfil (403).
+- Autodegradación, autoeliminación y eliminación/degradación del último Admin están bloqueadas (Edge y trigger de BD).
+
+**Pendiente en remoto:**
+
+- Aplicar las migraciones y desplegar `admin-users` con autorización explícita.
+- Ejecutar las pruebas contra el proyecto remoto y el bootstrap del primer Admin.
+- `public.empresas` no existe en local: su política condicional no se validó sobre una tabla real.
 
 **RLS-01 — matriz aplicada en la migración:**
 
@@ -886,13 +893,28 @@ En PostgreSQL, una política `USING` que no coincide con ninguna fila hace que `
 
 | Comprobación | Resultado |
 |---|---|
+| Node.js / npm | v22.22.3 · 10.9.8 |
+| Supabase CLI | 3.6.0 instalada como devDependency |
+| Docker | 29.10.1 operativo |
+| `npx supabase start` | Correcto; stack local en `127.0.0.1:54321/54322` |
+| `npx supabase db reset --local` | Correcto; 4 migraciones aplicadas en orden |
+| `npx supabase test db` | **90/90 PASS**, `Result: PASS` |
+| Integración `admin-users` | **41/41 PASS** |
+| Compensaciones de fallos parciales | Revisadas en código; no se inyectaron fallos |
 | `npm run lint` | Correcto, exit code 0 |
 | `npx tsc -b` | Correcto, exit code 0 |
-| `npm run build` | Correcto; JS 710,82 kB (gzip 206,61 kB), CSS 18,34 kB |
-| `supabase test db` | No ejecutado: CLI no instalado |
-| Docker | CLI presente; daemon no disponible |
-| Pruebas de interfaz | No realizadas: sin credenciales reales |
-| Migraciones remotas / despliegues | No realizados |
+| `npm run build` | Correcto; JS 710,80 kB (gzip 206,60 kB), CSS 18,34 kB |
+| `public.empresas` | No existe en local; políticas condicionales no validadas sobre tabla real |
+| Pruebas manuales de interfaz | **No realizadas** (sin navegador/cuentas visuales) |
+| Migraciones remotas / despliegues | **No realizados** |
+
+### 11.4 Problemas encontrados y correcciones
+
+1. **CLI 3.6 no soporta `[inbucket]`.** Se sustituyó por `[local_smtp]` y se movieron las opciones de signup al esquema vigente. No se alteró ninguna configuración remota.
+2. **`has_check` de pgTAP 3.36 no acepta el nombre de la restricción.** La prueba 01 usaba una firma inexistente. Se reemplazaron las cinco comprobaciones por consultas exactas a `pg_constraint`, manteniendo las 41 aserciones y la cobertura.
+3. **Expectativa 403 frente a 401 tras eliminar la cuenta Auth.** Supabase invalida el token al borrar la cuenta; la función responde 401. Se aceptó 401/403 como resultado seguro y se añadió una prueba específica de perfil eliminado con JWT válido, que exige 403. No se debilitó ninguna comprobación de seguridad.
+4. **Cuentas de prueba temporales.** El script elimina Manager/User/temporales en `finally`; conserva un único Admin local para futuras pruebas. No se usaron cuentas ni claves remotas.
+5. **Pruebas pgTAP no idempotentes con datos previos.** Al conservar el Admin local, los conteos de perfiles y las pruebas del último Admin fallaban en una segunda ejecución. Se añadió aislamiento dentro de la transacción: el trigger del último Admin se desactiva solo durante la limpieza, se eliminan los datos previos y se reactiva antes de las aserciones; el `rollback` restaura el estado local. No se eliminó ni relajó ninguna aserción: secuencia final `admin-users` (41 PASS) → pgTAP (90 PASS).
 
 **Ninguna corrección se considera validada en el proyecto remoto hasta aplicar las migraciones, desplegar `admin-users` y superar las pruebas con las cuentas de cada rol.**
 

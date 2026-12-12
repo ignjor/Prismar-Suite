@@ -7,6 +7,13 @@ set search_path = public, extensions;
 
 select plan(15);
 
+-- Aislamiento: los datos previos del stack local no deben alterar las
+-- aserciones. La transacción termina en rollback y los restaura.
+alter table public.users disable trigger users_enforce_last_admin;
+delete from auth.users;
+delete from public.tallas;
+alter table public.users enable trigger users_enforce_last_admin;
+
 insert into auth.users (instance_id, id, aud, role, email) values
   ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated', 'admin1@prismar.test'),
   ('00000000-0000-0000-0000-000000000000', '22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', 'manager@prismar.test'),

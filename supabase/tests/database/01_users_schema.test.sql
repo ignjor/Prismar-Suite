@@ -28,11 +28,61 @@ select col_not_null('public', 'users', 'email', 'email es obligatorio');
 
 -- Restricciones ------------------------------------------------------------
 
-select has_check('public', 'users', 'users_role_check', 'Restringe los roles admitidos');
-select has_check('public', 'users', 'users_nombre_check', 'Valida el nombre');
-select has_check('public', 'users', 'users_apellido_check', 'Valida el apellido');
-select has_check('public', 'users', 'users_email_canonical_check', 'Exige email normalizado');
-select has_check('public', 'users', 'users_email_format_check', 'Valida el formato del email');
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint con
+    join pg_catalog.pg_class c on c.oid = con.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'users'
+      and con.conname = 'users_role_check' and con.contype = 'c'
+  ),
+  'Restringe los roles admitidos'
+);
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint con
+    join pg_catalog.pg_class c on c.oid = con.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'users'
+      and con.conname = 'users_nombre_check' and con.contype = 'c'
+  ),
+  'Valida el nombre'
+);
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint con
+    join pg_catalog.pg_class c on c.oid = con.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'users'
+      and con.conname = 'users_apellido_check' and con.contype = 'c'
+  ),
+  'Valida el apellido'
+);
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint con
+    join pg_catalog.pg_class c on c.oid = con.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'users'
+      and con.conname = 'users_email_canonical_check' and con.contype = 'c'
+  ),
+  'Exige email normalizado'
+);
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint con
+    join pg_catalog.pg_class c on c.oid = con.conrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'users'
+      and con.conname = 'users_email_format_check' and con.contype = 'c'
+  ),
+  'Valida el formato del email'
+);
 select has_index('public', 'users', 'users_email_unique', 'El correo es único');
 
 select has_fk('public', 'users', 'public.users tiene clave foránea');

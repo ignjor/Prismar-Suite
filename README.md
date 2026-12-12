@@ -16,10 +16,10 @@ Los riesgos y su estado se detallan en [`MEJORAS.md`](./MEJORAS.md).
 | Base de datos | PostgreSQL gestionado por Supabase. Tablas: `public.users`, `public.tallas`, `public.empresas` |
 | Autenticación | Supabase Auth (email + contraseña). Registro público **deshabilitado** |
 | Autorización | RBAC de tres roles respaldado por RLS y una Edge Function administrativa |
-| Estado | RBAC implementado en repositorio; migraciones y Edge Function **pendientes de aplicar/desplegar** |
+| Estado | RBAC implementado y **validado en local**; migraciones y Edge Function **pendientes de aplicar/desplegar en remoto** |
 | Rama de trabajo | `development` |
 
-> **Alcance de esta entrega:** el código, las migraciones versionadas, la Edge Function y las pruebas están en el repositorio. **No se ejecutaron migraciones ni despliegues sobre el proyecto remoto.** Las secciones de estado distinguen lo comprobado de lo pendiente.
+> **Alcance de esta entrega:** el código, las migraciones versionadas, la Edge Function y las pruebas están en el repositorio. El stack local de Supabase se levantó y validó (90 aserciones pgTAP y 41 comprobaciones de `admin-users`). **No se ejecutaron migraciones ni despliegues sobre el proyecto remoto.**
 
 ## Descripción general
 
@@ -549,44 +549,94 @@ Sesiones vigentes:
 
 ### Riesgos residuales
 
-- **Migraciones y Edge Function pendientes de aplicar/desplegar en el proyecto remoto.** Hasta entonces, el proyecto remoto conserva las políticas anteriores de `tallas`.
-- **`public.empresas`:** estructura real no verificada y sin DDL versionado; la migración de políticas es condicional.
-- **`public.users` sin probar contra el proyecto remoto:** la tabla no existía en la verificación de solo lectura del 2026-12-12.
-- **Revocación de sesiones:** un JWT vigente puede sobrevivir a un cambio de rol o a la eliminación de la cuenta hasta expirar; el rol efectivo y el perfil sí se consultan en la base de datos.
-- **Bootstrap del primer Admin:** requiere un procedimiento manual autorizado (ver más abajo).
+- **Validación remota pendiente:** las migraciones y la Edge Function se validaron en local, pero **no se aplicaron ni desplegaron en el proyecto remoto**. Hasta hacerlo, el remoto conserva las políticas anteriores de `tallas` y no tiene `public.users`.
+- **`public.empresas`:** no existe en el esquema local creado por las migraciones; su migración condicional fue un no-op y **sus políticas no se validaron sobre una tabla real**. Tampoco se verificó su estructura remota.
+- **Revocación de sesiones:** al eliminar la cuenta Auth, Supabase invalida el token y la función responde 401; con un perfil eliminado pero la cuenta Auth vigente, la función responde 403. En ambos casos la sesión queda sin autorización efectiva.
+- **Bootstrap del primer Admin:** requiere un procedimiento manual autorizado (ver más abajo). El entorno local conserva `rbac-local-admin@prismar.test` para pruebas.
 - **Acceso bloqueado hasta migrar:** el frontend exige un perfil válido. Si se despliega esta versión antes de aplicar `20261212000000_create_users_rbac.sql` y crear el primer perfil Admin, todas las cuentas verán la pantalla de acceso no autorizado. Aplica la migración y ejecuta el bootstrap en la misma ventana de despliegue.
 - **Caché de esquema de PostgREST:** tras aplicar el DDL, si la API no reconoce `public.users`, fuerza la recarga con `notify pgrst, 'reload schema';` o espera la recarga automática.
 - **Cabeceras de seguridad, CI/CD, recuperación de contraseña, MFA y suite de frontend:** siguen pendientes (ver `MEJORAS.md`).
 
 ## Pruebas y verificación
 
-### Pruebas pgTAP preparadas
+### Entorno local utilizado
 
-| Archivo | Contenido | Aserciones |
-|---|---|---|
-| `01_users_schema.test.sql` | Tabla, tipos, PK, FK y cascada, restricciones, índices, funciones, triggers, RLS, políticas y privilegios | 41 |
-| `02_rls_users.test.sql` | Lectura propia, lectura global de Admin, denegación para Manager/User, cuenta sin perfil, escrituras denegadas, `anon` | 17 |
-| `03_rls_tallas.test.sql` | CRUD por rol, 0 filas en escrituras de User, catálogo intacto, `anon` y privilegios | 17 |
-| `04_admin_guardrails.test.sql` | Unicidad y formato del correo, roles inválidos, último Admin (borrar/degradar), cascada desde Auth | 15 |
+| Dato | Valor |
+|---|---|
+| Node.js / npm | v22.22.3 · 10.9.8 |
+| Supabase CLI | 3.6.0 (devDependency) |
+| Docker | 29.10.1 |
+| API / DB local | `http://127.0.0.1:54321` · `127.0.0.1:54322` |
+| Comandos | `supabase start`, `supabase status`, `supabase db reset --local`, `supabase test db` |
 
-Total: **90 aserciones** preparadas. Se ejecutan con `supabase test db` sobre un entorno local (nunca contra producción).
+La CLI 3.6 avisa de que `--local` es redundante y se eliminará en v4; se mantuvo para dejar explícito que el destino era local. No se ejecutó `link`, `db push`, `migration up`, `functions deploy` ni ningún comando contra el proyecto remoto.
 
-### Estado de ejecución
+### Pruebas pgTAP ejecutadas
+
+| Archivo | Contenido | Aserciones | Resultado |
+|---|---|---|---|
+| `01_users_schema.test.sql` | Tabla, tipos, PK, FK y cascada, restricciones, índices, funciones, triggers, RLS, políticas y privilegios | 41 | PASS |
+| `02_rls_users.test.sql` | Lectura propia, lectura global de Admin, denegación para Manager/User, cuenta sin perfil, escrituras denegadas, `anon` | 17 | PASS |
+| `03_rls_tallas.test.sql` | CRUD por rol, 0 filas en escrituras de User, catálogo intacto, `anon` y privilegios | 17 | PASS |
+| `04_admin_guardrails.test.sql` | Unicidad y formato del correo, roles inválidos, último Admin (borrar/degradar), cascada desde Auth | 15 | PASS |
+
+**Resultado real:** `Files=4, Tests=90`, **90 aprobadas, 0 fallidas**, `Result: PASS`.
+
+Las pruebas aíslan los datos dentro de la transacción y terminan en `rollback`: pueden ejecutarse después de la integración de `admin-users` sin que el Admin local altere los conteos. El trigger del último Admin se desactiva solo durante la limpieza del setup y se reactiva antes de las aserciones; no se reduce ninguna comprobación. Secuencia final ejecutada: integración **41 PASS** → pgTAP **90 PASS**.
+
+Verificación directa del esquema local:
+
+- `public.users` y `public.tallas` existen.
+- `public.empresas` **no existe** en local: la migración condicional fue un no-op y sus políticas no se validaron sobre una tabla real.
+- Políticas presentes: 4 en `tallas` y 1 en `users`.
+- Triggers: `users_enforce_last_admin`, `users_set_updated_at`.
+- `current_app_role`: `SECURITY DEFINER` y `search_path=""`.
+- Grants: `authenticated` puede `SELECT` en `users` y CRUD en `tallas`, pero no `INSERT` en `users`; `anon` no tiene acceso.
+
+### Integración de la Edge Function `admin-users`
+
+Script reproducible sin dependencias: `supabase/tests/edge/admin-users.local.mjs` (`npm run test:functions:local`). Solo se ejecuta si `SUPABASE_URL` es `127.0.0.1:54321`/`localhost`; crea cuentas temporales y las elimina al final. Conserva un único Admin local (`rbac-local-admin@prismar.test`) para pruebas posteriores.
+
+Para elegir una contraseña local con la que probar la interfaz, exporta `PRISMAR_LOCAL_ADMIN_PASSWORD` antes de ejecutar el script; si no se define, se genera una aleatoria. No se versiona ninguna contraseña:
+
+```powershell
+$env:PRISMAR_LOCAL_ADMIN_PASSWORD = '<clave-local-elegida>'
+npm run test:functions:local
+```
+
+**Resultado real: 41 PASS, 0 FAIL.** Casos comprobados:
+
+| Caso | Resultado |
+|---|---|
+| Solicitud sin `Authorization` | 401 del relay (`UNAUTHORIZED_NO_AUTH_HEADER`) |
+| Login local de Admin, Manager y User | Correcto |
+| Manager/User listan, crean o eliminan usuarios | 403 |
+| Admin lista, crea, edita y elimina usuarios | Correcto (200/201) |
+| Correo duplicado | 409 `email_taken` |
+| Rol desconocido, campo extra o acción inválida | 400 |
+| Cambio de nombre, correo, rol y contraseña | Correcto; sin exponer la contraseña |
+| Contraseña anterior tras el cambio | Rechazada |
+| Login con correo y contraseña nuevos | Correcto |
+| Edición sin contraseña | Conserva la contraseña actual |
+| Degradar un Admin y reutilizar su JWT | 403: el rol de BD manda, no el JWT |
+| Eliminar la cuenta Auth y reutilizar su JWT | 401/403: sin autorización efectiva |
+| Eliminar solo el perfil y reutilizar un JWT válido | 403 |
+| Admin intenta eliminar su cuenta / cambiar su propio rol | 403 `self_delete` / `self_role_change` |
+| Limpieza de cuentas temporales | Correcta |
+
+El runtime local confirma `verifyJWT: true` para `admin-users`; no se usó `--no-verify-jwt`. Las compensaciones de creación y cambio de correo se revisaron en código, pero **no se inyectaron fallos parciales** para forzarlas; quedan pendientes de una prueba de fault injection.
+
+### Lint, TypeScript y build
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
 | Lint | `npm run lint` | Correcto (exit code 0) |
 | Typecheck | `npx tsc -b` | Correcto (exit code 0) |
-| Build | `npm run build` | Correcto. 2.510 módulos; JS 710,82 kB (gzip 206,61 kB); CSS 18,34 kB. Aviso de chunk > 500 kB |
-| Pruebas pgTAP | `npm run test:db` | **No ejecutadas**: Supabase CLI no está instalado y el daemon de Docker no está disponible en el entorno |
-| Pruebas de la Edge Function | — | **No ejecutadas**: la función no está desplegada y no hay Deno/Supabase local operativo |
-| Verificación manual de la interfaz | — | **No realizada**: no se dispone de credenciales de una cuenta real |
+| Build | `npm run build` | Correcto. 2.510 módulos; JS 710,80 kB (gzip 206,60 kB); CSS 18,34 kB. Aviso de chunk > 500 kB |
 
-No se afirma que las pruebas de base de datos hayan pasado: están escritas pero requieren el entorno local.
+### Verificación manual de interfaz
 
-### Verificaciones de interfaz pendientes
-
-Login, restauración de sesión, menú por rol, rutas protegidas, Tallas de solo lectura para User, CRUD para Manager y Admin, Gestionar usuarios solo para Admin, modales de alta/edición/eliminación, actualización de caché y cierre de sesión. Deben comprobarse con cuentas de los tres roles una vez aplicadas las migraciones y desplegada la función.
+**No realizada**: no se automatizó un navegador ni se probó el login visual. Quedan pendientes: login, restauración de sesión, menú por rol, rutas protegidas, Tallas de solo lectura para User, CRUD para Manager/Admin, Gestionar usuarios solo para Admin, modales, caché y cierre de sesión.
 
 ## Instalación y configuración
 
@@ -604,7 +654,9 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-`VITE_SUPABASE_PUBLISHABLE_KEY` es la clave pública. **Nunca** debe usarse `service_role` en variables `VITE_*`. La Edge Function obtiene `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del entorno del servidor.
+`VITE_SUPABASE_PUBLISHABLE_KEY` es la clave pública. **Nunca** debe usarse `service_role` ni `sb_secret` en variables `VITE_*`. La Edge Function obtiene `SUPABASE_URL`, `SUPABASE_ANON_KEY` (o `SUPABASE_PUBLISHABLE_KEY`) y `SUPABASE_SERVICE_ROLE_KEY` del entorno del servidor.
+
+Para desarrollo local se creó un `.env.local` ignorado por Git (`*.local`) con la URL local y la clave **publishable** del stack local. Vite le da prioridad sobre `.env`, de modo que las credenciales remotas del `.env` no se reemplazan ni se versionan. El build de validación usó esas credenciales locales.
 
 ### Scripts
 
@@ -615,28 +667,31 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 | `npm run lint` | `eslint .` | Lint |
 | `npm run preview` | `vite preview` | Servir el build |
 | `npm run test:db` | `supabase test db` | Pruebas pgTAP (requiere Supabase local) |
+| `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users`; requiere las variables del stack local |
 
 ### Supabase local
 
-`supabase/config.toml` define un entorno local con registro cerrado (`enable_signup = false`), confirmaciones activas y `verify_jwt = true` para `admin-users`. No modifica el proyecto remoto.
+`supabase/config.toml` define un entorno local con registro cerrado (`enable_signup = false`), confirmaciones activas y `verify_jwt = true` para `admin-users`. No modifica el proyecto remoto. La CLI 3.6 renombró `[inbucket]` a `[local_smtp]` y movió las opciones de signup; se ajustó solo lo necesario para el esquema nuevo.
+
+Comandos ejecutados:
 
 ```bash
-supabase start
-supabase db reset          # aplica migraciones en la base local
-supabase test db           # ejecuta supabase/tests/database
-supabase functions serve admin-users
+npx supabase start
+npx supabase status
+npx supabase db reset --local
+npx supabase test db
 ```
 
-No se ejecutaron estos comandos en este entorno porque el daemon de Docker no está disponible.
+El stack quedó en `127.0.0.1:54321` (API), `127.0.0.1:54322` (PostgreSQL), Studio en `127.0.0.1:54323` y Mailpit en `127.0.0.1:54324`. `supabase start` sirvió la Edge Function sin necesidad de un `functions serve` separado; el runtime confirma `verifyJWT: true`.
 
 ### Migraciones
 
 | Migración | Contenido | Estado |
 |---|---|---|
-| `20261211000000_create_tallas.sql` | DDL original de `tallas` y políticas provisionales | Existente; no se editó |
-| `20261212000000_create_users_rbac.sql` | `public.users`, `current_app_role()`, triggers, RLS y privilegios | Creada; **no aplicada en remoto** |
-| `20261212000100_secure_tallas_rls.sql` | Reemplaza todas las políticas de `tallas` por la matriz por rol | Creada; **no aplicada en remoto** |
-| `20261212000200_secure_empresas_rls.sql` | Políticas por rol para `empresas` si la tabla existe | Creada; condición y estructura sin verificar |
+| `20261211000000_create_tallas.sql` | DDL original de `tallas` y políticas provisionales | Aplicada en local; no se editó |
+| `20261212000000_create_users_rbac.sql` | `public.users`, `current_app_role()`, triggers, RLS y privilegios | Aplicada y probada en local; **no aplicada en remoto** |
+| `20261212000100_secure_tallas_rls.sql` | Reemplaza todas las políticas de `tallas` por la matriz por rol | Aplicada y probada en local; **no aplicada en remoto** |
+| `20261212000200_secure_empresas_rls.sql` | Políticas por rol para `empresas` si la tabla existe | Aplicada en local como no-op (`empresas` no existe); **no validada sobre tabla real ni en remoto** |
 
 No se editó ninguna migración preexistente, no se ejecutó `supabase db push`, no se hizo `db reset` contra un proyecto remoto y no se desplegaron Edge Functions.
 
@@ -668,15 +723,16 @@ Si el perfil no se inserta, la cuenta no obtiene acceso. Si se inserta con un ro
 
 ## Limitaciones actuales
 
-- **Aplicación remota pendiente:** las migraciones y la Edge Function están en el repositorio pero no se aplicaron/desplegaron. Hasta hacerlo, `public.users` no existe en remoto y `tallas` conserva las políticas anteriores.
-- **Validación pendiente:** las 90 aserciones pgTAP no se ejecutaron por falta de Supabase CLI y de Docker operativo; la interfaz no se probó con cuentas reales.
-- **`public.empresas`:** estructura, políticas y DDL real no verificados; su migración es condicional y debe revisarse antes de aplicarla.
+- **Aplicación remota pendiente:** las migraciones y la Edge Function se validaron en local, pero no se aplicaron/desplegaron en el proyecto remoto. Hasta hacerlo, `public.users` no existe en remoto y `tallas` conserva las políticas anteriores.
+- **`public.empresas`:** no existe en local; su migración condicional fue un no-op y sus políticas no se validaron sobre una tabla real. Tampoco se verificó su estructura remota.
+- **Interfaz:** lint, TypeScript y build correctos, pero **no se realizó una prueba manual visual** con navegador y cuentas de los tres roles.
 - **Funcionalidad:** pedidos, cuentas, productos, tipos de prenda, precios, pagos, comprobantes y dashboard no existen.
 - **Autenticación:** sin recuperación de contraseña en la aplicación, sin MFA y sin política de contraseñas configurable.
-- **Sesiones:** sin revocación inmediata por usuario; el rol efectivo se recalcula en cada operación RLS y el frontend bloquea cuentas sin perfil.
+- **Sesiones:** sin revocación global inmediata por usuario; al eliminar la cuenta Auth el token deja de servir (401) y al eliminar solo el perfil la función responde 403.
 - **Operación:** sin CI/CD, sin configuración de hosting, sin cabeceras de seguridad y sin `.env.example`.
-- **Rendimiento:** bundle único de 710,82 kB; sin división por rutas.
+- **Rendimiento:** bundle único de 710,80 kB; sin división por rutas.
 - **Documentación:** `memory-bank/` y `.clinerules/` no se versionan.
+- **Entorno local:** el Admin `rbac-local-admin@prismar.test` permanece en la base local para futuras pruebas; no existe en remoto.
 
 ## Documentos relacionados
 
@@ -686,6 +742,7 @@ Si el perfil no se inserta, la cuenta no obtiene acceso. Si se inserta con un ro
 | `supabase/migrations/*` | Migraciones versionadas (tallas original, RBAC, RLS de tallas y empresas) |
 | `supabase/functions/admin-users/*` | Edge Function de administración de cuentas |
 | `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS y protecciones |
+| `supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` con cuentas temporales |
 | `supabase/config.toml` | Configuración local (registro cerrado, JWT, Edge Runtime) |
 | `src/features/auth/*` | Sesión, perfil, roles y guardias |
 | `src/features/users/*` | Módulo Gestionar usuarios |
