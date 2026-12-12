@@ -1,6 +1,6 @@
 # MEJORAS.md — Auditoría técnica de Prismar Suite
 
-Documento de referencia para las tareas de corrección posteriores. Registra vulnerabilidades, riesgos, incumplimientos de los estándares de ingeniería y deuda técnica detectados en el estado real del repositorio. **Ningún hallazgo se marca como resuelto en esta auditoría.**
+Documento de referencia para las tareas de corrección posteriores. Registra vulnerabilidades, riesgos, incumplimientos de los estándares de ingeniería y deuda técnica detectados en el estado real del repositorio. **La auditoría original no marcó hallazgos como resueltos; este documento incorpora el registro de correcciones del 2026-12-12, distinguiendo lo implementado en el repositorio de lo aplicado y validado.**
 
 ---
 
@@ -36,42 +36,42 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 
 ## 2. Resumen ejecutivo
 
-- **Total de hallazgos: 39** — 0 críticos confirmados, 3 altos, 19 medios, 13 bajos y 4 informativos.
+- **Total de hallazgos: 41** — 39 de la auditoría original y 2 nuevos registrados en la sección 11. Distribución: 0 críticos confirmados, 3 altos, 20 medios, 13 bajos y 5 informativos.
 - **Estado general:** el proyecto es un esqueleto funcional (login, shell y CRUD de Tallas). No existe modelo de roles ni modelo de datos del negocio. La documentación previa (README en `HEAD`) describía módulos y un RBAC que no están implementados.
 - **Riesgos que impiden continuar con seguridad:**
   1. No existe autorización por roles: cualquier sesión válida accede a todo (AUTH-01).
   2. Las políticas declaradas para `tallas` conceden CRUD completo a cualquier usuario `authenticated` (RLS-01) y el registro público está habilitado (SEC-01).
   3. No existe el modelo de datos del negocio (pedidos, pagos, clientes, cuentas, productos) ni migraciones reproducibles (DATA-01, DATA-05).
   4. No hay pruebas automatizadas ni CI (TEST-01, OPS-01).
-- **Estado de las pruebas:** lint, typecheck y build correctos; `npm audit` sin vulnerabilidades; inexistencia de suite de pruebas.
+- **Estado de las pruebas:** lint, typecheck y build correctos; `npm audit` sin vulnerabilidades; inexistencia de suite de pruebas en la auditoría. Con posterioridad se añadieron 90 aserciones pgTAP, **no ejecutadas** (ver sección 11).
 
 ### 2.1 Tabla resumen de hallazgos
 
 | ID | Categoría | Hallazgo | Severidad | Estado |
 |---|---|---|---|---|
-| SEC-01 | Seguridad / Auth | Registro público de cuentas habilitado en Supabase Auth | Alta | Pendiente |
-| AUTH-01 | Autenticación/Autorización | RBAC inexistente: solo se comprueba que exista sesión | Alta | Pendiente |
-| RLS-01 | RLS | Políticas de `tallas` permisivas para todo rol `authenticated` | Alta | Pendiente |
+| SEC-01 | Seguridad / Auth | Registro público de cuentas habilitado en Supabase Auth | Alta | Resuelto por configuración externa; verificado 2026-12-12 |
+| AUTH-01 | Autenticación/Autorización | RBAC inexistente: solo se comprueba que exista sesión | Alta | Corregido en repositorio; pendiente de aplicar y validar |
+| RLS-01 | RLS | Políticas de `tallas` permisivas para todo rol `authenticated` | Alta | Corregido en repositorio; pendiente de aplicar y validar |
 | AUTH-02 | Autenticación | Carrera entre `getSession()` y `onAuthStateChange` | Media | Pendiente |
 | AUTH-03 | Autenticación | Sin recuperación de contraseña ni tratamiento global de sesión expirada | Media | Pendiente |
 | SEC-02 | Seguridad | Sin cabeceras de seguridad ni CSP en el repositorio | Media | Pendiente |
 | DATA-01 | Datos | Modelo de datos del negocio inexistente | Media | Pendiente |
-| DATA-02 | Datos | `update`/`delete` sin verificar filas afectadas (fallo silencioso) | Media | Pendiente |
+| DATA-02 | Datos | `update`/`delete` sin verificar filas afectadas (fallo silencioso) | Media | Parcialmente corregido (tallas) |
 | DATA-03 | Datos | Validación UI/DB desalineada y unicidad sensible a mayúsculas | Media | Pendiente |
 | DATA-04 | Datos | Tipos de base de datos escritos a mano, no generados | Media | Pendiente |
 | DATA-05 | Datos / OPS | Drift de esquema: `empresas` existe sin migración versionada | Media | Pendiente |
 | ARCH-01 | Arquitectura | La capa de datos lanza mensajes de interfaz y pierde códigos de error | Media | Pendiente |
-| ARCH-02 | Arquitectura | Rutas internas derivadas de `NAV_ITEMS` | Media | Pendiente |
+| ARCH-02 | Arquitectura | Rutas internas derivadas de `NAV_ITEMS` | Media | Corregido en repositorio |
 | ARCH-03 | Arquitectura | Ausencia de Error Boundary | Media | Pendiente |
 | ARCH-04 | Arquitectura | Adaptador Zod–React Hook Form propio con soporte limitado | Media | Pendiente |
 | PERF-01 | Rendimiento | Bundle único de 688,61 kB sin división por rutas | Media | Pendiente |
-| TEST-01 | Pruebas | Sin framework ni pruebas automatizadas | Media | Pendiente |
-| TEST-02 | Pruebas | Sin verificación de RLS ni de autorización | Media | Pendiente |
+| TEST-01 | Pruebas | Sin framework ni pruebas automatizadas | Media | Parcial: pgTAP de BD preparado; sin pruebas de frontend |
+| TEST-02 | Pruebas | Sin verificación de RLS ni de autorización | Media | Parcial: 90 aserciones pgTAP preparadas, no ejecutadas |
 | OPS-01 | Operaciones | Sin CI/CD | Media | Pendiente |
 | OPS-02 | Operaciones | Sin configuración de despliegue ni rewrite SPA | Media | Pendiente |
-| DOC-01 | Documentación | El README en `HEAD` describía módulos y RBAC inexistentes | Media | Pendiente |
-| DOC-02 | Documentación | Memory Bank desactualizado: afirma que `tallas` no existe | Media | Pendiente |
-| CACHE-01 | Caché | `queryClient.clear()` global ante cualquier cierre de sesión | Baja | Pendiente |
+| DOC-01 | Documentación | El README en `HEAD` describía módulos y RBAC inexistentes | Media | Corregido en repositorio (README actualizado) |
+| DOC-02 | Documentación | Memory Bank desactualizado: afirma que `tallas` no existe | Media | Corregido en repositorio (memoria actualizada) |
+| CACHE-01 | Caché | `queryClient.clear()` global ante cualquier cierre de sesión | Baja | Parcial: limpieza también al cambiar de usuario |
 | CODE-01 | Calidad | Detección de errores de red por expresión regular sobre el mensaje | Baja | Pendiente |
 | CODE-02 | Calidad | Recursos estáticos sin uso en `src/assets` y `public` | Baja | Pendiente |
 | CODE-03 | Calidad | `index.html` con `lang="en"` y sin metadatos descriptivos | Baja | Pendiente |
@@ -88,6 +88,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 | SEC-03 | Seguridad | Sesión persistida en `localStorage` sin controles compensatorios | Informativa | Pendiente |
 | SEC-04 | Seguridad | Sin MFA ni política de contraseñas en la aplicación | Informativa | Pendiente |
 | DEP-03 | Dependencias | 254 dependencias y devtools experimentales para una SPA mínima | Informativa | Pendiente |
+| OPS-04 | Operaciones | Migraciones y Edge Function pendientes de aplicar/desplegar | Media | Pendiente |
+| SEC-05 | Seguridad | JWT vigente tras eliminación o cambio de rol | Informativa | Mitigado en diseño |
 
 ---
 
@@ -105,8 +107,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 |---|---|
 | Categoría | Seguridad / Autenticación |
 | Severidad | Alta |
-| Estado | Pendiente |
-| Evidencia | `GET https://<proyecto>.supabase.co/auth/v1/settings` con la clave publicable devuelve `"disable_signup": false` y `"mailer_autoconfirm": false`. No existe flujo de invitación ni de aprobación en `src/features/auth/` (solo `signInWithPassword`). |
+| Estado | Resuelto por configuración externa; verificado el 2026-12-12 |
+| Evidencia | El administrador deshabilitó manualmente el registro público en el panel de Supabase. La comprobación `GET /auth/v1/settings` del 2026-12-12 devuelve `"disable_signup": true` y `"mailer_autoconfirm": false`. No se volvió a modificar la configuración remota. |
 | Descripción | Cualquier persona que conozca la URL y la clave publicable puede invocar `supabase.auth.signUp` contra el proyecto. La confirmación por correo está activa, por lo que necesita un buzón propio, pero no una autorización de Prismar. |
 | Impacto | Creación de cuentas ajenas a la empresa que, una vez confirmadas, obtienen el rol PostgreSQL `authenticated`. Con las políticas actuales de `tallas` (RLS-01), esas cuentas pueden leer, crear, editar y borrar tallas. Además, las cuentas consumen licencias y contaminan la lista de usuarios. |
 | Escenario | Un tercero ejecuta `POST /auth/v1/signup` con un correo propio, confirma el enlace recibido, inicia sesión en la aplicación y opera sobre el catálogo. No requiere acceso físico ni credenciales de Prismar. |
@@ -121,8 +123,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 |---|---|
 | Categoría | Autenticación / Autorización |
 | Severidad | Alta |
-| Estado | Pendiente |
-| Evidencia | `src/features/auth/RouteGuards.tsx` líneas 17-29: `RequireAuth` solo distingue `loading`, `anonymous` y `authenticated`. `src/components/AppShell.tsx` líneas 60-72 renderiza todos los `NAV_ITEMS` sin filtrar. `src/types/database.ts` no declara tablas de roles. `GET /rest/v1/profiles`, `/perfiles`, `/usuarios` y `/roles` responden `PGRST205` (no existen). |
+| Estado | Corregido en repositorio; pendiente de aplicar y validar |
+| Evidencia | Implementación nueva: `src/features/auth/RouteGuards.tsx` valida perfil (`RequireAuth`) y rol (`RequireRole`); `AppShell` filtra `getNavItemsForRole()`; `public.users` y `current_app_role()` se crean en `20261212000000_create_users_rbac.sql`. Evidencia original (auditoría): `src/features/auth/RouteGuards.tsx` líneas 17-29: `RequireAuth` solo distingue `loading`, `anonymous` y `authenticated`. `src/components/AppShell.tsx` líneas 60-72 renderiza todos los `NAV_ITEMS` sin filtrar. `src/types/database.ts` no declara tablas de roles. `GET /rest/v1/profiles`, `/perfiles`, `/usuarios` y `/roles` responden `PGRST205` (no existen). |
 | Descripción | El README anterior documentaba cuatro roles (Admin, Manager, Tienda, Contabilidad) y una matriz de permisos por entidad. En el código no hay ninguna noción de rol: no se consulta, no se almacena y no se aplica. La autorización real es binaria: con sesión se accede a todo; sin sesión, a nada. |
 | Impacto | Cualquier usuario autenticado —incluido uno creado por SEC-01— accede a todos los módulos y operaciones. No es posible aplicar la matriz de permisos ni auditar por rol. Cuando se incorporen pedidos y finanzas, el riesgo será directamente financiero. |
 | Escenario | Un usuario de tienda inicia sesión y ve y ejecuta las mismas acciones que un administrador, incluidas las de contabilidad, porque la interfaz y la base de datos no distinguen roles. |
@@ -137,8 +139,8 @@ Documento de referencia para las tareas de corrección posteriores. Registra vul
 |---|---|
 | Categoría | RLS / Privilegios de base de datos |
 | Severidad | Alta |
-| Estado | Pendiente |
-| Evidencia | `supabase/migrations/20261211000000_create_tallas.sql` líneas 42-65: cuatro políticas `tallas_select_authenticated`, `tallas_insert_authenticated`, `tallas_update_authenticated` y `tallas_delete_authenticated` con `using (true)` y `with check (true)` para el rol `authenticated`. Línea 32: `grant select, insert, update, delete ... to authenticated`. El propio archivo advierte en las líneas 34-40 que no distingue roles. |
+| Estado | Corregido en repositorio; pendiente de aplicar y validar |
+| Evidencia | La migración nueva `20261212000100_secure_tallas_rls.sql` elimina todas las políticas previas y crea cuatro políticas por rol. Evidencia original (auditoría): `supabase/migrations/20261211000000_create_tallas.sql` líneas 42-65: cuatro políticas `tallas_select_authenticated`, `tallas_insert_authenticated`, `tallas_update_authenticated` y `tallas_delete_authenticated` con `using (true)` y `with check (true)` para el rol `authenticated`. Línea 32: `grant select, insert, update, delete ... to authenticated`. El propio archivo advierte en las líneas 34-40 que no distingue roles. |
 | Descripción | Si la migración se aplicó tal como está escrita, cualquier usuario con sesión válida tiene CRUD completo sobre el catálogo. `USING (true)` no filtra filas y `WITH CHECK (true)` no valida el contenido. La tabla existe en remoto (verificado: `GET /rest/v1/tallas` responde `42501` para `anon`, no `PGRST205`), pero las definiciones efectivas de las políticas no son auditables con la clave publicable. |
 | Impacto | Alteración o borrado del catálogo por parte de cualquier cuenta autenticada. Junto con SEC-01, un tercero puede llegar a ese estado. No hay trazabilidad de autor. |
 | Escenario | Un usuario autenticado sin rol administrativo ejecuta `DELETE /rest/v1/tallas?id=eq.<uuid>` directamente sobre la API con su token y elimina registros; la aplicación no interviene. |
@@ -830,6 +832,70 @@ Los incumplimientos de Engineering Standards se concentran en seguridad y prueba
 
 ---
 
-*Fin del documento. Todos los hallazgos permanecen en estado «Pendiente» a fecha 2026-12-12.*
+## 11. Registro de correcciones — 2026-12-12
 
+> La matriz de la sección 10 describe el estado de la auditoría original. Esta sección registra el estado posterior a las correcciones.
 
+### 11.1 Resumen de cambios
+
+| Hallazgo | Estado tras la entrega | Fecha | Archivos y migraciones | Pruebas relacionadas | Evidencia |
+|---|---|---|---|---|---|
+| SEC-01 | Resuelto por configuración externa (no modificada por este cambio) | 2026-12-12 | — | — | `GET /auth/v1/settings` devuelve `disable_signup: true` y `mailer_autoconfirm: false` |
+| AUTH-01 | Corregido en repositorio; sin aplicar ni validar en remoto | 2026-12-12 | `20261212000000_create_users_rbac.sql`, `src/features/auth/*`, `src/App.tsx`, `src/components/AppShell.tsx`, `src/components/navigation.ts`, `supabase/functions/admin-users/*` | `02_rls_users`, `03_rls_tallas`, `04_admin_guardrails` | `tsc -b`, lint y build correctos; pgTAP no ejecutado (sin CLI/Docker) |
+| RLS-01 | Corregido en repositorio; sin aplicar ni validar en remoto | 2026-12-12 | `20261212000100_secure_tallas_rls.sql` | `03_rls_tallas` (17 aserciones) | Migración versionada; pruebas preparadas, no ejecutadas |
+| DATA-02 | Parcialmente corregido (solo Tallas) | 2026-12-12 | `src/features/tallas/tallas-api.ts` | Pendiente de prueba de integración | `UPDATE`/`DELETE` encadenan `.select('id')` y fallan con 0 filas |
+| ARCH-02 | Corregido en repositorio | 2026-12-12 | `src/App.tsx`, `src/components/navigation.ts` | Verificación estática | Rutas declaradas explícitamente; el menú ya no genera URLs |
+| TEST-01 | Parcial: pruebas de BD preparadas; sin pruebas de frontend | 2026-12-12 | `supabase/tests/database/*`, `package.json` | 90 aserciones pgTAP | No ejecutadas |
+| TEST-02 | Parcial: verificación de RLS escrita, no ejecutada | 2026-12-12 | `supabase/tests/database/*` | 90 aserciones | No ejecutadas |
+| DOC-01 | Corregido en repositorio | 2026-12-12 | `README.md` | Revisión documental | README actualizado con RBAC, RLS, Edge Function y bootstrap |
+| DOC-02 | Corregido en repositorio | 2026-12-12 | `memory-bank/*` | Revisión documental | Memoria con el estado verificado |
+| CACHE-01 | Parcial | 2026-12-12 | `src/features/auth/AuthProvider.tsx` | Revisión de código | Limpieza de caché al cambiar de usuario, además del cierre de sesión |
+| OPS-04 (nuevo) | Pendiente | 2026-12-12 | Migraciones y Edge Function | — | Nada se aplicó ni desplegó: el proyecto remoto sigue sin `public.users` y con las políticas antiguas |
+| SEC-05 (nuevo) | Mitigado en diseño | 2026-12-12 | `current_app_role()`, `AuthProvider` | Pendiente de prueba con sesión real | Un JWT vigente puede sobrevivir a la eliminación; el rol/perfil se consultan en BD y el cliente bloquea cuentas sin perfil |
+
+### 11.2 Detalle de AUTH-01 y RLS-01
+
+**AUTH-01 — implementado:**
+
+- `public.users` con rol obligatorio (`admin`, `manager`, `user`), FK a `auth.users` con `ON DELETE CASCADE` y correo único normalizado.
+- `current_app_role()` sin parámetros, `SECURITY DEFINER`, `search_path = ''` y EXECUTE restringido.
+- RLS en `public.users`: lectura propia o global para Admin; sin escrituras de cliente.
+- `RequireAuth` bloquea hasta validar el perfil; `RequireRole` protege módulos; el menú se filtra por rol.
+- Edge Function `admin-users` con JWT, exigencia de rol Admin, validación Zod y cliente privilegiado solo en servidor.
+- Tallas: la UI oculta acciones a User y RLS las deniega en la base de datos.
+
+**AUTH-01 — no validado:**
+
+- Las migraciones no se aplicaron al proyecto remoto.
+- La Edge Function no se desplegó.
+- No se probó el login ni el CRUD con cuentas reales de cada rol.
+- Las 90 aserciones pgTAP no se ejecutaron (Supabase CLI ausente y Docker no operativo).
+
+**RLS-01 — matriz aplicada en la migración:**
+
+| Operación | Admin | Manager | User | Anon |
+|---|---|---|---|---|
+| SELECT | Sí | Sí | Sí | No |
+| INSERT | Sí | Sí | `42501` | `42501` |
+| UPDATE | Sí | Sí | 0 filas | `42501` |
+| DELETE | Sí | Sí | 0 filas | `42501` |
+
+En PostgreSQL, una política `USING` que no coincide con ninguna fila hace que `UPDATE`/`DELETE` afecten a 0 filas sin devolver error. La aplicación lo detecta con `.select('id')` y muestra un error, en lugar de confirmar una operación inexistente.
+
+### 11.3 Verificaciones ejecutadas
+
+| Comprobación | Resultado |
+|---|---|
+| `npm run lint` | Correcto, exit code 0 |
+| `npx tsc -b` | Correcto, exit code 0 |
+| `npm run build` | Correcto; JS 710,82 kB (gzip 206,61 kB), CSS 18,34 kB |
+| `supabase test db` | No ejecutado: CLI no instalado |
+| Docker | CLI presente; daemon no disponible |
+| Pruebas de interfaz | No realizadas: sin credenciales reales |
+| Migraciones remotas / despliegues | No realizados |
+
+**Ninguna corrección se considera validada en el proyecto remoto hasta aplicar las migraciones, desplegar `admin-users` y superar las pruebas con las cuentas de cada rol.**
+
+---
+
+*Fin del documento.*

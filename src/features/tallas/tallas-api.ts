@@ -65,13 +65,30 @@ export async function createTalla(nombre: string): Promise<void> {
 }
 
 export async function updateTalla(id: string, nombre: string): Promise<void> {
-  const { error } = await supabase.from('tallas').update({ nombre }).eq('id', id)
+  const { data, error } = await supabase
+    .from('tallas')
+    .update({ nombre })
+    .eq('id', id)
+    .select('id')
 
   if (error) throw new Error(describeTallasError(error, 'update'))
+
+  // PostgREST responde sin error cuando RLS impide ver/editar la fila.
+  if (!data || data.length === 0) {
+    throw new Error('No se pudo actualizar la talla. Puede que no exista o que no tengas permisos.')
+  }
 }
 
 export async function deleteTalla(id: string): Promise<void> {
-  const { error } = await supabase.from('tallas').delete().eq('id', id)
+  const { data, error } = await supabase
+    .from('tallas')
+    .delete()
+    .eq('id', id)
+    .select('id')
 
   if (error) throw new Error(describeTallasError(error, 'delete'))
+
+  if (!data || data.length === 0) {
+    throw new Error('No se pudo eliminar la talla. Puede que no exista o que no tengas permisos.')
+  }
 }

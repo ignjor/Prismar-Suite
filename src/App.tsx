@@ -2,12 +2,43 @@ import { Navigate, Route, Routes } from 'react-router'
 
 import { AppShell } from './components/AppShell'
 import { ModulePlaceholder } from './components/ModulePlaceholder'
-import { NAV_ITEMS } from './components/navigation'
-import { DEFAULT_ROUTE, RedirectIfAuthenticated, RequireAuth } from './features/auth/RouteGuards'
+import {
+  DEFAULT_ROUTE,
+  RedirectIfAuthenticated,
+  RequireAuth,
+  RequireRole,
+} from './features/auth/RouteGuards'
 import { LoginPage } from './features/auth/LoginPage'
+import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
 import { TallasPage } from './features/tallas/TallasPage'
+import { UsersPage } from './features/users/UsersPage'
 
-const PENDING_MODULES = NAV_ITEMS.filter((item) => item.path !== DEFAULT_ROUTE)
+/**
+ * Rutas explícitas de los módulos pendientes. No se derivan de NAV_ITEMS: una
+ * entrada de menú nueva no debe publicar una URL por sí sola.
+ */
+const PENDING_MODULES = [
+  {
+    path: '/pedidos',
+    title: 'Pedidos',
+    description: 'Registra y sigue los pedidos de los clientes de Prismar.',
+  },
+  {
+    path: '/cuentas',
+    title: 'Cuentas',
+    description: 'Administra las cuentas bancarias y los movimientos de la empresa.',
+  },
+  {
+    path: '/productos',
+    title: 'Productos',
+    description: 'Administra los productos disponibles para los pedidos.',
+  },
+  {
+    path: '/tipos-de-prenda',
+    title: 'Tipos de Prenda',
+    description: 'Define los tipos de prenda y las medidas que utiliza cada uno.',
+  },
+]
 
 function App() {
   return (
@@ -21,13 +52,21 @@ function App() {
           <Route index element={<Navigate to={DEFAULT_ROUTE} replace />} />
           <Route path="/tallas" element={<TallasPage />} />
 
-          {PENDING_MODULES.map((module) => (
-            <Route
-              key={module.path}
-              path={module.path}
-              element={<ModulePlaceholder title={module.label} description={module.description} />}
-            />
-          ))}
+          <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
+            {PENDING_MODULES.map((module) => (
+              <Route
+                key={module.path}
+                path={module.path}
+                element={
+                  <ModulePlaceholder title={module.title} description={module.description} />
+                }
+              />
+            ))}
+          </Route>
+
+          <Route element={<RequireRole allow={ADMIN_ROLES} />}>
+            <Route path="/usuarios" element={<UsersPage />} />
+          </Route>
         </Route>
       </Route>
 
@@ -37,3 +76,4 @@ function App() {
 }
 
 export default App
+

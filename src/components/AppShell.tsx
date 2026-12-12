@@ -3,8 +3,9 @@ import { NavLink, Outlet } from 'react-router'
 import { LogOut, Menu, X } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { NAV_ITEMS } from './navigation'
+import { getNavItemsForRole } from './navigation'
 import { useAuth } from '../features/auth/auth-context'
+import { ROLE_LABELS } from '../features/auth/roles'
 
 function getUserInitials(email: string): string {
   const [localPart = ''] = email.split('@')
@@ -18,12 +19,19 @@ function getUserInitials(email: string): string {
 }
 
 export function AppShell() {
-  const { session, signOut } = useAuth()
+  const { session, profile, role, signOut } = useAuth()
   const [isNavOpen, setIsNavOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
 
-  const email = session?.user.email ?? ''
-  const initials = email ? getUserInitials(email) : ''
+  const navItems = getNavItemsForRole(role)
+  const email = profile?.email ?? session?.user.email ?? ''
+  const displayName = profile ? `${profile.nombre} ${profile.apellido}`.trim() : email
+  const initials = profile
+    ? `${profile.nombre.charAt(0)}${profile.apellido.charAt(0)}`.toUpperCase()
+    : email
+      ? getUserInitials(email)
+      : ''
+  const roleLabel = profile ? ROLE_LABELS[profile.role] : ''
 
   useEffect(() => {
     if (!isNavOpen) return
@@ -58,7 +66,7 @@ export function AppShell() {
         <p className="shell__brand">Prismar Suite</p>
 
         <nav className="shell__nav">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -79,8 +87,11 @@ export function AppShell() {
           )}
 
           {email && (
-            <span className="shell__user-email" title={email}>
-              {email}
+            <span className="shell__user-info">
+              <span className="shell__user-name" title={email}>
+                {displayName || email}
+              </span>
+              {roleLabel && <span className="shell__user-role">{roleLabel}</span>}
             </span>
           )}
 

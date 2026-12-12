@@ -1,0 +1,100 @@
+/* ---------------------------------------------------------
+   Módulo Gestionar usuarios
+   --------------------------------------------------------- */
+.users-table th {
+    padding: 10px 16px;
+}
+
+.users-table td {
+    padding: 11px 16px;
+}
+
+.users-table .cell-primary {
+    display: inline-block;
+    font-weight: 500;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.users-table .cell-secondary {
+    display: block;
+    font-size: var(--fs-xs);
+    color: var(--ink-4);
+}
+
+.cell-email {
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+}
+
+.input-static {
+    display: flex;
+    align-items: center;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface-2);
+    color: var(--ink-3);
+}
+
+.role-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--r-pill);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.row-actions:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.role-pill--admin {
+    background-color: #eef4fb;
+    color: #1f4e79;
+}
+
+.role-pill--manager {
+    background-color: var(--surface-2);
+    color: var(--ink-2);
+}
+
+.role-pill--user {
+    background-color: #fafafa;
+    color: var(--ink-4);
+    box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.users-feedback {
+    padding: var(--sp-4);
+}
+
+.users-skeleton .table-skeleton__row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.6fr) 110px 28px;
+    align-items: center;
+}
+
+.users-skeleton .table-skeleton__cell:last-child {
+    justify-self: end;
+    width: 16px;
+}
+
+@media (max-width: 767px) {
+    .users-table th {
+        padding: 9px 12px;
+    }
+
+    .users-table td {
+        padding: 10px 12px;
+    }
+
+    .users-feedback {
+        padding: var(--sp-3);
+    }
+}

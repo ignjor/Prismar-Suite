@@ -26,3 +26,7 @@ dist-ssr
 vite-env.d.ts
 .clinerules
 memory-bank
+
+# Supabase CLI (estado local, nunca se versiona)
+supabase/.branches
+supabase/.temp

@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AuthError, Session } from '@supabase/supabase-js'
 
 import { supabase } from '../../lib/supabase'
-import { AuthContext, type AuthResult, type AuthStatus } from './auth-context'
+import {
+  AuthContext,
+  type AuthResult,
+  type AuthStatus,
+  type ProfileStatus,
+} from './auth-context'
+import type { AppProfile } from './profile-api'
+import { isAppRole } from './roles'
+import { profileKeys, useCurrentProfileQuery } from './use-profile'
 
 function describeAuthError(error: AuthError): string {
   if (error.status === 0 || error.name === 'AuthRetryableFetchError') {
@@ -33,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [session, setSession] = useState<Session | null>(null)
   const [status, setStatus] = useState<AuthStatus>('loading')
+  const lastUserIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -66,6 +75,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
+  // Al cambiar de cuenta se descarta toda la caché privada del usuario anterior.
+  useEffect(() => {
+    const nextUserId = session?.user.id ?? null
+    const previousUserId = lastUserIdRef.current
+
+    lastUserIdRef.current = nextUserId
+
+    if (previousUserId && previousUserId !== nextUserId) {
+      queryClient.clear()
+    }
+  }, [session, queryClient])
+
+  const profileQuery = useCurrentProfileQuery(session?.user.id)
+  const profileRecord = profileQuery.data ?? null
+  const hasInvalidRole = profileRecord !== null && !isAppRole(profileRecord.role)
+
+  const profile = useMemo<AppProfile | null>(() => {
+    if (!profileRecord || !isAppRole(profileRecord.role)) return null
+
+    return {
+      id: profileRecord.id,
+      role: profileRecord.role,
+      nombre: profileRecord.nombre,
+      apellido: profileRecord.apellido,
+      email: profileRecord.email,
+    }
+  }, [profileRecord])
+
+  const profileStatus = useMemo<ProfileStatus>(() => {
+    if (!session) return 'idle'
+    if (profileQuery.isPending) return 'loading'
+    if (profileQuery.isError) return 'error'
+    if (hasInvalidRole) return 'invalid'
+    if (!profileRecord) return 'missing'
+    return 'ready'
+  }, [session, profileQuery.isPending, profileQuery.isError, hasInvalidRole, profileRecord])
+
+  const profileError = profileQuery.isError
+    ? profileQuery.error instanceof Error && profileQuery.error.message
+      ? profileQuery.error.message
+      : 'No se pudo verificar tu perfil de usuario.'
+    : null
+
+  const refreshProfile = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: profileKeys.all })
+  }, [queryClient])
+
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -96,9 +152,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const value = useMemo(
-    () => ({ status, session, signIn, signOut }),
-    [status, session, signIn, signOut],
+    () => ({
+      status,
+      session,
+      profile,
+      profileStatus,
+      profileError,
+      role: profileStatus === 'ready' ? (profile?.role ?? null) : null,
+      refreshProfile,
+      signIn,
+      signOut,
+    }),
+    [
+      status,
+      session,
+      profile,
+      profileStatus,
+      profileError,
+      refreshProfile,
+      signIn,
+      signOut,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
+

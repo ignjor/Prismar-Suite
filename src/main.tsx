@@ -11,6 +11,7 @@ import './styles/app-shell.css'
 import './styles/auth.css'
 import './styles/overlays.css'
 import './styles/tallas.css'
+import './styles/users.css'
 
 import App from './App.tsx'
 import { AuthProvider } from './features/auth/AuthProvider'
@@ -24,7 +25,7 @@ createRoot(document.getElementById('root')!).render(
           <App />
 
           <Toaster
-            position="top-center"
+            position="top-right"
             offset={16}
             toastOptions={{
               style: {

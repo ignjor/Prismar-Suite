@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useAuth } from '../auth/auth-context'
+import { canManageBusinessData } from '../auth/roles'
 import { DeleteTallaModal } from './DeleteTallaModal'
 import { TallaFormModal } from './TallaFormModal'
 import { TallasTable } from './TallasTable'
@@ -48,8 +49,9 @@ function TallasLoadError({ message, onRetry }: TallasLoadErrorProps) {
 }
 
 export function TallasPage() {
-  const { session } = useAuth()
+  const { session, role } = useAuth()
   const userId = session?.user.id
+  const canManage = canManageBusinessData(role)
 
   const tallasQuery = useTallasQuery(userId)
   const createMutation = useCreateTalla(userId)
@@ -124,6 +126,7 @@ export function TallasPage() {
       return (
         <TallasTable
           tallas={visibleTallas}
+          canManage={canManage}
           onEdit={(talla) => setFormTarget({ talla })}
           onDelete={(talla) => setDeleteTarget(talla)}
         />
@@ -145,6 +148,17 @@ export function TallasPage() {
               Limpiar búsqueda
             </button>
           </div>
+        </div>
+      )
+    }
+
+    if (!normalizedSearch && !canManage) {
+      return (
+        <div className="empty-state">
+          <p className="empty-state__title">Todavía no hay tallas</p>
+          <p className="empty-state__text">
+            Pide a un administrador o manager que cree la primera talla del catálogo.
+          </p>
         </div>
       )
     }
@@ -180,14 +194,16 @@ export function TallasPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => setFormTarget({ talla: null })}
-        >
-          <Plus size={16} strokeWidth={2} aria-hidden="true" />
-          Nueva talla
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setFormTarget({ talla: null })}
+          >
+            <Plus size={16} strokeWidth={2} aria-hidden="true" />
+            Nueva talla
+          </button>
+        )}
       </header>
 
       <section className="card tallas-panel" aria-label="Listado de tallas">

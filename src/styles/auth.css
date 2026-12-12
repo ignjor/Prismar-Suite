@@ -57,6 +57,23 @@
     line-height: 1.45;
 }
 
+.login__message {
+    margin-top: 12px;
+    color: var(--ink-3);
+    line-height: 1.6;
+}
+
+.login__actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: 22px;
+}
+
+.login__actions .btn {
+    width: 100%;
+}
+
 @media (max-width: 480px) {
     .login__card {
         padding: 22px;
