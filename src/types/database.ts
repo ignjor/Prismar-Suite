@@ -22,6 +22,28 @@ export type Database = {
 
         Relationships: []
       }
+
+      tallas: {
+        Row: {
+          id: string
+          nombre: string
+          created_at: string
+        }
+
+        Insert: {
+          id?: string
+          nombre: string
+          created_at?: string
+        }
+
+        Update: {
+          id?: string
+          nombre?: string
+          created_at?: string
+        }
+
+        Relationships: []
+      }
     }
 
     Views: {

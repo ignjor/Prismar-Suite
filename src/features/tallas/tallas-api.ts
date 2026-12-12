@@ -1,0 +1,77 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+
+import { supabase } from '../../lib/supabase'
+import type { Database } from '../../types/database'
+
+type TallaRecord = Database['public']['Tables']['tallas']['Row']
+
+/** Datos que la aplicación necesita de cada talla: solo su identificador y su nombre. */
+export type Talla = Pick<TallaRecord, 'id' | 'nombre'>
+
+const TALLA_COLUMNS = 'id, nombre'
+
+type ErrorScope = 'load' | 'create' | 'update' | 'delete'
+
+const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
+  load: 'No se pudieron cargar las tallas.',
+  create: 'No se pudo crear la talla.',
+  update: 'No se pudo actualizar la talla.',
+  delete: 'No se pudo eliminar la talla.',
+}
+
+function describeTallasError(error: PostgrestError, scope: ErrorScope): string {
+  if (error.code === '23505') {
+    return 'Ya existe una talla con ese nombre.'
+  }
+
+  if (error.code === '23503') {
+    return 'No se puede eliminar la talla porque está asociada a productos u otros registros.'
+  }
+
+  if (error.code === '42501') {
+    return 'No tienes permisos para realizar esta operación.'
+  }
+
+  if (error.code === 'PGRST205' || error.code === '42P01') {
+    return 'La tabla de tallas no está disponible en la base de datos.'
+  }
+
+  if (error.code === 'PGRST301') {
+    return 'Tu sesión expiró. Vuelve a iniciar sesión.'
+  }
+
+  if (/failed to fetch|networkerror|fetch failed/i.test(error.message)) {
+    return 'No se pudo conectar con la base de datos.'
+  }
+
+  return FALLBACK_MESSAGES[scope]
+}
+
+export async function fetchTallas(): Promise<Talla[]> {
+  const { data, error } = await supabase
+    .from('tallas')
+    .select(TALLA_COLUMNS)
+    .order('nombre', { ascending: true })
+
+  if (error) throw new Error(describeTallasError(error, 'load'))
+
+  return data ?? []
+}
+
+export async function createTalla(nombre: string): Promise<void> {
+  const { error } = await supabase.from('tallas').insert({ nombre })
+
+  if (error) throw new Error(describeTallasError(error, 'create'))
+}
+
+export async function updateTalla(id: string, nombre: string): Promise<void> {
+  const { error } = await supabase.from('tallas').update({ nombre }).eq('id', id)
+
+  if (error) throw new Error(describeTallasError(error, 'update'))
+}
+
+export async function deleteTalla(id: string): Promise<void> {
+  const { error } = await supabase.from('tallas').delete().eq('id', id)
+
+  if (error) throw new Error(describeTallasError(error, 'delete'))
+}

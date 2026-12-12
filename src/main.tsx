@@ -1,10 +1,41 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter } from 'react-router'
+import { Toaster } from 'sonner'
+
 import './index.css'
+import './styles/base.css'
+import './styles/content-gutters.css'
+import './styles/app-shell.css'
+import './styles/auth.css'
+import './styles/overlays.css'
+import './styles/tallas.css'
+
 import App from './App.tsx'
+import { AuthProvider } from './features/auth/AuthProvider'
+import { queryClient } from './lib/query-client'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+
+          <Toaster
+            position="top-right"
+            offset={16}
+            toastOptions={{
+              style: {
+                fontFamily: 'var(--font)',
+                fontSize: '13px',
+              },
+            }}
+          />
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   </StrictMode>,
 )
+
