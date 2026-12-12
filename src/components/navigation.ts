@@ -41,10 +41,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     path: '/tipos-de-prenda',
-    label: 'Tipos de Prenda',
+    label: 'Tipos de prenda',
     description: 'Define los tipos de prenda y las medidas que utiliza cada uno.',
     icon: Shirt,
-    roles: BUSINESS_ROLES,
+    roles: ALL_ROLES,
   },
   {
     path: '/empresas',

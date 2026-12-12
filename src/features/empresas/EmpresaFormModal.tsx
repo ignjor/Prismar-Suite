@@ -99,8 +99,8 @@ export function EmpresaFormModal({
             className="input"
             type="text"
             data-autofocus
-            placeholder="Ej: PRISMAR, Colegio San José"
-            autoComplete="organization"
+            placeholder="Ej: COLEGIO CIMA"
+            autoComplete="off"
             maxLength={EMPRESA_NOMBRE_MAX_LENGTH}
             aria-required="true"
             aria-invalid={nombreError ? true : undefined}
