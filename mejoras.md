@@ -1,395 +1,429 @@
-# mejoras.md — Auditoría de seguridad y mejoras pendientes de Prismar Suite
+# mejoras.md — Registro técnico de mejoras, riesgos y hallazgos de Prismar Suite
 
-Documento de trabajo para priorizar correcciones. Registra hallazgos verificados, riesgos pendientes de comprobación, cambios de configuración y pruebas recomendadas. **No certifica que el sistema sea seguro ni que la auditoría esté completa.**
+Documento de trabajo para priorizar correcciones. Registra hallazgos verificados, riesgos pendientes de comprobación y recomendaciones concretas. **No certifica que el sistema sea seguro ni que la auditoría esté completa.**
 
 ## 1. Metadatos de la auditoría
 
 | Dato | Valor |
 |---|---|
-| Fecha de auditoría | 2026-12-12 |
-| Rama auditada | `development` |
-| Último commit | `ef275c3` — `fix: arregla bug de la db con el role de users mediante comandos en la db` |
-| Estado inicial del árbol | `README.md` modificado localmente con una sección manual sobre permisos SQL. Se incorporó a esta revisión sin descartarla. |
-| Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, Docker 29.10.1 |
+| Fecha | 2026-12-12 |
+| Rama | `development` |
+| Último commit | `8c0f6dd` — `feat: agrega todo el flujo de tipo prenda` |
+| Cambios locales previos | `src/features/tipos-prenda/TipoPrendaFormModal.tsx` tenía ajustes de textos del usuario; se conservaron |
+| Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, stack local en Docker |
 | Stack verificado | Vite 8.4.2, React 19.3.1, TypeScript 6.0.3, TanStack Query 5.108.7, React Router 8.5.4, Supabase JS 2.120.0, Zod 4.6.7 |
-| Alcance | `src/`, `supabase/`, configuración Vite/TS/ESLint, dependencias, `.gitignore`, documentación, migraciones, RLS, Edge Functions y pruebas |
+| Alcance | `src/`, `supabase/`, configuración, dependencias, `.gitignore`, documentación, migraciones, RLS, Edge Function y pruebas |
 | Acceso al proyecto remoto | **No disponible**. No se usaron credenciales remotas ni se ejecutó SQL remoto |
-| Operaciones realizadas | Lecturas locales, `npm audit`, lint, typecheck, build, pgTAP, integración local y consultas de solo lectura al PostgreSQL local |
-| Archivos modificados | Solo `README.md` y `mejoras.md` (renombrado desde `MEJORAS.md`) |
+| Operaciones realizadas | Lecturas locales, lint, typecheck, build, `npm audit`, pgTAP e integraciones HTTP locales |
+| Archivos funcionales modificados | `src/components/PasswordInput.tsx` (nuevo), `LoginPage.tsx`, `UserFormModal.tsx`, `styles/base.css` |
+| Documentación modificada | `README.md` y `mejoras.md` |
+| Operaciones remotas | **Ninguna**. No se ejecutó `db push`, `migration up --linked`, `functions deploy` ni SQL remoto |
 
-## 2. Alcance y metodología
+## 2. Cómo leer este documento
 
-La revisión combinó inspección estática y verificaciones locales:
+Prioridades:
 
-1. Estado de Git, rama, commit y cambios locales.
-2. Lectura de `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js` e `index.html`.
-3. Lectura de todas las migraciones, políticas RLS, funciones, triggers y configuración de Supabase.
-4. Lectura completa de la Edge Function `admin-users` y de sus módulos auxiliares.
-5. Lectura del frontend de autenticación, RBAC, Tallas, usuarios y cliente Supabase.
-6. `npm audit --json`, `npm run lint`, `npx tsc -b`, `npm run build`.
-7. `npm run test:db` (90 aserciones pgTAP) y `npm run test:functions:local` (41 comprobaciones).
-8. Consultas de solo lectura al PostgreSQL local: RLS, políticas, privilegios, funciones, triggers y roles.
-9. Búsqueda de secretos en archivos versionados y en el historial de Git, sin imprimir valores.
-10. Revisión de Storage y de la configuración remota: **no verificables** sin acceso administrativo.
+- **Crítica:** permite comprometer datos, privilegios o el funcionamiento esencial.
+- **Alta:** riesgo importante o falla funcional relevante.
+- **Media:** debilidad que conviene resolver para mejorar seguridad, estabilidad o mantenimiento.
+- **Baja:** mejora preventiva, de calidad o de experiencia de usuario.
+- **Informativa:** decisión de diseño, contexto o riesgo no confirmado.
 
-La evidencia se obtuvo del código y del entorno local. Las afirmaciones sobre el proyecto remoto se marcan como pendientes cuando no pudieron comprobarse.
+Estados:
 
-## 3. Limitaciones de la revisión
+- **Pendiente:** no se ha corregido.
+- **Corregido:** implementado y comprobado en el repositorio y, cuando se indica, en local.
+- **Por verificar:** requiere acceso al proyecto remoto, una prueba visual o una prueba de seguridad específica.
+- **Descartado:** se evaluó y no se considera un problema real.
 
-- No hubo acceso de lectura ni de escritura al proyecto remoto de Supabase.
-- No se ejecutaron migraciones, `db push`, `migration list --linked`, despliegues de Edge Functions ni SQL remoto.
-- No se verificaron las políticas RLS efectivas del remoto ni los privilegios SQL remotos.
-- No se verificó la versión desplegada de `admin-users` ni su configuración `verify_jwt`.
-- No se verificó la configuración remota de Auth (registro, confirmaciones, expiración de JWT, rate limits, MFA).
-- No se verificaron buckets ni políticas de Storage.
-- No se probó la interfaz en navegador con cuentas reales de los tres roles.
-- No se hizo pentesting, fuzzing, pruebas de carga ni inyección de fallos en las compensaciones.
-- No se analizó la cadena de suministro más allá de `npm audit`.
-- No se auditó la infraestructura de Supabase, el hosting ni la red.
-- No se modificó código, RLS, SQL, dependencias, `.env` ni configuraciones de autenticación.
+## 3. Resumen ejecutivo
 
-## 4. Estado general de seguridad
+Distribución de hallazgos abiertos: **0 críticas, 1 alta, 14 medias, 47 bajas, 18 informativas y 1 cambio de configuración**. Además, se marcan **9 elementos resueltos** desde la auditoría anterior.
 
-**No se confirmó ninguna vulnerabilidad de severidad crítica o alta en el entorno local.** Los dos riesgos de severidad alta son condicionales al estado remoto, que no pudo verificarse.
+El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica ni alta explotable en local.** La única severidad alta es condicional al proyecto remoto, que no pudo verificarse.
 
-Fortalezas verificadas:
+Resumen de riesgos principales:
 
-- El rol se lee de `public.users`, no de `user_metadata`.
-- `public.users` no permite escrituras a `authenticated`; solo `service_role` escribe desde la Edge Function.
-- `public.tallas` aplica una matriz RLS por rol en local y las pruebas pgTAP la cubren.
-- `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido.
-- La Edge Function valida el JWT, exige rol Admin y usa `service_role` solo en servidor.
-- Las claves nuevas `sb_secret_*` se envían solo en `apikey`, no en `Authorization: Bearer`.
-- No se encontraron claves reales en archivos versionados ni en el historial revisado.
-- `npm audit` no reporta vulnerabilidades conocidas.
-- El último Admin está protegido por la Edge Function y por un trigger transaccional.
-- No se encontraron patrones de XSS peligrosos (`dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`).
+1. El estado remoto de migraciones, RLS, privilegios, Auth y Edge Function no está verificado.
+2. Los privilegios de `service_role` sobre `public.users` son manuales y no reproducibles.
+3. CORS comodín y ausencia de cabeceras de seguridad.
+4. Sin manejo global de sesión expirada ni recuperación de contraseña.
+5. Sin auditoría de acciones administrativas.
+6. Sin pruebas de frontend, sin E2E y sin CI/CD.
+7. Posible acceso residual con un JWT vigente tras banear una cuenta.
 
-Debilidades principales:
+## 4. Elementos resueltos desde la auditoría anterior
 
-- Estado remoto no verificado: migraciones, RLS, Edge Function y Auth.
-- Permisos SQL manuales no reproducibles en migraciones.
-- CORS comodín en la función administrativa.
-- Sin CSP ni cabeceras de seguridad en el repositorio.
-- Sin manejo global de sesión expirada ni recuperación de contraseña.
-- Sin auditoría de acciones administrativas.
-- Posible acceso con JWT vigente tras deshabilitar o banear una cuenta.
-- Sin pruebas de frontend, sin CI/CD y sin typecheck de las Edge Functions.
-- `public.empresas` sin DDL base versionado.
-- Modelo de datos del negocio inexistente: pedidos, clientes, productos, precios, cuentas y pagos.
+| ID | Hallazgo anterior | Estado actual | Evidencia |
+|---|---|---|---|
+| RES-01 | RLS permisiva en `tallas` que dependía de una migración correctiva | **Corregido en repositorio y local.** La migración consolidada crea directamente las cuatro políticas por rol; no existen políticas `using (true)` | `supabase/migrations/20261213000000_create_tallas_secure.sql`; `supabase/tests/database/03_rls_tallas.test.sql` (33 aserciones) |
+| RES-02 | Validación de `tallas` desalineada y unicidad sensible a mayúsculas | **Corregido.** Normalización `upper(btrim())`, longitud 1–40, checks canónicos y unicidad sobre el valor normalizado | Migración de Tallas, triggers y checks; pruebas pgTAP y `catalogs-rls.local.mjs` |
+| RES-03 | `empresas` sin DDL base versionado ni interfaz | **Corregido en repositorio y local.** Existe migración completa, RLS, RPC, página, tabla, modales y hooks | `20261213000100_create_empresas_secure.sql`, `src/features/empresas/*`, `05_rls_empresas.test.sql` |
+| RES-04 | Catálogos sin orden persistente | **Corregido.** `"order"` bigint, asignación `MAX("order") + 1`, RPC de reordenamiento y pruebas | Migraciones de catálogos, `reorder_*` y `06_reorder_catalogs.test.sql` |
+| RES-05 | Tipos de prenda era un placeholder | **Corregido.** Catálogo maestro con nombre normalizado, `medidas` JSONB, orden, RLS y permisos | `20261213000200_create_tipos_prenda_secure.sql`, `src/features/tipos-prenda/*`, `07_tipos_prenda.test.sql` |
+| RES-06 | No había control para mostrar u ocultar contraseñas | **Corregido en repositorio.** `PasswordInput` en login y administración de usuarios; pendiente prueba visual | `src/components/PasswordInput.tsx`, `LoginPage.tsx`, `UserFormModal.tsx`, `styles/base.css` |
+| RES-07 | README describía migraciones eliminadas y módulos inexistentes | **Corregido.** README actualizado al estado real (Tallas, Empresas, Tipos de prenda, pruebas de 238/41/37) | `README.md` |
+| RES-08 | El mensaje de `TipoPrendaFormModal` y el foco de medidas reportado | **Corregido por inspección del patrón** (no se reemplaza el array, `key={field.id}`); **falta prueba visual** | `src/features/tipos-prenda/TipoPrendaFormModal.tsx` (UX-02) |
+| RES-09 | Cobertura de pruebas insuficiente en catálogos | **Ampliada en local**: 238 aserciones pgTAP, 41 comprobaciones de `admin-users`, 37 de Tallas/Empresas; sigue sin CI | `supabase/tests/*`, `package.json` (TEST-01/TEST-02) |
 
-## 5. Resumen de hallazgos
+> `RES-01`, `RES-02` y `RES-03` están corregidos en el repositorio y validados en local, pero **su aplicación remota no está verificada**. No se declaran resueltos en producción.
 
-Distribución: **0 críticas, 2 altas (condicionales al remoto), 12 medias, 26 bajas, 10 informativas y 1 cambio de configuración**. No se marca ningún hallazgo de seguridad como resuelto si solo se documentó una recomendación.
+## 5. Seguridad y vulnerabilidades
 
-| ID | Severidad | Estado | Hallazgo | Ubicación |
-|---|---|---|---|---|
-| ALTA-01 | Alta | Pendiente de validar | RLS de `tallas` depende de una migración correctiva no verificada en remoto | `supabase/migrations/20261211000000_create_tallas.sql`, `20261212000100_secure_tallas_rls.sql` |
-| ALTA-02 | Alta | Pendiente de validar | Estado remoto de RBAC, `public.users` y `admin-users` no verificado | Migraciones, `supabase/functions/admin-users/*`, proyecto remoto |
-| MED-01 | Media | Confirmado | CORS comodín en la función administrativa | `supabase/functions/admin-users/http.ts` |
-| MED-02 | Media | Confirmado | Sin CSP ni cabeceras de seguridad en el repositorio | `index.html`; ausencia de configuración de hosting |
-| MED-03 | Media | Confirmado | Carrera entre `getSession()` y `onAuthStateChange` | `src/features/auth/AuthProvider.tsx` |
-| MED-04 | Media | Confirmado | Sin manejo global de sesión expirada ni recuperación de contraseña | `AuthProvider`, `profile-api`, `tallas-api`, `LoginPage` |
-| MED-05 | Media | Pendiente de validar | Revocación de sesión o deshabilitación de cuenta no inmediata | Supabase Auth, RLS, Edge Function |
-| MED-06 | Media | Confirmado | Sin auditoría de operaciones administrativas | `supabase/functions/admin-users/operations.ts` |
-| MED-07 | Media | Confirmado | `empresas` sin DDL base y migración condicional no validada | `20261212000200_secure_empresas_rls.sql`, `src/types/database.ts` |
-| MED-08 | Media | Confirmado | Validación de `tallas` desalineada y unicidad sensible a mayúsculas | `talla-schema.ts`, migración de Tallas |
-| MED-09 | Media | Confirmado | Sin pruebas de frontend ni typecheck de Edge Functions | `package.json`, `tsconfig*.json`, `supabase/functions/*` |
-| MED-10 | Media | Confirmado | El manejo de errores pierde códigos de PostgREST | `tallas-api.ts`, `profile-api.ts` |
-| MED-11 | Media | Confirmado | Sin configuración de despliegue ni rewrite SPA | Repositorio; `BrowserRouter` en `main.tsx` |
-| MED-12 | Media | Confirmado | Sin CI/CD | Ausencia de `.github/` y workflows |
-| BAJA-01 | Baja | Confirmado | `public.users.email` puede desincronizarse de `auth.users.email` | Migración de `public.users`; Edge Function |
-| BAJA-02 | Baja | Confirmado | Enumeración parcial de cuentas en mensajes de login | `AuthProvider.tsx` |
-| BAJA-03 | Baja | Confirmado | EXECUTE por defecto en funciones trigger | Funciones `enforce_last_admin` y `set_users_updated_at` |
-| BAJA-04 | Baja | Confirmado | `authenticated` conserva CRUD de tabla en `tallas`; RLS es la única barrera | `20261212000100_secure_tallas_rls.sql` |
-| BAJA-05 | Baja | Confirmado | `.gitignore` no cubre `.env.*` genéricos | `.gitignore` |
-| BAJA-06 | Baja | Confirmado | `listUsers` sin paginación y `max_rows = 1000` | `operations.ts`, `supabase/config.toml` |
-| BAJA-07 | Baja | Confirmado | `tallas` sin `updated_at`, autor ni borrado lógico | Migración de Tallas |
-| BAJA-08 | Baja | Confirmado | Respuestas de `admin-users` sin `Cache-Control: no-store` | `supabase/functions/admin-users/http.ts` |
-| BAJA-09 | Baja | Confirmado | `mapProfileError` depende del texto del mensaje para el último Admin | `supabase/functions/admin-users/operations.ts` |
-| BAJA-10 | Baja | Confirmado | Recursos estáticos sin uso | `src/assets/*`, `public/icons.svg` |
-| BAJA-11 | Baja | Confirmado | `index.html` con `lang="en"` y sin metadatos descriptivos | `index.html` |
-| BAJA-12 | Baja | Confirmado | Hojas de estilo globales duplicadas | `src/index.css`, `src/styles/base.css` |
-| BAJA-13 | Baja | Confirmado | Comentario de `--content-gutter` incoherente con su valor | `src/styles/content-gutters.css` |
-| BAJA-14 | Baja | Confirmado | Mensaje genérico cuando faltan variables de entorno | `src/lib/supabase.ts` |
-| BAJA-15 | Baja | Confirmado | Tipo de icono derivado de `typeof Ruler` | `src/components/navigation.ts` |
-| BAJA-16 | Baja | Confirmado | `date-fns` y `libphonenumber-js` declaradas sin uso | `package.json` |
-| BAJA-17 | Baja | Confirmado | Sin `engines` ni `.nvmrc` que fijen Node.js | `package.json`, raíz del repositorio |
-| BAJA-18 | Baja | Confirmado | Sin `.env.example` ni validación documentada del entorno | Raíz del repositorio |
-| BAJA-19 | Baja | Confirmado | Memory Bank y `.clinerules` no versionados | `.gitignore`, `memory-bank/`, `.clinerules/` |
-| BAJA-20 | Baja | Confirmado | Sin Error Boundary global | `src/main.tsx`; árbol de React |
-| BAJA-21 | Baja | Confirmado | Adaptador Zod–React Hook Form propio con soporte limitado | `src/lib/zod-resolver.ts` |
-| BAJA-22 | Baja | Confirmado | `strict` de TypeScript no habilitado | `tsconfig.app.json`, `tsconfig.node.json` |
-| BAJA-23 | Baja | Confirmado | Bundle único superior a 500 kB sin code splitting | `src/App.tsx`; build de Vite |
-| BAJA-24 | Baja | Confirmado | Tipos de base de datos escritos a mano, no generados | `src/types/database.ts` |
-| BAJA-25 | Baja | Confirmado | `queryClient.clear()` global ante cierre de sesión o cambio de usuario | `src/features/auth/AuthProvider.tsx` |
-| BAJA-26 | Baja | Confirmado | Detección de errores de red por expresión regular sobre el mensaje | `tallas-api.ts`, `profile-api.ts` |
-| INFO-01 | Informativa | Pendiente de validar | MFA y política de contraseñas no verificadas | Configuración remota de Auth |
-| INFO-02 | Informativa | Pendiente de validar | Storage remoto no verificado | Supabase Storage |
-| INFO-03 | Informativa | Confirmado | Sesión persistida en `localStorage` sin CSP | `src/lib/supabase.ts`; ausencia de CSP |
-| INFO-04 | Informativa | Pendiente de validar | Configuración remota de Auth no re-verificada | Proyecto remoto de Supabase |
-| INFO-05 | Informativa | Confirmado | `service_role` tiene `BYPASSRLS`; la clave solo debe vivir en servidor | Rol `service_role`, Edge Function |
-| INFO-06 | Informativa | Pendiente de validar | Sin rate limiting ni WAF verificados | Supabase y hosting |
-| INFO-07 | Informativa | Confirmado | `public.users` no usa `FORCE ROW LEVEL SECURITY` | Migración de `public.users` |
-| INFO-08 | Informativa | Confirmado | `createUser` usa `email_confirm: true` como decisión de aprovisionamiento | `operations.ts` |
-| INFO-09 | Informativa | Confirmado | 269 dependencias y devtools experimentales para una SPA pequeña | `package.json`, `package-lock.json` |
-| INFO-10 | Informativa | Confirmado | Modelo de datos del negocio inexistente (pedidos, clientes, productos, pagos) | Migraciones, `src/types/database.ts` |
-| CFG-01 | Configuración | Aplicado manualmente; no verificado | Privilegios SQL de `service_role` sobre `public.users` no versionados | SQL Editor remoto; migraciones |
-
-> `CFG-01` no es una vulnerabilidad. Es un cambio de configuración aplicado manualmente y se documenta en la sección 10.
-
-
-## 6. Hallazgos de severidad alta
-
-### ALTA-01 · RLS de `tallas` depende de una migración correctiva no verificada en remoto
+### SEC-01 · Estado remoto de Supabase no verificado
 
 | Campo | Contenido |
 |---|---|
-| ID | ALTA-01 |
-| Severidad | Alta |
-| Estado | Pendiente de validar |
-| Ubicación | `supabase/migrations/20261211000000_create_tallas.sql`; `supabase/migrations/20261212000100_secure_tallas_rls.sql`; proyecto remoto |
-| Evidencia | La migración base crea cuatro políticas para `authenticated` con `using (true)` y `with check (true)`. La migración `20261212000100_secure_tallas_rls.sql` elimina todas las políticas previas y crea la matriz Admin/Manager/User. En local, `pg_policies` muestra solo las cuatro políticas por rol y pgTAP pasa 17/17. No se consultó el remoto. |
-| Riesgo | Si el proyecto remoto solo tiene aplicada la migración base, cualquier cuenta autenticada puede leer, crear, editar y borrar tallas, incluidas cuentas creadas fuera del flujo administrativo. |
-| Recomendación | Verificar el estado remoto con una consulta de solo lectura a `pg_policies`; aplicar la migración correctiva con autorización explícita. Para entornos nuevos, evaluar si la migración base debe nacer con la matriz por rol en lugar de políticas permisivas. |
-| Verificación | `select tablename, policyname, cmd, qual, with_check from pg_policies where schemaname='public' and tablename='tallas';` debe mostrar únicamente las políticas `tallas_*_roles`. Repetir SELECT/INSERT/UPDATE/DELETE con Admin, Manager, User y `anon`. |
+| ID | SEC-01 |
+| Prioridad | **Alta** |
+| Estado | Por verificar |
+| Descripción | Las migraciones, políticas RLS, privilegios, configuración de Auth y versión desplegada de `admin-users` no se comprobaron en el proyecto remoto. |
+| Evidencia | El repositorio contiene 4 migraciones y 2 snippets; la memoria local registra que se validaron en local y que **no se aplicaron en remoto**. No hubo acceso remoto en esta auditoría. Las migraciones crean tablas desde cero y advierten de que, si ya existen, debe revisarse el estado antes de aplicarlas. |
+| Impacto | Si el remoto solo tiene parte del esquema o una versión antigua de la función: (a) usuarios con perfil podrían quedar bloqueados; (b) políticas más permisivas de lo esperado podrían permitir escrituras no autorizadas; (c) la función podría devolver `403` a un Admin válido o ejecutar lógica distinta de la revisada. |
+| Recomendación | Verificar en modo lectura: historial de migraciones, columnas de `public.users`, `pg_policies`, `pg_class.relrowsecurity`, `pg_proc`, `pg_trigger`, privilegios y versión desplegada de `admin-users`. Después, aplicar lo pendiente y redesplegar con autorización explícita. |
+| Verificación | `supabase migration list --linked`; consultas a `information_schema`, `pg_policies`, `pg_proc` y `pg_trigger`; invocación de `admin-users` con Admin, Manager y User; comprobar `current_app_role()` con los tres roles. |
 
-### ALTA-02 · Estado remoto de RBAC, `public.users` y `admin-users` no verificado
-
-| Campo | Contenido |
-|---|---|
-| ID | ALTA-02 |
-| Severidad | Alta |
-| Estado | Pendiente de validar |
-| Ubicación | `supabase/migrations/20261212000000_create_users_rbac.sql`; `supabase/functions/admin-users/*`; proyecto remoto |
-| Evidencia | Las migraciones y la Edge Function están validadas en local (90/90 pgTAP y 41/41 comprobaciones). El cambio manual de `GRANT` sobre `public.users` presupone que la tabla existe en remoto, pero no se verificaron el DDL, las políticas, `current_app_role()`, los triggers ni la versión desplegada de la función. La memoria del proyecto indica que las migraciones no se aplicaron por CLI y que el redespliegue de la función quedó pendiente. |
-| Riesgo | Si el remoto no tiene `public.users`, RLS o la Edge Function actualizada: (a) las cuentas podrían quedar bloqueadas por falta de perfil, o (b) si RLS no está aplicada, una cuenta autenticada podría operar sin la matriz de roles. La función antigua podría seguir devolviendo `403` a un Admin válido o ejecutar una lógica distinta de la revisada. |
-| Recomendación | Verificar en modo lectura el historial de migraciones, la existencia y columnas de `public.users`, las políticas RLS, los privilegios y la versión desplegada de `admin-users`. Aplicar las migraciones pendientes y redesplegar la función con autorización explícita. Ejecutar el bootstrap del primer Admin y probar los tres roles. |
-| Verificación | `supabase migration list --linked`; consultas a `information_schema.columns`, `pg_policies`, `pg_proc` y `pg_trigger`; invocación de `admin-users` con Admin, Manager y User; prueba de `list/create/update/delete`; comprobación de `current_app_role()`. |
-
-
-## 7. Hallazgos de severidad media
-
-### MED-01 · CORS comodín en la función administrativa
+### SEC-02 · CORS comodín en la función administrativa
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-01 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `supabase/functions/admin-users/http.ts` |
-| Evidencia | `corsHeaders` define `Access-Control-Allow-Origin: *` y permite `authorization`, `x-client-info`, `apikey` y `content-type`. No hay lista de orígenes permitidos ni `Vary: Origin`. |
-| Riesgo | Cualquier sitio web puede invocar la función si obtiene un JWT válido. No es un bypass de autenticación, pero amplía la superficie y facilita el abuso de un token robado o filtrado. |
-| Recomendación | Restringir `Access-Control-Allow-Origin` a los orígenes de la aplicación (por entorno), añadir `Vary: Origin` y mantener solo `POST`/`OPTIONS`. |
-| Verificación | Un preflight desde un origen no permitido no debe devolver `Access-Control-Allow-Origin` con ese origen. Probar el origen legítimo y uno ajeno. |
+| ID | SEC-02 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | `admin-users` responde con `Access-Control-Allow-Origin: *` y no usa una lista de orígenes permitidos ni `Vary: Origin`. |
+| Evidencia | `supabase/functions/admin-users/http.ts`, constante `corsHeaders`. |
+| Impacto | Cualquier sitio puede invocar la función si obtiene un JWT válido. No es un bypass de autenticación, pero amplía la superficie y facilita el abuso de un token robado. |
+| Recomendación | Restringir el origen por entorno, añadir `Vary: Origin` y mantener solo `POST`/`OPTIONS`. |
+| Verificación | Un preflight desde un origen ajeno no debe recibir `Access-Control-Allow-Origin` con ese origen; el origen legítimo sí. |
 
-### MED-02 · Sin CSP ni cabeceras de seguridad en el repositorio
-
-| Campo | Contenido |
-|---|---|
-| ID | MED-02 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `index.html`; ausencia de configuración de hosting |
-| Evidencia | No hay `Content-Security-Policy`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` ni `frame-ancestors` en el repositorio. No existen `vercel.json`, `netlify.toml`, `_headers` ni equivalente. |
-| Riesgo | Si el hosting no las añade, la aplicación se sirve sin restricciones de origen. La sesión se guarda en `localStorage`; un XSS podría exfiltrar el token. |
-| Recomendación | Definir una CSP estricta (sin `unsafe-inline` salvo necesidad comprobada), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy` y `frame-ancestors 'none'` en el hosting. Documentar la configuración por entorno. |
-| Verificación | `curl -I` al entorno desplegado debe mostrar las cabeceras; una prueba de script inline debe ser bloqueada por la CSP. |
-
-### MED-03 · Carrera entre `getSession()` y `onAuthStateChange`
+### SEC-03 · Sin CSP ni cabeceras de seguridad en el repositorio
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-03 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `src/features/auth/AuthProvider.tsx` |
-| Evidencia | El efecto se suscribe a `onAuthStateChange` y, en paralelo, llama a `supabase.auth.getSession()`. Ambos caminos escriben `session` y `status`; el callback sin sesión ejecuta `queryClient.clear()`. |
-| Riesgo | Parpadeo del login, redirecciones transitorias y limpieza innecesaria de caché durante el arranque o la renovación del token. Una respuesta tardía podría sobrescribir un estado más reciente. |
+| ID | SEC-03 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | No hay `Content-Security-Policy`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` ni `frame-ancestors` en el repositorio. |
+| Evidencia | `index.html` no incluye cabeceras ni meta de CSP; no existen `vercel.json`, `netlify.toml`, `_headers` ni equivalente. |
+| Impacto | Si el hosting no las añade, la aplicación se sirve sin restricciones de origen. La sesión se guarda en el almacenamiento del navegador (por defecto, `localStorage`), por lo que un XSS podría exfiltrar el token. No se encontró un XSS explotable en el código actual. |
+| Recomendación | Definir una CSP estricta, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy` y `frame-ancestors 'none'`. Documentar la configuración por entorno. |
+| Verificación | `curl -I` al entorno desplegado; una prueba de script inline debe ser bloqueada por la CSP. |
+
+### SEC-04 · Sin manejo global de sesión expirada
+
+| Campo | Contenido |
+|---|---|
+| ID | SEC-04 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | La expiración se traduce a mensajes locales (`PGRST301`, 401) en cada módulo, pero no hay un `signOut` centralizado ni una redirección automática al login. |
+| Evidencia | `src/features/auth/AuthProvider.tsx` solo expone `signIn`/`signOut`; `profile-api.ts`, `tallas-api.ts`, `empresas-api.ts` y `tipos-prenda-api.ts` traducen el error por separado. |
+| Impacto | Una sesión invalidada deja la interfaz en estado autenticado hasta que una operación falla; el usuario puede ver pantallas con errores repetidos en lugar de volver al login. |
+| Recomendación | Centralizar el tratamiento de `401`/`PGRST301` en una capa de datos compartida para emitir `signOut` y redirigir. Escuchar `TOKEN_REFRESHED` y `SIGNED_OUT`. |
+| Verificación | Revocar una sesión desde el panel y comprobar la redirección automática en los cuatro módulos. |
+
+### SEC-05 · Sin auditoría de operaciones administrativas
+
+| Campo | Contenido |
+|---|---|
+| ID | SEC-05 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | No existe tabla ni historial de altas, ediciones, cambios de rol, bajas o restablecimientos de contraseña. |
+| Evidencia | `supabase/functions/admin-users/operations.ts` no registra actor, acción, objetivo ni resultado; solo hay `console.error` para fallos controlados. |
+| Impacto | No se puede investigar quién creó, editó, degradó, eliminó o restableció la contraseña de una cuenta. Un Admin podría restablecer la contraseña de otro Admin sin rastro en la aplicación. |
+| Recomendación | Crear una tabla de auditoría inmutable con actor, acción, objetivo, fecha, resultado y metadatos mínimos; restringir su lectura a Admin y no almacenar secretos. Registrar también los rechazos relevantes. |
+| Verificación | Cada operación de `admin-users` debe generar una fila con el actor correcto y sin contraseñas ni tokens. |
+
+### SEC-06 · Posible acceso residual con JWT vigente tras banear o deshabilitar una cuenta
+
+| Campo | Contenido |
+|---|---|
+| ID | SEC-06 |
+| Prioridad | Media |
+| Estado | Por verificar |
+| Descripción | El rol se consulta en cada operación de RLS, pero no hay código de revocación de sesiones. Un JWT ya emitido podría seguir siendo aceptado por PostgREST hasta su expiración si la cuenta se deshabilita o se banea. |
+| Evidencia | `AuthProvider.tsx` no revoca sesiones; `admin-users` valida con `auth.getUser()`, pero el acceso directo a PostgREST no consulta el estado de la cuenta. `jwt_expiry = 3600` en local. |
+| Impacto | Un empleado deshabilitado podría conservar acceso a operaciones sujetas a RLS hasta que expire el token. La Edge Function sí lo rechazaría. |
+| Recomendación | Probar el comportamiento real y documentar la expiración. Si se requiere corte inmediato, usar las APIs administrativas de Auth para revocar sesiones, acortar la vida del token o rotar la clave de firma. |
+| Verificación | Banear una cuenta con sesión activa y reutilizar su JWT contra `/rest/v1/tallas` y `admin-users`; medir el acceso residual. Repetir con el perfil eliminado. |
+
+### SEC-07 a SEC-10 · Hallazgos de seguridad de prioridad baja
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| SEC-07 | Baja | Pendiente | La función de validación de medidas conserva EXECUTE por defecto para `PUBLIC`/`anon` | `20261213000200_create_tipos_prenda_secure.sql`: concede a `authenticated` pero no revoca `PUBLIC` | `anon` puede invocar una función pura que solo evalúa el JSON recibido; no accede a datos, pero rompe la coherencia | `revoke all on function public.tipo_prenda_medidas_canonical(jsonb) from public, anon;` conservando `authenticated` |
+| SEC-08 | Baja | Pendiente | Las funciones trigger conservan EXECUTE por defecto para roles de API | `set_users_updated_at()` y `enforce_last_admin()` no tienen `revoke execute` | Exposición innecesaria; una llamada directa produce error, pero no debería estar disponible | Revocar EXECUTE de `public`, `anon` y `authenticated`; el trigger sigue funcionando |
+| SEC-09 | Baja | Pendiente | El login distingue estados de cuenta | `describeAuthError` devuelve mensajes específicos para `email_not_confirmed` y `user_banned` | Enumeración parcial de cuentas si el atacante ya conoce la contraseña | Usar un mensaje genérico en el login y reservar el detalle para soporte |
+| SEC-10 | Baja | Pendiente | Respuestas de `admin-users` sin `Cache-Control: no-store` ni `Vary: Origin` | `jsonResponse` en `http.ts` solo añade `Content-Type` y CORS | Un intermediario podría cachear respuestas con correos y perfiles | Añadir `Cache-Control: no-store` y `Vary: Origin` a las respuestas con datos de usuarios |
+| SEC-11 | Baja | Pendiente | `.gitignore` ignora `.env` y `*.local`, pero no `.env.production`, `.env.staging` ni variantes equivalentes | `.gitignore` | Un archivo de entorno con secretos podría añadirse por error | Ignorar `.env*` con excepciones explícitas para `.env.example` |
+
+## 6. Base de datos y Supabase
+
+### DB-01 · Privilegios de `service_role` aplicados manualmente y no reproducibles
+
+| Campo | Contenido |
+|---|---|
+| ID | DB-01 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | Los `GRANT SELECT, INSERT, UPDATE` de `service_role` sobre `public.users` se aplicaron manualmente y no están en una migración. |
+| Evidencia | Registro documental del 2026-12-12; las migraciones no incluyen esos `GRANT`. En local, `service_role` conserva privilegios por defecto, incluido `DELETE`. |
+| Impacto | Un `db reset` local no reproduce el remoto. Si se recrea el proyecto sin el paso manual, `admin-users` puede fallar con `42501`. Si se añade un `DELETE` directo en el futuro, fallará en remoto. |
+| Recomendación | Registrar los privilegios exactos en una migración idempotente o en un procedimiento de bootstrap documentado y autorizado. Alinear local y remoto. Mantener la ausencia de `DELETE` mientras el código no lo necesite. |
+| Verificación | `has_table_privilege('service_role','public.users','SELECT/INSERT/UPDATE/DELETE')` en cada entorno y contraste con `information_schema.role_table_grants`. |
+
+### DB-02 · `public.users.email` puede desincronizarse de `auth.users.email`
+
+| Campo | Contenido |
+|---|---|
+| ID | DB-02 |
+| Prioridad | Baja |
+| Estado | Pendiente |
+| Descripción | No hay trigger que sincronice cambios de correo hechos fuera de la Edge Function. |
+| Evidencia | La migración de `public.users` no incluye sincronización de correo; `admin-users` actualiza ambos, pero el panel de Supabase o un flujo de Auth podrían cambiar solo `auth.users`. |
+| Impacto | El listado puede mostrar un correo distinto del de acceso; aparecen cuentas lógicas duplicadas o confusas. |
+| Recomendación | Sincronizar con trigger o documentar que el correo solo se cambia desde la Edge Function. Añadir una consulta de reconciliación. |
+| Verificación | Cambiar el correo desde el panel de Auth y comparar `auth.users.email` con `public.users.email`. |
+
+### DB-03 a DB-09 · Otros hallazgos de base de datos
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| DB-03 | Baja | Pendiente | Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico | Migraciones de Tallas, Empresas y Tipos de prenda | No se puede auditar quién modificó un catálogo ni recuperar un borrado accidental | Añadir `updated_at` con trigger y, si se referencian en pedidos, evaluar borrado lógico y autor |
+| DB-04 | Baja | Pendiente | El listado de usuarios no pagina y PostgREST limita a 1000 filas | `listUsers` en `operations.ts`; `max_rows = 1000` en `config.toml` | Con más de 1000 perfiles el listado se trunca sin aviso; la búsqueda es local | Añadir paginación o búsqueda server-side y límites explícitos |
+| DB-05 | Baja | Pendiente | Los tipos de la base de datos están escritos a mano | `src/types/database.ts`; no hay script `supabase gen types` | Una columna nueva o renombrada no rompe la compilación; el tipado puede dar falsa seguridad | Generar tipos desde el proyecto enlazado y regenerarlos tras cada migración |
+| DB-06 | Informativa | Descartado como fallo | El `"order"` puede dejar huecos tras eliminar filas y no hay FK desde los catálogos a otros módulos | RPC y triggers de catálogos; migraciones | Los huecos no afectan al orden relativo. La ausencia de FK es deliberada porque aún no existen productos ni pedidos | No corregir ahora. Al crear pedidos/productos, definir FKs y política de borrado |
+| DB-07 | Informativa | Descartado como fallo | `public.users` no usa `FORCE ROW LEVEL SECURITY` | Migración de `users` | Es necesario para que `current_app_role()` (`SECURITY DEFINER`) pueda leer la tabla sin recursión | Mantener la advertencia documentada y no activar `FORCE` sin rediseñar la función |
+| DB-08 | Baja | Pendiente | Las migraciones crean tablas desde cero y no son idempotentes sobre bases existentes | Cabeceras de `20261213000*`; los snippets existen para bases ya creadas | Aplicar una migración sobre una tabla existente falla y obliga a intervención manual | Documentar y usar los snippets para bases existentes; reservar las migraciones para instalaciones nuevas |
+| DB-09 | Baja | Pendiente | Las políticas RLS invocan `current_app_role()` por fila | Políticas de `tallas`, `empresas` y `tipo_prenda` | Con catálogos pequeños no es un problema; al crecer, añade una lectura por fila | Medir con volumen; si es necesario, evaluar `STABLE`/caché por consulta o funciones auxiliares sin cambiar la semántica |
+| DB-10 | Baja | Pendiente | `"order"` puede actualizarse directamente por API; el trigger de asignación solo cubre INSERT | Migraciones de catálogos (`assign_*_order` es `BEFORE INSERT`); `tallas_update_roles`/`empresas_update_roles`/`tipo_prenda_update_roles` permiten UPDATE | Un Admin/Manager autorizado puede saltarse la RPC y dejar el orden inconsistente o provocar conflictos de unicidad. No hay escalamiento de privilegios | Proteger la columna con un trigger `BEFORE UPDATE` que rechace cambios de `"order"` salvo desde la RPC (por ejemplo, con un flag transaccional) o con privilegios de columna; ajustar los comentarios que afirman que solo cambia por RPC |
+| DB-11 | Baja | Pendiente | `authenticated` conserva CRUD de tabla en los catálogos; RLS es la única barrera por operación | Migraciones de catálogos | Si una política se vuelve permisiva por error, todos los usuarios autenticados recuperan CRUD; no hay defensa en profundidad por privilegios | Mantener RLS estricta y las pruebas pgTAP que detectan políticas `true`; evaluar privilegios mínimos por operación o escrituras mediante RPC |
+
+## 7. Autenticación y autorización
+
+### AUTH-01 · Carrera entre `getSession()` y `onAuthStateChange`
+
+| Campo | Contenido |
+|---|---|
+| ID | AUTH-01 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | El provider se suscribe a `onAuthStateChange` y, en paralelo, llama a `getSession()`. Ambos caminos escriben `session` y `status`. |
+| Evidencia | `src/features/auth/AuthProvider.tsx`, efecto de inicialización. |
+| Impacto | Parpadeo del login, redirecciones transitorias y limpieza innecesaria de caché durante el arranque o la renovación del token. Una respuesta tardía podría sobrescribir un estado más reciente. |
 | Recomendación | Inicializar desde `onAuthStateChange` (`INITIAL_SESSION`, `SIGNED_IN`, `SIGNED_OUT`, `TOKEN_REFRESHED`) o esperar la primera emisión antes de consultar. Limpiar la caché solo en un cierre de sesión explícito. |
 | Verificación | Recarga en frío y refresco de token sin parpadeo del login; prueba automatizada del provider con eventos simulados. |
 
-### MED-04 · Sin manejo global de sesión expirada ni recuperación de contraseña
+### AUTH-02 · Sin recuperación de contraseña ni cambio por el propio usuario
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-04 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `AuthProvider.tsx`; `profile-api.ts`; `tallas-api.ts`; `LoginPage.tsx` |
-| Evidencia | La expiración se traduce a mensajes locales (`PGRST301`) pero no hay redirección automática ni `signOut` centralizado. `LoginPage` no ofrece recuperación de contraseña y `auth-context` solo expone `signIn` y `signOut`. |
-| Riesgo | Una sesión invalidada deja la interfaz en estado autenticado hasta que una operación falla. Los usuarios dependen de un administrador para recuperar el acceso. |
-| Recomendación | Centralizar el tratamiento de `401`/`PGRST301` en la capa de datos para emitir `signOut` y redirigir al login. Añadir `resetPasswordForEmail` y la pantalla de definición de contraseña. Escuchar `TOKEN_REFRESHED` y `SIGNED_OUT`. |
-| Verificación | Revocar una sesión desde el panel y comprobar la redirección automática; probar recuperación con correo válido e inválido. |
+| ID | AUTH-02 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | La aplicación no ofrece `resetPasswordForEmail` ni una pantalla de definición de contraseña. Solo un Admin puede asignar o restablecer la contraseña. |
+| Evidencia | `LoginPage.tsx` solo tiene correo y contraseña; `auth-context.ts` expone únicamente `signIn` y `signOut`; `admin-users` permite `password` en `create`/`update`. |
+| Impacto | Los usuarios dependen de un administrador para recuperar el acceso. Aumenta la carga operativa y el riesgo de contraseñas temporales compartidas por canales inseguros. |
+| Recomendación | Implementar `resetPasswordForEmail`, la pantalla de nueva contraseña y, opcionalmente, cambio de contraseña autenticado. Exigir cambio en el primer acceso. |
+| Verificación | Recuperación con correo válido e inválido; enlace de un solo uso; rechazo de contraseñas débiles. |
 
+### AUTH-03 a AUTH-06 · Otros hallazgos de autenticación
 
-### MED-05 · Revocación de sesión o deshabilitación de cuenta no inmediata
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| AUTH-03 | Baja | Pendiente | `queryClient.clear()` global al no haber sesión y al cambiar de usuario | `AuthProvider.tsx` | Se descarta caché reutilizable y se provoca refetch; no es un problema de seguridad | Limpiar solo claves privadas del usuario anterior; conservar la limpieza total en el cierre explícito |
+| AUTH-04 | Baja | Pendiente | Si faltan `GRANT` de `service_role`, `admin-users` responde `403 profile_unavailable` en lugar de un error de configuración | `index.ts`, bloque `profileError` | Diagnóstico engañoso: parece un problema de permisos del usuario y no de infraestructura | Distinguir `42501` por configuración y devolver 500 `misconfigured` sin exponer detalles |
+| AUTH-05 | Informativa | Por verificar | No hay MFA ni política de contraseñas en la aplicación | `LoginPage`, Supabase Auth | Si las credenciales se filtran, el acceso es inmediato | Activar MFA TOTP para Admin/Manager y documentar la política de contraseñas del proyecto |
+| AUTH-06 | Informativa | Por verificar | La configuración remota de Auth no se re-verificó | Memoria local: `disable_signup: true`, `mailer_autoconfirm: false` | Si el registro estuviera abierto, un tercero podría crear cuentas sin perfil | Mantener el registro cerrado y verificar `/auth/v1/settings` y el panel |
 
-| Campo | Contenido |
-|---|---|
-| ID | MED-05 |
-| Severidad | Media |
-| Estado | Pendiente de validar |
-| Ubicación | Supabase Auth; `public.current_app_role()`; `admin-users` |
-| Evidencia | El rol se consulta en cada operación de RLS, por lo que un cambio de rol se aplica sin esperar a un JWT nuevo. Sin embargo, no hay código de revocación de sesiones y un JWT ya emitido puede seguir siendo aceptado por PostgREST hasta su expiración si la cuenta se deshabilita o se banea. |
-| Riesgo | Un empleado deshabilitado podría conservar acceso a operaciones sujetas a RLS (por ejemplo, Tallas) hasta que expire el token. La Edge Function sí valida con `getUser()` y rechazaría la cuenta baneada, pero el acceso directo a PostgREST no consulta el estado de la cuenta. |
-| Recomendación | Probar el comportamiento real. Documentar la expiración de JWT y el procedimiento de baja. Si se requiere corte inmediato, usar las APIs administrativas de Auth para revocar sesiones, acortar la vida del token o rotar la clave de firma. |
-| Verificación | Banear o deshabilitar una cuenta con sesión activa y reutilizar su JWT contra `/rest/v1/tallas` y `admin-users`; medir el tiempo de acceso residual. Repetir con el perfil eliminado. |
+## 8. Edge Functions
 
-### MED-06 · Sin auditoría de operaciones administrativas
+### EDGE-01 · Sin rate limiting ni protección de abuso verificada
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-06 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `supabase/functions/admin-users/operations.ts`; base de datos |
-| Evidencia | No existe tabla de auditoría ni registro de actor, acción, objetivo y resultado. Solo hay `console.error` para fallos controlados. |
-| Riesgo | No se puede investigar quién creó, editó, degradó, eliminó o restableció la contraseña de una cuenta. Un Admin podría restablecer la contraseña de otro Admin sin rastro en la aplicación. |
-| Recomendación | Crear una tabla de auditoría inmutable con actor, acción, objetivo, fecha, resultado y metadatos mínimos; restringir su lectura a Admin y evitar secretos. Registrar también los rechazos relevantes. |
-| Verificación | Ejecutar `create`, `update`, `delete` y un restablecimiento de contraseña; cada operación debe generar una fila con el actor correcto y sin contraseñas ni tokens. |
+| ID | EDGE-01 |
+| Prioridad | Media |
+| Estado | Por verificar |
+| Descripción | No hay límites propios en `admin-users` ni se verificó el rate limiting de la plataforma. |
+| Evidencia | `index.ts` no aplica contadores; no hay configuración de límites en el repositorio. |
+| Impacto | Un atacante con un JWT de Admin podría automatizar altas, ediciones o borrados; sin JWT, los intentos solo consumen recursos. |
+| Recomendación | Revisar los límites de Supabase; añadir límites por actor/IP o una cola si el volumen lo justifica. Mantener la auditoría de operaciones (SEC-05). |
+| Verificación | Ráfagas controladas contra `admin-users` y login; comprobar 429/bloqueo según la política. |
 
-### MED-07 · `empresas` sin DDL base y migración condicional no validada
+### EDGE-02 y EDGE-03 · Otros hallazgos de Edge Functions
 
-| Campo | Contenido |
-|---|---|
-| ID | MED-07 |
-| Severidad | Media |
-| Estado | Confirmado (drift); estructura remota pendiente |
-| Ubicación | `supabase/migrations/20261212000200_secure_empresas_rls.sql`; `src/types/database.ts` |
-| Evidencia | En local `public.empresas` no existe y la migración fue un no-op. No hay DDL base versionado. `src/types/database.ts` declara una estructura asumida (`id`, `nombre`, `created_at`) que no se puede contrastar con el remoto. La migración elimina todas las políticas previas de `empresas` si la tabla existe. |
-| Riesgo | Un entorno nuevo no reproduce la tabla. En remoto, las políticas reales y el DDL son desconocidos; aplicar la migración podría eliminar políticas de otras aplicaciones o dejar la tabla sin la protección esperada. |
-| Recomendación | Exportar el DDL real de `empresas`, añadirlo como migración base y revisar las políticas existentes antes de aplicar la migración condicional. Generar tipos desde el esquema real. |
-| Verificación | `supabase db reset` en local debe reproducir la tabla y sus políticas; comparar `pg_policies` y `information_schema.columns` con el remoto. |
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| EDGE-02 | Baja | Pendiente | `mapProfileError` detecta el último Admin por el texto del mensaje | `operations.ts`, `error.message?.includes('último administrador')` | Un cambio de idioma o de mensaje clasifica el error como `invalid_profile` en lugar de `last_admin` | Usar el nombre de la restricción o un código propio |
+| EDGE-03 | Informativa | Descartado como fallo | `createUser` usa `email_confirm: true` | `operations.ts` | Un Admin comprometido podría crear cuentas confirmadas con correos ajenos; es una capacidad administrativa deliberada | Mantener la auditoría de altas y valorar invitación con cambio obligatorio |
 
-### MED-08 · Validación de `tallas` desalineada y unicidad sensible a mayúsculas
+## 9. Arquitectura y mantenibilidad
+
+### ARCH-01 · Duplicación de la capa de API y de las páginas de catálogo
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-08 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `src/features/tallas/talla-schema.ts`; `supabase/migrations/20261211000000_create_tallas.sql` |
-| Evidencia | La interfaz limita el nombre a 40 caracteres y aplica `trim`. La base de datos solo exige `length(btrim(nombre)) > 0` y una restricción `unique (nombre)` sensible a mayúsculas. No hay normalización en servidor ni índice único sobre `lower(btrim(nombre))`. |
-| Riesgo | Por API se pueden insertar nombres de más de 40 caracteres, con espacios externos o duplicados lógicos (`S` y `s`, `M` y `M `). El catálogo puede quedar inconsistente. |
-| Recomendación | Añadir `check (nombre = btrim(nombre) and char_length(nombre) between 1 and 40)` y un índice único sobre `lower(btrim(nombre))`. Mantener Zod como espejo. |
-| Verificación | Inserciones por API con 41 caracteres, con espacios externos y con `s`/`S` deben fallar con `23514`/`23505`. |
+| ID | ARCH-01 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | Tallas, Empresas y Tipos de prenda repiten la misma estructura de API, página, tabla, modales y mensajes de error. |
+| Evidencia | `tallas-api.ts`, `empresas-api.ts` y `tipos-prenda-api.ts` contienen bloques casi idénticos de `describe*Error`, fetch/create/update/delete/reorder. `TallasPage`, `EmpresasPage` y `TiposPrendaPage` repiten skeleton, error y estados vacíos. |
+| Impacto | Cada corrección de mensajes, manejo de sesión o verificación de filas debe aplicarse en tres lugares; aumenta el riesgo de divergencia. |
+| Recomendación | Extraer primero el mapeo de errores a un módulo compartido y, si se confirma que reduce complejidad, un hook genérico de catálogo. No crear una abstracción genérica que oculte las diferencias de `medidas` o de las columnas. |
+| Verificación | Una sola definición de mensajes por código PostgreSQL; los tres módulos siguen pasando lint, tipos y pruebas. |
 
+### ARCH-02 a ARCH-11 · Otros hallazgos de arquitectura y calidad
 
-### MED-09 · Sin pruebas de frontend ni typecheck de Edge Functions
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| ARCH-02 | Baja | Pendiente | El adaptador Zod–RHF solo interpreta el primer segmento de la ruta de error | `src/lib/zod-resolver.ts` | Los errores de arrays anidados se manejan de forma específica; un formulario futuro puede mostrar el error en el campo equivocado | Evaluar `@hookform/resolvers/zod` con autorización o ampliar el adaptador con rutas anidadas |
+| ARCH-03 | Baja | Pendiente | `index.css` y `base.css` duplican reset y estilos de `body` | `src/index.css`, `src/styles/base.css`, orden de importación en `main.tsx` | Cambios en `index.css` pueden no tener efecto | Consolidar el reset en un único archivo |
+| ARCH-04 | Baja | Pendiente | Dependencias y recursos sin uso | `date-fns`, `libphonenumber-js`, `src/assets/hero.png`, `react.svg`, `vite.svg`, `public/icons.svg` | Instalación y artefacto más grandes; confusión sobre el stack real | Retirarlos en una tarea específica tras comprobar que no se referencian |
+| ARCH-05 | Baja | Pendiente | Bundle único de 744,39 kB sin code splitting | `src/App.tsx`; build de Vite | El tiempo de carga inicial crece con cada módulo | Convertir páginas en `lazy()` con `Suspense` y separar vendors |
+| ARCH-06 | Baja | Pendiente | No hay Error Boundary global | `src/main.tsx` | Un error de render deja la aplicación en blanco | Añadir un Error Boundary superior con pantalla de recuperación |
+| ARCH-07 | Baja | Pendiente | TypeScript no habilita `strict` ni `noUncheckedIndexedAccess` | `tsconfig.app.json`, `tsconfig.node.json` | Errores de `null`/`undefined` pueden pasar el typecheck | Habilitar `strict` y corregir los hallazgos |
+| ARCH-08 | Baja | Pendiente | No hay `engines` ni `.nvmrc` | `package.json`, raíz | Un entorno con Node incompatible falla sin mensaje claro | Añadir `"engines": { "node": ">=22.12.0" }` y `.nvmrc` |
+| ARCH-09 | Baja | Pendiente | `memory-bank/` y `.clinerules/` no se versionan | `.gitignore` | La memoria y las reglas se pierden al cambiar de equipo o disco | Decidir explícitamente si se versionan o se mantienen locales; el README debe ser autosuficiente |
+| ARCH-10 | Informativa | Descartado como fallo | La tabla se llama `tipo_prenda` en singular, mientras el resto de catálogos usa plural | Migración de Tipos de prenda | Inconsistencia de nomenclatura, sin impacto funcional | No renombrar sin una migración planificada; documentar la excepción |
+| ARCH-11 | Informativa | Pendiente | 269 dependencias y devtools experimentales para una SPA pequeña | `package.json`, `package-lock.json` | Mayor superficie de cadena de suministro y tiempo de instalación | Revisar qué dependencias aportan valor y retirar las no usadas |
+| ARCH-12 | Baja | Pendiente | Si faltan variables de entorno, `supabase.ts` lanza un error genérico y la aplicación queda en blanco | `src/lib/supabase.ts` | El diagnóstico se confunde con un problema de red; no se indica qué variable falta | Validar las variables al arrancar, nombrar las ausentes sin exponer valores y mostrar una pantalla de configuración |
+| ARCH-13 | Baja | Pendiente | No existe `.env.example` | Raíz del repositorio | Cada entorno requiere adivinar la configuración; aumenta el riesgo de compartir valores por canales inseguros | Añadir `.env.example` con nombres y descripciones, sin valores |
+| ARCH-14 | Baja | Pendiente | El tipo de icono se deriva de `typeof Ruler` | `src/components/navigation.ts` | Si el icono de referencia cambia, el tipo deja de representar el contrato | Importar `LucideIcon` o definir `ComponentType<LucideProps>` |
+| ARCH-15 | Baja | Pendiente | El comentario de `--content-gutter` no coincide con el máximo del `clamp` | `src/styles/content-gutters.css`: comentario «≥2000px → 48px», valor máximo 70px | Un desarrollador puede maquetar con una medida incorrecta | Corregir el comentario o alinear el `clamp` con la intención |
+
+## 10. Validaciones e integridad de datos
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| VAL-01 | Baja | Pendiente | El límite de contraseña es 72 caracteres por la longitud de bcrypt, pero Supabase Auth no impone ese máximo en todos los flujos | `users-schema.ts`, `validation.ts` | Una contraseña más larga podría truncarse o comportarse de forma distinta según el backend | Alinear la política con Supabase Auth y documentar el máximo; no subir el límite sin verificar el algoritmo |
+| VAL-02 | Baja | Pendiente | La normalización de medidas ocurre en el evento del input y en `setValueAs` | `TipoPrendaFormModal.tsx` | En composición IME o autocompletado, el valor visible y el estado podrían diferir momentáneamente | Probar con IME/autocompletado; considerar normalizar en el esquema y en el blur sin tocar el array |
+| VAL-03 | Informativa | Descartado como fallo | El array vacío de medidas es válido | `tipo-prenda-schema.ts`, migración | Un tipo de prenda puede no requerir medidas; es una decisión funcional | Mantener; documentar en el módulo |
+| VAL-04 | Informativa | Verificado | Los límites de UI y PostgreSQL coinciden para tallas (40), empresas (120), tipos (80), medidas (60) y usuarios (80/254) | Esquemas Zod y migraciones | Reduce la posibilidad de datos válidos en UI pero rechazados en la base, o viceversa | Mantener los tests de regresión |
+| VAL-05 | Baja | Pendiente | La detección de errores de red depende de una expresión regular sobre el mensaje | `tallas-api.ts`, `empresas-api.ts`, `tipos-prenda-api.ts`, `profile-api.ts` | La clasificación es frágil ante cambios de motor, idioma o mensaje | Usar un error de dominio con `kind` o el estado del error de `fetch` |
+| VAL-06 | Media | Pendiente | Las APIs convierten los errores de PostgREST en `Error(message)` y pierden `code`, `details`, `hint` y el estado HTTP | `describeTallasError`, `describeEmpresasError`, `describeTiposPrendaError`, `describeProfileError` | No se puede detectar programáticamente un error de permisos, sesión expirada o red para aplicar un tratamiento global; los mensajes se duplican por módulo | Definir un error de dominio con `code`, `kind` y `message`, conservar el código original y centralizar `401`/`PGRST301` |
+
+## 11. Rendimiento y costos
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| PERF-01 | Baja | Pendiente | `useWatch` observa todo el array de medidas y re-renderiza el modal en cada pulsación | `TipoPrendaFormModal.tsx` | No remonta las filas ni pierde el foco, pero genera renders innecesarios en listas largas | Observar solo lo necesario para los índices inválidos o calcular los errores con `useFieldArray`/`formState` |
+| PERF-02 | Baja | Pendiente | `orderedIds.indexOf` se ejecuta por fila | `TallasTable`, `EmpresasTable`, `TiposPrendaTable` | O(n²) con catálogos grandes; irrelevante con decenas de filas | Usar un `Map<id, posición>` memoizado si el catálogo crece |
+| PERF-03 | Baja | Pendiente | Catálogos y usuarios se cargan completos y la búsqueda es local | APIs de catálogos, `UsersPage` | Más lecturas y transferencia al crecer el volumen | Añadir paginación/búsqueda server-side cuando el volumen lo justifique |
+| PERF-04 | Baja | Pendiente | El perfil se refresca al recuperar el foco y cada 30 s de `staleTime` | `use-profile.ts` | Consultas repetidas al cambiar de pestaña; es intencional para detectar cambios de rol | Mantener si el coste es bajo; medir con usuarios reales |
+| PERF-05 | Baja | Pendiente | Cada mutación invalida toda la consulta del catálogo | `use-tallas.ts`, `use-empresas.ts`, `use-tipos-prenda.ts` | Refetch completo tras crear, editar, borrar o reordenar | Optimizar la caché local si el catálogo crece; no introducir complejidad antes de medir |
+| PERF-06 | Informativa | Pendiente | `current_app_role()` se evalúa por fila en RLS | Políticas de catálogos | Coste adicional con tablas grandes; `STABLE` ayuda dentro de una consulta | Medir con volumen antes de cambiar el diseño |
+
+## 12. Interfaz y experiencia de usuario
+
+### UX-01 · Visibilidad de contraseñas (corregido)
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-09 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `package.json`; `tsconfig*.json`; `supabase/functions/*` |
-| Evidencia | No hay Vitest, Jest, Testing Library ni Playwright. `tsconfig.app.json` incluye solo `src` y `tsconfig.node.json` solo `vite.config.ts`; las Edge Functions no se comprueban con `tsc -b`. ESLint sí recorre `**/*.{ts,tsx}`, pero no hace typecheck. |
-| Riesgo | Una regresión en autenticación, caché, formularios o autorización puede pasar inadvertida. Un error de tipos en la Edge Function solo se descubre al ejecutarla. |
-| Recomendación | Adoptar Vitest + React Testing Library para unidad/componentes y Playwright para flujos críticos. Añadir `deno check` o un `tsconfig` específico para las Edge Functions y ejecutarlo en CI. |
-| Verificación | `npm test` y `npm run test:e2e` deben ejecutarse en local y CI; un error de tipos en `admin-users` debe romper el pipeline. |
+| ID | UX-01 |
+| Prioridad | Baja |
+| Estado | **Corregido en repositorio; prueba visual pendiente** |
+| Descripción | Se añadió un botón de ojo dentro de los campos de contraseña del login y del formulario de usuarios. |
+| Evidencia | `src/components/PasswordInput.tsx`, `LoginPage.tsx`, `UserFormModal.tsx`, `styles/base.css`. |
+| Impacto | Mejora la usabilidad y reduce errores de tecleo sin cambiar la autenticación ni la transmisión. |
+| Recomendación | Probar en navegador de escritorio y móvil, con teclado y con contraseñas largas. |
+| Verificación | Contraseña oculta al abrir; mostrar/ocultar; conservar caracteres, foco y cursor; no enviar el formulario; cada campo independiente si se añade confirmación. |
 
-### MED-10 · El manejo de errores pierde códigos de PostgREST
-
-| Campo | Contenido |
-|---|---|
-| ID | MED-10 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | `src/features/tallas/tallas-api.ts`; `src/features/auth/profile-api.ts` |
-| Evidencia | Las funciones `describeTallasError` y `describeProfileError` convierten códigos y mensajes en textos en español y lanzan `new Error(mensaje)`. La información estructurada (`code`, `hint`, `details`, estado HTTP) se pierde. |
-| Riesgo | No se puede detectar programáticamente un error de permisos, sesión expirada o red para aplicar un tratamiento global. Los mensajes se duplican por módulo. |
-| Recomendación | Definir un error de dominio con `code`, `kind` y `message`, conservar el código original y traducir en la capa de presentación o en un mapa compartido. Centralizar `401`/`PGRST301`. |
-| Verificación | Prueba unitaria que compruebe que el error conserva el código y que el componente decide el mensaje. |
-
-### MED-11 · Sin configuración de despliegue ni rewrite SPA
+### UX-02 · Pérdida de foco al escribir medidas en Tipos de prenda
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-11 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | Repositorio; `src/main.tsx` |
-| Evidencia | No hay `vercel.json`, `netlify.toml`, `_redirects`, `Dockerfile` ni workflow de despliegue. La aplicación usa `BrowserRouter` sin `basename` y no hay regla de rewrite a `index.html`. |
-| Riesgo | Los enlaces profundos y las recargas pueden devolver 404 según el hosting. No hay separación verificable de entornos ni cabeceras de seguridad. |
-| Recomendación | Incorporar la configuración del hosting elegido con rewrite a `/index.html`, variables por entorno y cabeceras (MED-02). Documentar el procedimiento. |
-| Verificación | Acceder directamente a `/tallas`, `/login` y una ruta inexistente debe servir la SPA; `curl -I` debe mostrar las cabeceras. |
+| ID | UX-02 |
+| Prioridad | Media |
+| Estado | **Por verificar** (el patrón parece corregido por inspección) |
+| Descripción | El reporte original indicaba pérdida de foco al escribir una medida. |
+| Evidencia | `TipoPrendaFormModal.tsx` usa `useFieldArray`, `key={field.id}`, `setValueAs` por campo y no reemplaza el array ni llama `reset`/`replace` mientras se escribe; el comentario del código documenta la decisión. |
+| Impacto | Si reapareciera, haría inutilizable el formulario de medidas. |
+| Recomendación | No modificar el flujo sin reproducir el fallo. Ejecutar una prueba manual: crear un tipo, agregar 10 medidas y escribir rápido; comprobar foco, cursor y valores. |
+| Verificación | Prueba visual en escritorio y móvil; si falla, capturar el evento que dispara el remontaje antes de cambiar código. |
 
-### MED-12 · Sin CI/CD
+### UX-03 a UX-06 · Otras mejoras de interfaz
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| UX-03 | Baja | Pendiente | El login no ofrece enlace de recuperación de contraseña | `LoginPage.tsx` | El usuario no puede autogestionar el acceso | Implementar con AUTH-02 |
+| UX-04 | Baja | Pendiente | La búsqueda de usuarios y catálogos es local | `UsersPage`, páginas de catálogo | Con muchos registros, el filtrado no escala | Paginación/búsqueda server-side (DB-04/PERF-03) |
+| UX-05 | Baja | Pendiente | El formulario de usuario no tiene confirmación de contraseña | `UserFormModal.tsx` | Un error de tecleo en la contraseña inicial solo se detecta al iniciar sesión | Valorar un campo de confirmación con su propio `PasswordInput`; no es obligatorio |
+| UX-06 | Baja | Pendiente | Pedidos, Cuentas y Productos son placeholders | `App.tsx`, `ModulePlaceholder` | No hay funcionalidad de negocio | Mantener el estado informativo hasta definir el modelo de datos |
+| UX-07 | Baja | Pendiente | Los inputs de Talla y Empresa no tienen `maxLength`, a diferencia de Tipos de prenda | `TallaFormModal.tsx`, `EmpresaFormModal.tsx` | El usuario puede escribir de más y solo descubre el límite al enviar | Añadir `maxLength` con las constantes `TALLA_NOMBRE_MAX_LENGTH` y `EMPRESA_NOMBRE_MAX_LENGTH` |
+
+## 13. Accesibilidad
+
+### A11Y-01 · Control de visibilidad de contraseña accesible (corregido)
 
 | Campo | Contenido |
 |---|---|
-| ID | MED-12 |
-| Severidad | Media |
-| Estado | Confirmado |
-| Ubicación | Repositorio |
-| Evidencia | No existe `.github/` ni workflows de GitLab/CircleCI. Lint, typecheck, build y pruebas se ejecutan manualmente. |
-| Riesgo | Se puede integrar código que no compila, no pasa lint o rompe una prueba. Las comprobaciones de seguridad no son continuas. |
-| Recomendación | Añadir un workflow que ejecute `npm ci`, `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit`, pgTAP y la integración local en un entorno controlado. Bloquear el merge si falla. |
+| ID | A11Y-01 |
+| Prioridad | Baja |
+| Estado | **Corregido en repositorio** |
+| Descripción | El botón de visibilidad está integrado en el campo y usa atributos accesibles. |
+| Evidencia | `PasswordInput.tsx`: `type="button"`, `aria-label` dinámico, `aria-pressed`, `aria-controls`, `title`, iconos `aria-hidden`, foco visible. |
+| Impacto | Mejora el uso con teclado y lectores de pantalla. |
+| Recomendación | Validar con lector de pantalla y en móvil. |
+| Verificación | Tab hasta el botón, Enter/Espacio alternan; el nombre accesible cambia; el foco no se pierde al alternar con ratón. |
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
+|---|---|---|---|---|---|---|
+| A11Y-02 | Baja | Pendiente | `index.html` declara `lang="en"` y no incluye metadatos descriptivos | `index.html` | Lectores de pantalla y traducción automática usan reglas del inglés | Cambiar a `lang="es"` y añadir `meta description`/`theme-color` |
+| A11Y-03 | Baja | Pendiente | El botón de visibilidad mide 32×32 px | `styles/base.css`, `.password-field__toggle` | Queda por debajo del objetivo táctil recomendado de 44×44 px | Aumentar el área táctil en `(pointer: coarse)` sin agrandar el icono |
+| A11Y-04 | Informativa | Verificado por código | Modal y menú de acciones implementan foco, Escape y navegación por teclado | `Modal.tsx`, `RowActionsMenu.tsx` | Buena base de accesibilidad | Revisar con lector de pantalla y teclado real |
+| A11Y-05 | Baja | Por verificar | No se verificó un enlace «saltar al contenido» ni el contraste de todos los estados | `AppShell.tsx`, estilos | Puede afectar a usuarios de teclado o baja visión | Auditoría de contraste y navegación completa por teclado |
+
+## 14. Pruebas y calidad
+
+### TEST-01 · Sin pruebas de frontend ni E2E
+
+| Campo | Contenido |
+|---|---|
+| ID | TEST-01 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | No hay Vitest, Jest, Testing Library ni Playwright. |
+| Evidencia | `package.json` solo declara scripts de lint, build y pruebas SQL/HTTP; no hay archivos de prueba en `src/`. |
+| Impacto | Una regresión en autenticación, caché, formularios o el nuevo control de contraseña puede pasar inadvertida. |
+| Recomendación | Adoptar Vitest + React Testing Library para componentes/hooks y Playwright para los flujos críticos (login, visibilidad de contraseña, menú por rol, catálogos). |
+| Verificación | `npm test` y un flujo E2E deben ejecutarse en local y CI; un fallo en el formulario de medidas o en la visibilidad de contraseña debe romper el pipeline. |
+
+### TEST-02 · Sin CI/CD
+
+| Campo | Contenido |
+|---|---|
+| ID | TEST-02 |
+| Prioridad | Media |
+| Estado | Pendiente |
+| Descripción | No existe `.github/` ni workflows de GitLab/CircleCI. |
+| Evidencia | Repositorio sin configuración de CI; lint, typecheck, build y pruebas se ejecutan manualmente. |
+| Impacto | Se puede integrar código que no compila, no pasa lint o rompe una prueba; las comprobaciones de seguridad no son continuas. |
+| Recomendación | Añadir un workflow que ejecute `npm ci`, `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit`, pgTAP y las integraciones locales en un entorno controlado. |
 | Verificación | Un pull request con un error de tipos o una vulnerabilidad conocida debe fallar el workflow. |
 
+### TEST-03 a TEST-06 · Otras mejoras de pruebas
 
-## 8. Hallazgos de severidad baja
-
-Todas las filas de esta sección tienen estado **Confirmado** salvo que se indique lo contrario.
-
-| ID | Severidad / Estado | Ubicación | Evidencia | Riesgo | Recomendación | Verificación |
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
 |---|---|---|---|---|---|---|
-| BAJA-01 | Baja / Confirmado | Migración de `public.users`; Edge Function | No hay trigger que sincronice `auth.users.email` con `public.users.email`. La Edge Function actualiza ambos, pero un cambio desde el panel de Supabase o un flujo de Auth dejaría el perfil desactualizado. | El correo del listado puede no coincidir con el de acceso; aparecen cuentas lógicas duplicadas o confusas. | Sincronizar con trigger o documentar que el correo solo se cambia desde la Edge Function. Añadir consulta de reconciliación. | Cambiar el correo desde el panel de Auth y comparar `auth.users.email` con `public.users.email`. |
-| BAJA-02 | Baja / Confirmado | `AuthProvider.tsx` | `describeAuthError` devuelve mensajes específicos para `email_not_confirmed` y `user_banned`, y uno genérico para credenciales inválidas. | Un atacante que ya conozca una contraseña puede distinguir estados de la cuenta. El riesgo es bajo porque requiere credenciales válidas. | Usar un mensaje genérico en el login y reservar el detalle para soporte o administración. | Probar cuentas confirmadas, no confirmadas, baneadas y credenciales inválidas. |
-| BAJA-03 | Baja / Confirmado | Funciones `enforce_last_admin()` y `set_users_updated_at()` | En local, `proacl` incluye EXECUTE para `PUBLIC`, `anon` y `authenticated`. `enforce_last_admin` es `SECURITY DEFINER`. | Exposición innecesaria de funciones trigger; una llamada directa produce error, pero no debería estar disponible para roles de cliente. | `revoke execute on function ... from public, anon, authenticated;` y conservar solo los roles necesarios. | `select proname, proacl from pg_proc ...` y `has_function_privilege('anon', ...)`. |
-| BAJA-04 | Baja / Confirmado | `20261212000100_secure_tallas_rls.sql` | `authenticated` conserva `SELECT, INSERT, UPDATE, DELETE` de tabla en `tallas`; la distinción real la aplica RLS. En `empresas` ocurre lo mismo si la tabla existe. | Si una política se vuelve permisiva por error, todos los usuarios autenticados recuperan CRUD. La barrera es única, no defensa en profundidad. | Mantener RLS estricta y pruebas pgTAP que detecten políticas `true`. Evaluar escrituras mediante RPC o privilegios mínimos por operación. | Consultar `pg_policies` y ejecutar pruebas de regresión tras cada migración. |
-| BAJA-05 | Baja / Confirmado | `.gitignore` | Ignora `.env` y `*.local`, pero no `.env.production`, `.env.staging` ni variantes equivalentes. | Un archivo de entorno con secretos podría añadirse por error al repositorio. | Ignorar `.env*` con excepciones explícitas para `.env.example`. | `git check-ignore -v .env.production` debe devolver una regla. |
-| BAJA-06 | Baja / Confirmado | `operations.ts`; `supabase/config.toml` | `listUsers` no pagina y PostgREST tiene `max_rows = 1000`. | Con más de 1000 perfiles, el listado se trunca sin aviso; la búsqueda es solo local. | Añadir paginación o búsqueda server-side y límites explícitos. | Crear más de 1000 perfiles de prueba y comprobar que el listado es completo o paginado. |
-| BAJA-07 | Baja / Confirmado | Migración de Tallas | Solo existen `id`, `nombre` y `created_at`. No hay `updated_at`, `created_by`, `updated_by` ni `deleted_at`. | No se puede auditar quién creó o modificó una talla ni recuperar un borrado accidental. | Añadir `updated_at` con trigger y, si el catálogo se referencia en pedidos, evaluar borrado lógico y autor. | Crear, editar y borrar con dos usuarios; el historial debe reflejar autor y fecha. |
-| BAJA-08 | Baja / Confirmado | `supabase/functions/admin-users/http.ts` | `jsonResponse` no añade `Cache-Control: no-store`. | Un intermediario o el navegador podría cachear respuestas con correos y perfiles. El riesgo es bajo porque las respuestas son autenticadas y normalmente no cacheables, pero conviene declararlo. | Añadir `Cache-Control: no-store` a las respuestas con datos de usuarios. | `curl -I` a la función debe mostrar `Cache-Control: no-store`. |
-| BAJA-09 | Baja / Confirmado | `operations.ts` | `mapProfileError` detecta el último Admin con `error.message?.includes('último administrador')`. | Un cambio de idioma o de mensaje de la restricción hace que el error se clasifique como `invalid_profile` en lugar de `last_admin`. | Usar el nombre de la restricción (`users_enforce_last_admin`/`23514`) o un código propio en lugar del texto. | Forzar la degradación del último Admin y comprobar el código devuelto. |
-| BAJA-10 | Baja / Confirmado | `src/assets/*`; `public/icons.svg` | `hero.png`, `react.svg`, `vite.svg` e `icons.svg` no se referencian en el código; se copian a `dist/`. | Ruido en el repositorio y peso innecesario en el artefacto. | Eliminar los recursos no usados en una tarea específica, verificando antes que no se referencian dinámicamente. | `npm run build` correcto y comparación de `dist/`. |
+| TEST-03 | Baja | Pendiente | Las Edge Functions no se comprueban con `tsc -b` | `tsconfig.app.json` incluye solo `src`; `tsconfig.node.json` solo `vite.config.ts` | Un error de tipos en `admin-users` solo se descubre al ejecutarla | Añadir `deno check` o un `tsconfig` específico para las funciones |
+| TEST-04 | Baja | Pendiente | No hay prueba HTTP con tokens por rol para Tipos de prenda | `supabase/tests/edge/` solo cubre `admin-users` y catálogos Tallas/Empresas | La matriz de permisos de Tipos de prenda depende de pgTAP y una prueba de humo `anon` | Ampliar `catalogs-rls.local.mjs` para incluir `tipo_prenda` y su RPC |
+| TEST-05 | Baja | Pendiente | No se probó la interfaz visualmente ni con los tres roles | — | Riesgos de usabilidad, foco y accesibilidad no detectados | Ejecutar una sesión manual guiada o Playwright |
+| TEST-06 | Informativa | Pendiente | No se hicieron pruebas de carga, fuzzing ni inyección de fallos | — | Se desconocen límites y comportamientos bajo estrés | Planificar pruebas controladas antes de producción |
 
+## 15. Escalabilidad y evolución futura
 
-| ID | Severidad / Estado | Ubicación | Evidencia | Riesgo | Recomendación | Verificación |
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
 |---|---|---|---|---|---|---|
-| BAJA-11 | Baja / Confirmado | `index.html` | `<html lang="en">`; no hay `meta description`, `theme-color` ni `referrer`. La interfaz está en español. | Lectores de pantalla y traducción automática usan reglas del inglés; faltan metadatos. | Cambiar a `lang="es"` y añadir metadatos coherentes con la política de cabeceras. | Validación HTML y revisión con lector de pantalla. |
-| BAJA-12 | Baja / Confirmado | `src/index.css`; `src/styles/base.css` | Ambos definen `box-sizing`, reset de márgenes, `body` con tipografía, fondo y color. `main.tsx` importa `index.css` y después `base.css`, que sobrescribe valores. | Cambios en `index.css` pueden no tener efecto; el orden de carga es implícito. | Consolidar el reset en un único archivo y eliminar duplicados. | Inspeccionar el CSS generado: una sola definición de `body` y `box-sizing`. |
-| BAJA-13 | Baja / Confirmado | `src/styles/content-gutters.css` | El comentario documenta «≥2000px → 48px», pero el `clamp` tiene un máximo de 70px. | Un desarrollador puede calcular maquetas con una medida incorrecta. | Corregir el comentario o alinear el `clamp` con la intención. | Revisión en 320, 768, 1280, 1920 y 2560 px. |
-| BAJA-14 | Baja / Confirmado | `src/lib/supabase.ts` | Si faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_PUBLISHABLE_KEY`, lanza `Error('Error al conectarse a la base de datos')` sin indicar qué variable falta. | El diagnóstico se confunde con un problema de red; la aplicación queda en blanco. | Validar las variables al arrancar y nombrar las ausentes sin exponer valores; mostrar una pantalla de configuración. | Arrancar sin `.env`, con una sola variable y con ambas; mensajes distintos y accionables. |
-| BAJA-15 | Baja / Confirmado | `src/components/navigation.ts` | `type NavIcon = typeof Ruler`; el tipo se deduce de un icono concreto. | Si el icono de referencia cambia, el tipo deja de representar el contrato. | Importar `LucideIcon` o definir `ComponentType<LucideProps>`. | `tsc -b` correcto y asignación de varios iconos al campo `icon`. |
+| EVO-01 | Informativa | Pendiente | El modelo de datos del negocio no existe | Migraciones; `src/types/database.ts` | Bloquea pedidos, precios, cuentas y análisis financiero; los módulos actuales son placeholders | Diseñar el modelo completo con claves, restricciones e índices antes de implementar; versionarlo y generar tipos |
+| EVO-02 | Informativa | Descartado como fallo | No hay relaciones entre Tallas, Empresas, Tipos de prenda y Productos/Pedidos | Migraciones | Es coherente con el estado actual: esos módulos no existen | Al crearlos, definir FKs, política de borrado y pruebas de integridad |
+| EVO-03 | Informativa | Pendiente | No hay configuración de hosting ni procedimiento de despliegue documentado | Repositorio | No se puede reproducir un despliegue ni garantizar el rewrite SPA | Documentar hosting, entornos, rewrite y cabeceras |
+| EVO-04 | Informativa | Por verificar | Storage no se usa y sus buckets remotos no se verificaron | `config.toml` (`storage.enabled = false`), código | Si se habilitan buckets privados sin políticas, podrían exponerse archivos | Revisar buckets y políticas antes de usar Storage; denegar por defecto |
+| EVO-05 | Informativa | Pendiente | No hay política de backups, retención o recuperación documentada | Repositorio | Riesgo operativo ante pérdida de datos | Documentar la política de Supabase y probar una restauración |
+| EVO-06 | Informativa | Pendiente | No hay separación formal de entornos | Repositorio | Cambios de prueba podrían afectar producción | Definir proyectos/variables por entorno y un procedimiento de promoción |
 
-
-| ID | Severidad / Estado | Ubicación | Evidencia | Riesgo | Recomendación | Verificación |
-|---|---|---|---|---|---|---|
-| BAJA-16 | Baja / Confirmado | `package.json` | `date-fns@4.4.0` y `libphonenumber-js@1.13.18` están declaradas y no se importan en `src/`. | Superficie y tiempo de instalación innecesarios; confusión sobre las librerías usadas. | Retirarlas hasta que exista el módulo que las use o documentar su propósito. | `git grep 'date-fns\|libphonenumber-js' src/` sin resultados tras la retirada. |
-| BAJA-17 | Baja / Confirmado | `package.json`; raíz | No hay `engines` ni `.nvmrc`/`.node-version`. | Un entorno con Node antiguo falla sin un mensaje claro; los resultados pueden diferir. | Añadir `"engines": { "node": ">=22.12.0" }` y `.nvmrc`. | `npm install` en una versión inferior debe avisar; el README debe indicar la versión. |
-| BAJA-18 | Baja / Confirmado | Raíz del repositorio | No existe `.env.example`; las variables solo se declaran en `src/vite-env.d.ts` y en la Edge Function. | Cada entorno requiere adivinar la configuración; aumenta el riesgo de compartir valores por canales inseguros. | Añadir `.env.example` con nombres y descripciones, sin valores. | Clonar el repositorio y completar el entorno solo con el README y `.env.example`. |
-| BAJA-19 | Baja / Confirmado | `.gitignore`; `memory-bank/`; `.clinerules/` | `.gitignore` ignora `memory-bank` y `.clinerules`; no están versionados. | La memoria y las reglas se pierden si cambia el equipo o el disco; otros desarrolladores no las reciben. | Decidir explícitamente si se versionan en un repositorio interno o se mantienen locales, y documentarlo. El README debe ser autosuficiente. | Un clon nuevo debe poder desarrollarse sin `.clinerules` ni `memory-bank`. |
-
-| ID | Severidad / Estado | Ubicación | Evidencia | Riesgo | Recomendación | Verificación |
-|---|---|---|---|---|---|---|
-| BAJA-20 | Baja / Confirmado | `src/main.tsx`; árbol de React | No existe `ErrorBoundary`, `componentDidCatch` ni `Suspense`. `supabase.ts` lanza un error durante la importación si faltan variables. | Un error de render o de configuración deja la aplicación en blanco sin mensaje ni recuperación. | Añadir un Error Boundary de nivel superior y una pantalla de configuración para el fallo de Supabase. | Forzar una excepción en un componente y comprobar que se muestra la pantalla de error. |
-| BAJA-21 | Baja / Confirmado | `src/lib/zod-resolver.ts` | El adaptador usa solo el primer segmento de `issue.path`, descarta errores cuyo primer segmento no sea `string` y devuelve `values: {}` cuando falla. | Los formularios futuros con estructuras anidadas o arrays mostrarán errores en el campo equivocado o ninguno. | Evaluar `@hookform/resolvers/zod` (con autorización) o ampliar el adaptador con rutas anidadas, errores raíz y valores originales. | Pruebas con esquemas planos, anidados, arrays y `refine` de objeto. |
-| BAJA-22 | Baja / Confirmado | `tsconfig.app.json`; `tsconfig.node.json` | No se habilita `strict` ni `noUncheckedIndexedAccess`; solo hay `noUnusedLocals`, `noUnusedParameters` y comprobaciones de flujo. | Errores de `null`/`undefined` y contratos débiles pueden pasar el typecheck. | Habilitar `strict` y evaluar `noUncheckedIndexedAccess`; corregir los hallazgos que aparezcan. | `npx tsc -b` debe seguir en verde con la configuración estricta. |
-| BAJA-23 | Baja / Confirmado | `src/App.tsx`; build de Vite | El build genera un único JS de 710,82 kB (gzip 206,61 kB) y Vite advierte que supera 500 kB. No hay `React.lazy` ni `import()` dinámico. | El tiempo de carga inicial crecerá con cada módulo y afecta a conexiones lentas. | Convertir páginas en `lazy()` con `Suspense` y separar vendors mediante `manualChunks`. | Comparar el tamaño del chunk inicial antes y después; debe quedar por debajo de 500 kB. |
-| BAJA-24 | Baja / Confirmado | `src/types/database.ts` | El tipo `Database` se escribe a mano; no hay script `supabase gen types` ni regeneración tras migraciones. | Una columna nueva o renombrada no rompe la compilación; el tipado puede dar una falsa seguridad. | Generar los tipos desde el proyecto enlazado, añadir el comando a los scripts y regenerar tras cada migración. | Comparar el archivo generado con el esquema real y ejecutar `tsc -b`. |
-| BAJA-25 | Baja / Confirmado | `src/features/auth/AuthProvider.tsx` | Se llama a `queryClient.clear()` cuando no hay sesión y al cambiar de usuario. | Se descarta caché que podría reutilizarse; no es un problema de seguridad, pero provoca refetch innecesario. | Limpiar solo las claves privadas del usuario anterior; conservar la limpieza total en el cierre de sesión explícito. | Probar cambio de usuario y cierre de sesión; no deben quedar datos del usuario anterior. |
-| BAJA-26 | Baja / Confirmado | `src/features/tallas/tallas-api.ts`; `src/features/auth/profile-api.ts` | Los errores de red se detectan con `/failed to fetch|networkerror|fetch failed/i` sobre el mensaje. | La detección es frágil ante cambios de motor, idioma o mensaje; un error de red puede clasificarse como genérico. | Usar el tipo/estado del error de `fetch` o un error de dominio con `kind`. | Pruebas unitarias con errores de red simulados y mensajes distintos. |
-
-## 9. Hallazgos informativos y decisiones de diseño
-
-| ID | Severidad / Estado | Ubicación | Evidencia | Riesgo | Recomendación | Verificación |
-|---|---|---|---|---|---|---|
-| INFO-01 | Informativa / Pendiente de validar | Configuración remota de Auth | No hay MFA en la aplicación; la política de contraseñas depende del proyecto Supabase y no se verificó. | Si las credenciales se filtran, el acceso es inmediato. | Activar MFA por TOTP para roles administrativos y documentar la política de contraseñas. | Un usuario con MFA debe necesitar el segundo factor; las contraseñas débiles deben rechazarse. |
-| INFO-02 | Informativa / Pendiente de validar | Supabase Storage | `storage.enabled = false` en local; el código no usa Storage; los buckets remotos no se verificaron. | Si en el futuro se habilitan buckets privados sin políticas, podrían exponerse archivos. | Revisar buckets y políticas antes de usar Storage; denegar por defecto. | Listar buckets y políticas con un rol administrativo. |
-| INFO-03 | Informativa / Confirmado | `src/lib/supabase.ts`; ausencia de CSP | El cliente usa el almacenamiento por defecto de `supabase-js` (localStorage) y no hay CSP en el repositorio. | Un XSS podría exfiltrar la sesión. No se encontró un XSS explotable en el código actual. | Añadir CSP estricta, evitar HTML inseguro y revisar dependencias. | Prueba de CSP y auditoría de XSS en formularios y renderizado. |
-| INFO-04 | Informativa / Pendiente de validar | Proyecto remoto de Supabase | La memoria indica `disable_signup: true` y `mailer_autoconfirm: false` verificados el 2026-12-12, pero esta revisión no volvió a consultar `/auth/v1/settings`. | Si el registro estuviera abierto, un tercero podría crear cuentas; sin perfil no tendrían RBAC, pero consumirían licencias y podrían intentar login. | Mantener el registro cerrado y verificar la configuración remota. | `GET /auth/v1/settings` y panel de Supabase. |
-| INFO-05 | Informativa / Confirmado | Rol `service_role`; Edge Function | `service_role` tiene `BYPASSRLS` en local; la clave secreta solo se usa en el servidor. | Si la clave se filtrara, el impacto sería total. No se encontraron filtraciones en el repositorio ni en el historial. | Mantener la clave solo en el entorno del servidor, rotarla si se sospecha exposición y restringir el acceso al panel. | Búsqueda de secretos en el repositorio y en el bundle; revisión de variables del proyecto. |
-| INFO-06 | Informativa / Pendiente de validar | Supabase y hosting | No hay rate limiting propio ni WAF verificados. | Ataques de fuerza bruta, enumeración o abuso de la Edge Function podrían no estar limitados. | Revisar los límites de Supabase Auth/PostgREST y añadir rate limiting en el hosting o en la función si es necesario. | Pruebas de carga controladas y revisión de la configuración. |
-| INFO-07 | Informativa / Confirmado | `public.users` | RLS está habilitado, pero no `FORCE ROW LEVEL SECURITY`. El propietario de la tabla no queda sujeto a RLS. | Es una decisión necesaria para `current_app_role()`; un cambio accidental a `FORCE` rompería la función. | Mantener la advertencia documentada y no activar `FORCE` sin rediseñar la función. | Pruebas pgTAP tras cualquier cambio de RLS. |
-| INFO-08 | Informativa / Confirmado | `operations.ts` | `createUser` usa `email_confirm: true`; el administrador define la contraseña inicial. | Un Admin comprometido podría crear cuentas confirmadas con correos ajenos. Es una capacidad administrativa deliberada. | Mantener la auditoría de altas y valorar un flujo de invitación con cambio de contraseña obligatorio. | Revisar las altas y exigir cambio de contraseña en el primer acceso si se implementa. |
-| INFO-09 | Informativa / Confirmado | `package.json`; `package-lock.json` | Hay 269 dependencias (28 directas) y `@vitejs/devtools` 0.8.3 para una SPA pequeña. | Mayor superficie de cadena de suministro y tiempo de instalación; las devtools son experimentales. | Revisar qué dependencias aportan valor, retirar las no usadas y mantener el lockfile actualizado con revisión. | `npm ls --depth=0`, `npm audit` y revisión de imports en `src/` y `supabase/functions/`. |
-| INFO-10 | Informativa / Confirmado | Migraciones; `src/types/database.ts` | El repositorio versiona `users` y `tallas`; `empresas` no tiene DDL base. No hay pedidos, clientes, productos, precios, pagos, cuentas ni comprobantes. | Bloquea la funcionalidad central y cualquier análisis financiero; los módulos actuales son placeholders. | Diseñar el modelo completo con claves, restricciones e índices antes de implementar los módulos; versionarlo y generar tipos. | `supabase db reset` debe reproducir el esquema; generar un ERD y pruebas de integridad. |
-
-
-## 10. Cambio de configuración aplicado manualmente
+## 16. Cambio de configuración aplicado manualmente
 
 ### CFG-01 · Privilegios SQL de `service_role` sobre `public.users`
 
@@ -397,36 +431,24 @@ Todas las filas de esta sección tienen estado **Confirmado** salvo que se indiq
 |---|---|
 | ID | CFG-01 |
 | Clasificación | Cambio de configuración; **no es una vulnerabilidad** |
-| Estado | Aplicado manualmente en el proyecto remoto según el operador; no verificado desde este entorno; no reproducible en migraciones |
+| Estado | Aplicado manualmente en el proyecto remoto según el registro del operador; **no verificado desde este entorno**; no reproducible en migraciones |
 | Ubicación | SQL Editor de Supabase; `public.users`; Edge Function `admin-users` |
-| Evidencia | El 2026-12-12 se ejecutaron `GRANT SELECT ON TABLE public.users TO service_role;` y `GRANT INSERT, UPDATE ON TABLE public.users TO service_role;`. No se concedió `DELETE`. Las migraciones del repositorio no incluyen estos `GRANT`. En local, `service_role` conserva los privilegios por defecto de Supabase, incluido `DELETE`. |
-| Justificación | La Edge Function necesita `SELECT` para leer el rol y listar perfiles, `INSERT` para crear el perfil y `UPDATE` para modificarlo. La eliminación se realiza con `auth.admin.deleteUser()` y la FK `ON DELETE CASCADE`; el código no ejecuta `DELETE` directo sobre `public.users`. |
-| Riesgo operativo | El entorno local y el remoto no tienen el mismo conjunto de privilegios. Un `db reset` local no reproduce el remoto. Si en el futuro se añade un `DELETE` directo, fallará en remoto por falta de privilegio. Si se vuelve a crear el proyecto sin este paso manual, la Edge Function podría fallar con `42501`. |
-| Recomendación | Registrar los privilegios exactos en una migración idempotente o en un procedimiento de bootstrap documentado y autorizado. Alinear local y remoto. Mantener la ausencia de `DELETE` mientras el código no lo necesite. No conceder `ALL PRIVILEGES`. |
-| Verificación | Ejecutar en cada entorno: `select has_table_privilege('service_role','public.users','SELECT'), has_table_privilege('service_role','public.users','INSERT'), has_table_privilege('service_role','public.users','UPDATE'), has_table_privilege('service_role','public.users','DELETE');` y contrastar con `information_schema.role_table_grants`. |
+| Evidencia | Registro documental: `GRANT SELECT ON TABLE public.users TO service_role;` y `GRANT INSERT, UPDATE ON TABLE public.users TO service_role;`. No se concedió `DELETE`. Las migraciones no incluyen estos `GRANT`. En local, `service_role` conserva privilegios por defecto, incluido `DELETE`. |
+| Justificación | La Edge Function necesita `SELECT` para leer el rol y listar perfiles, `INSERT` para crear el perfil y `UPDATE` para modificarlo. La eliminación se realiza con `auth.admin.deleteUser()` y la FK `ON DELETE CASCADE`; el código no ejecuta `DELETE` directo. |
+| Riesgo operativo | Local y remoto no tienen el mismo conjunto de privilegios. Un `db reset` local no reproduce el remoto. Si se vuelve a crear el proyecto sin este paso, la Edge Function podría fallar con `42501`. |
+| Recomendación | Registrar los privilegios exactos en una migración idempotente o en un procedimiento de bootstrap autorizado. Alinear local y remoto. Mantener la ausencia de `DELETE` mientras el código no lo necesite. No conceder `ALL PRIVILEGES`. |
+| Verificación | `select has_table_privilege('service_role','public.users','SELECT'), has_table_privilege('service_role','public.users','INSERT'), has_table_privilege('service_role','public.users','UPDATE'), has_table_privilege('service_role','public.users','DELETE');` y contraste con `information_schema.role_table_grants`. |
 
 ### Privilegios SQL frente a RLS
 
-- Los `GRANT` determinan si un rol puede ejecutar una operación sobre una tabla.
+- Los `GRANT` determinan si un rol puede ejecutar una operación sobre la tabla.
 - RLS filtra las filas para los roles sujetos a políticas (`anon`, `authenticated`).
 - `service_role` tiene `BYPASSRLS`; sus `GRANT` son el control efectivo.
 - `authenticated` necesita privilegios de tabla para que PostgREST llegue a la tabla, pero RLS decide qué filas puede leer o modificar.
 - Conceder permisos a `service_role` no expone datos al frontend: la clave secreta solo existe en el servidor.
 - RLS no sustituye a los `GRANT` y los `GRANT` no sustituyen a RLS.
 
-### Coherencia con el código
-
-| Operación de `admin-users` | Privilegio requerido | Estado |
-|---|---|---|
-| Leer el rol del solicitante | `SELECT` | Aplicado manualmente; no verificado en remoto |
-| Listar perfiles | `SELECT` | Aplicado manualmente; no verificado en remoto |
-| Crear perfil | `INSERT` | Aplicado manualmente; no verificado en remoto |
-| Actualizar perfil | `UPDATE` | Aplicado manualmente; no verificado en remoto |
-| Eliminar cuenta | `auth.admin.deleteUser()` + cascada de FK | No requiere `DELETE` directo |
-
-La comprobación se hizo sobre el código y el esquema local. **No se verificó el estado remoto**; por tanto, no se afirma que los permisos estén efectivamente aplicados en el proyecto remoto.
-
-## 11. Controles verificados
+## 17. Controles verificados
 
 Estos controles se comprobaron en código y/o en el entorno local. No constituyen una certificación de seguridad.
 
@@ -435,71 +457,55 @@ Estos controles se comprobaron en código y/o en el entorno local. No constituye
 | Identidad en la Edge Function | `auth.getUser(accessToken)` y rol leído por el UUID validado | Correcto en local |
 | Rol fuera de `user_metadata` | `public.users.role`; sin uso de metadatos para autorización | Correcto |
 | Escrituras de perfiles | Sin políticas de INSERT/UPDATE/DELETE para `authenticated`; solo `service_role` | Correcto en local |
-| RLS de Tallas | Cuatro políticas por rol; pgTAP 17/17 | Correcto en local |
+| RLS de catálogos | Cuatro políticas por tabla; pgTAP e integraciones HTTP | Correcto en local |
 | `current_app_role()` | `SECURITY DEFINER`, sin parámetros, `search_path = ''`, EXECUTE restringido | Correcto |
 | Último Admin | Trigger `enforce_last_admin` y comprobación en la Edge Function | Correcto en local |
 | Autodegradación y autoeliminación | `self_role_change` y `self_delete` en la Edge Function | Correcto en local |
-| Claves nuevas | `sb_secret_*` solo en `apikey`; no en Bearer | Correcto en local |
+| Rol degradado con JWT vigente | Prueba local: el JWT pierde permisos tras el cambio de rol | Correcto en local |
+| Cuenta Auth eliminada o perfil eliminado | Pruebas locales: 401/403 | Correcto en local |
+| Claves nuevas | `sb_secret_*` solo en `apikey`; no en `Bearer` | Correcto en local |
 | Validación de entrada | Zod `.strict()`; acciones permitidas; UUID; longitudes | Correcto |
 | Errores controlados | Sin claves, tokens ni detalles internos en las respuestas | Correcto |
-| Secretos | Sin claves reales en archivos versionados ni en el historial revisado | Correcto |
-| Dependencias | `npm audit`: 0 vulnerabilidades | Correcto |
-| XSS básico | Sin `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` ni enlaces externos | Correcto |
+| Secretos | No hay `.env` versionado; `.env` está ignorado y no se reprodujo el escaneo completo del historial | Correcto en la revisión local |
+| Dependencias | `npm audit`: 0 vulnerabilidades | Correcto 2026-12-12 |
+| XSS básico | Sin `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` | Correcto |
 | Caché por usuario | Claves con `userId`; limpieza al cerrar sesión o cambiar de usuario | Correcto |
-| Verificación de filas afectadas | `tallas-api.ts` usa `.select('id')` en update/delete | Correcto en Tallas; replicar en módulos futuros |
+| Verificación de filas afectadas | `.select('id')` en update/delete de los tres catálogos | Correcto |
 | Rutas explícitas | `App.tsx` declara las rutas; no se derivan de `NAV_ITEMS` | Correcto |
+| Normalización de catálogos | `upper(btrim())` en UI, API, trigger y checks; unicidad canónica | Correcto en local |
+| Orden de catálogos | `"order"` + `MAX+1` + RPC atómica; `order` del cliente ignorado | Correcto en local |
+| Medidas de Tipos de prenda | JSONB validado y normalizado; `[]` permitido; sin duplicados | Correcto en local |
+| Visibilidad de contraseña | Input estable, `type` alternado, estado local, `type="button"`, ARIA | Correcto por inspección; falta prueba visual |
 
+## 18. Verificaciones ejecutadas
 
-## 12. Riesgos potenciales pendientes de comprobación
-
-Estos puntos **no se registran como vulnerabilidades confirmadas** porque no pudieron reproducirse o verificarse. Se incluyen para que la siguiente etapa no los ignore.
-
-| Riesgo | Motivo por el que no se confirmó | Cómo comprobarlo |
+| Comprobación | Comando o método | Resultado |
 |---|---|---|
-| RLS remota distinta de la local | Sin acceso de lectura al proyecto remoto | `pg_policies`, `pg_class.relrowsecurity` y pruebas con cada rol |
-| RBAC o `public.users` incompletos en remoto | Sin acceso remoto; la memoria indica migraciones no aplicadas por CLI | `supabase migration list --linked`, columnas, funciones y triggers |
-| Versión desplegada de `admin-users` distinta | No se consultó el panel ni el endpoint remoto | Desplegar y probar con Admin/Manager/User; revisar logs |
-| Acceso residual con JWT tras banear/deshabilitar | No se probó el ciclo de baneo | Banear una cuenta y reutilizar su token contra PostgREST |
-| Configuración remota de Auth | Solo se conoce lo registrado en la memoria | `/auth/v1/settings` y panel de Supabase |
-| Buckets y políticas de Storage | Storage deshabilitado en local; remoto no verificado | Listar buckets y políticas con rol administrativo |
-| Cabeceras y CSP efectivas | No hay configuración de hosting en el repositorio | `curl -I` al entorno publicado |
-| Rate limiting y WAF | Configuración de plataforma no verificada | Pruebas controladas y panel de Supabase/hosting |
-| `empresas` remota | Sin DDL base ni acceso al esquema remoto | Exportar DDL, comparar tipos y políticas |
-| Fallos parciales en compensaciones | No se inyectaron fallos | Simular fallo de perfil tras crear cuenta y fallo de perfil tras cambiar correo |
-| XSS en futuros formularios | No hay entradas ricas ni HTML dinámico actual | Pruebas de CSP y revisión de nuevos campos |
-| Inyección SQL | El cliente usa consultas parametrizadas de PostgREST | Pruebas de filtros y revisión de SQL dinámico |
-| Cadena de suministro | `npm audit` no cubre todo el riesgo de dependencias | SBOM, revisión de lockfile y actualizaciones controladas |
-| Backups y recuperación | No documentados | Revisar la política de backups de Supabase |
-| Retención y privacidad | No definidas | Revisar requisitos legales y de negocio |
+| Estado de Git | `git status`, `git log` | Rama `development`; commit `8c0f6dd`; cambios locales de la tarea |
+| Dependencias instaladas | `npm ls --depth=0` | 28 dependencias directas resueltas |
+| Vulnerabilidades | `npm audit --json` | 0 low, 0 moderate, 0 high, 0 critical; 269 dependencias |
+| Lint | `npm run lint` | Correcto |
+| Typecheck | `npx tsc -b` | Correcto |
+| Build | `npm run build` | Correcto; 2527 módulos; JS 744,39 kB (gzip 212,25 kB); CSS 21,33 kB; aviso de chunk >500 kB |
+| pgTAP | `npm run test:db` | `Files=7, Tests=238`, **238/238 PASS** |
+| Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
+| Integración Tallas/Empresas | `npm run test:catalogs:local` | **37/37 PASS** |
+| Supabase local | `npx supabase status` | Stack local activo |
+| Proyecto remoto | — | **No verificado** |
+| Interfaz visual | — | **No realizada** |
+| Storage remoto | — | **No verificado** |
 
-## 13. Mejoras recomendadas y orden de prioridad
-
-1. **Verificar el estado remoto en modo lectura.** Historial de migraciones, `public.users`, `pg_policies`, privilegios, funciones, triggers, configuración de Auth y versión de `admin-users`.
-2. **Aplicar lo pendiente con autorización explícita.** Migraciones, RLS, bootstrap del primer Admin y despliegue de la Edge Function. No asumir que el remoto coincide con el repositorio.
-3. **Cerrar la superficie de la Edge Function.** Restringir CORS a orígenes conocidos y añadir `Cache-Control: no-store`.
-4. **Definir cabeceras de seguridad en el hosting.** CSP, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` y `frame-ancestors`.
-5. **Endurecer la autenticación.** Inicialización determinista de sesión, manejo global de `401`/`PGRST301`, recuperación de contraseña y evaluación de MFA para Admin/Manager.
-6. **Añadir auditoría administrativa.** Tabla inmutable y registro de altas, ediciones, cambios de rol, bajas y restablecimientos de contraseña.
-7. **Reproducir los privilegios SQL.** Migración o bootstrap documentado para los `GRANT` de `service_role`; alinear local y remoto.
-8. **Corregir la integridad de `tallas`.** Límite de 40, `btrim`, unicidad insensible a mayúsculas y `updated_at`.
-9. **Sincronizar el correo del perfil.** Trigger o procedimiento único para `auth.users.email` y `public.users.email`.
-10. **Añadir pruebas y CI.** Vitest + React Testing Library, Playwright, `deno check` para Edge Functions, pgTAP, integración local y `npm audit` en el pipeline.
-11. **Mejorar la calidad del frontend.** Error Boundary, `strict` de TypeScript, errores de dominio, resolver Zod mantenido y limpieza de recursos/dependencias.
-12. **Optimizar el bundle.** `React.lazy`/`Suspense`, división por rutas y chunks de vendors.
-13. **Configurar el despliegue.** Rewrite SPA, variables por entorno y documentación de infraestructura.
-14. **Diseñar el modelo de datos del negocio.** Pedidos, clientes, productos, precios, cuentas y pagos; versionar el DDL y generar tipos.
-15. **Revisar Storage y MFA.** Antes de incorporar archivos o datos financieros.
-16. **Actualizar la memoria del proyecto.** La restricción de esta tarea impidió modificar `memory-bank/`; debe actualizarse después de aprobar los hallazgos.
-
-
-## 14. Pruebas de seguridad pendientes
+## 19. Pruebas pendientes
 
 | Prueba | Objetivo | Método | Resultado esperado |
 |---|---|---|---|
+| Visibilidad de contraseña en login | Oculto → visible → oculto sin perder valor ni foco | Prueba manual en navegador de escritorio y móvil | El input conserva el valor, el foco y el cursor; no se envía el formulario |
+| Visibilidad de contraseña en usuarios | Mismo comportamiento en alta y edición | Abrir modal, escribir, alternar, guardar | Sin pérdida de caracteres ni reinicio; validaciones intactas |
+| Campos de contraseña independientes | Si se añade confirmación, cada uno alterna por separado | Prueba manual/componente | Un campo no cambia el estado del otro |
+| Foco en medidas de Tipos de prenda | Confirmar que no se pierde el foco | Crear tipo, agregar 10 medidas, escribir rápido | El cursor permanece en la fila editada |
 | RLS remota por rol | Confirmar la matriz Admin/Manager/User/anon | Tokens de cada rol contra PostgREST; `pg_policies` | Denegación o filas según la matriz |
-| Edge Function remota | Confirmar JWT, rol y CRUD | `admin-users` con los tres roles; acciones válidas e inválidas | 200/201 para Admin; 403 para Manager/User; 400 para entradas inválidas |
+| Edge Function remota | Confirmar JWT, rol y CRUD | `admin-users` con los tres roles y acciones válidas/inválidas | 200/201 para Admin; 403 para Manager/User; 400 para entradas inválidas |
 | JWT expirado o manipulado | Confirmar rechazo | Token alterado, expirado o con firma inválida | 401/403 |
-| Rol degradado con JWT vigente | Confirmar que el rol de BD manda | Degradar un Admin y reutilizar su token | 403 en la Edge Function y denegación RLS |
 | Cuenta baneada/deshabilitada | Medir acceso residual | Banear y reutilizar el JWT contra PostgREST | Denegación inmediata o documentar la ventana hasta expiración |
 | Perfil eliminado | Confirmar denegación por defecto | Eliminar solo `public.users` y reutilizar el JWT | 403 / `current_app_role()` nulo |
 | CORS | Confirmar allowlist | Preflight desde origen legítimo y ajeno | Solo el origen permitido recibe cabecera |
@@ -508,58 +514,50 @@ Estos puntos **no se registran como vulnerabilidades confirmadas** porque no pud
 | Inyección SQL | Confirmar parametrización | Filtros y valores con comillas, `;` y operadores | Sin ejecución; error controlado |
 | Rate limiting | Confirmar límites | Ráfagas de login y de `admin-users` | 429 o bloqueo según política |
 | Fallos parciales | Confirmar compensaciones | Fallo simulado de perfil tras crear cuenta y tras cambiar correo | Reversión o estado parcial informado |
-| Storage | Confirmar aislamiento | Acceso a buckets privados con anon/authenticated | Denegación |
-| Dependencias | Confirmar ausencia de vulnerabilidades | `npm audit` y revisión de lockfile en CI | 0 vulnerabilidades conocidas |
-| Secretos | Confirmar ausencia de filtraciones | Escaneo de repositorio, historial y bundle | Sin claves reales |
-| E2E de interfaz | Confirmar flujos y permisos | Playwright con los tres roles | Login, menú, Tallas y usuarios según la matriz |
+| E2E de interfaz | Confirmar flujos y permisos | Playwright o sesión manual con los tres roles | Login, menú, catálogos y usuarios según la matriz |
 
-## 15. Verificaciones ejecutadas
+## 20. Prioridades recomendadas
 
-| Comprobación | Comando o método | Resultado |
-|---|---|---|
-| Estado de Git | `git branch`, `git log -1`, `git status` | Rama `development`; commit `ef275c3`; `README.md` y `mejoras.md` modificados; `MEJORAS.md` renombrado |
-| Dependencias instaladas | `npm ls --depth=0 --json` | 28 dependencias directas resueltas |
-| Vulnerabilidades | `npm audit --json` | 0 low, 0 moderate, 0 high, 0 critical; 269 dependencias |
-| Lint | `npm run lint` | Correcto |
-| Typecheck | `npx tsc -b` | Correcto |
-| Build | `npm run build` | Correcto; 2510 módulos; JS 710,82 kB (gzip 206,61 kB); CSS 18,34 kB; aviso de chunk >500 kB |
-| pgTAP | `npm run test:db` | `Files=4, Tests=90`, **90/90 PASS** |
-| Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
-| RLS local | Consultas a `pg_policies` | 5 políticas: 1 en `users`, 4 en `tallas` |
-| RLS habilitado | `pg_class.relrowsecurity` | `users` y `tallas`: `true`; `FORCE`: `false` |
-| Funciones | `pg_proc` | `current_app_role` y `enforce_last_admin` con `SECURITY DEFINER` y `search_path=""` |
-| Privilegios locales | `information_schema.role_table_grants` | `authenticated`: SELECT en `users`, CRUD en `tallas`; `service_role`: privilegios por defecto |
-| EXECUTE de funciones | `has_function_privilege` | `anon`/`authenticated` pueden ejecutar `enforce_last_admin`; `anon` no puede ejecutar `current_app_role` |
-| Secretos en archivos | `git grep` de patrones de claves y JWT | Sin claves reales; solo referencias documentales/código |
-| Secretos en historial | `git log --all -p` con patrones de clave/JWT | 0 coincidencias con formato real |
-| `.env` versionado | `git check-ignore`, `git ls-files` | Ignorado y no versionado |
-| Proyecto remoto | — | **No verificado** |
-| Interfaz visual | — | **No realizada** |
-| Storage remoto | — | **No verificado** |
+1. **Verificar el estado remoto en modo lectura.** Historial de migraciones, `public.users`, `pg_policies`, privilegios, funciones, triggers, configuración de Auth y versión de `admin-users`. No asumir que el remoto coincide con el repositorio.
+2. **Aplicar lo pendiente con autorización explícita.** Migraciones o snippets, bootstrap del primer Admin y redespliegue de la Edge Function.
+3. **Cerrar la superficie de `admin-users`.** CORS por origen, `Cache-Control: no-store` y `Vary: Origin`.
+4. **Definir cabeceras de seguridad en el hosting.** CSP, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` y `frame-ancestors`.
+5. **Endurecer la autenticación.** Inicialización determinista de sesión, manejo global de `401`/`PGRST301`, recuperación de contraseña y evaluación de MFA para Admin/Manager.
+6. **Añadir auditoría administrativa.** Tabla inmutable con actor, acción, objetivo, fecha y resultado.
+7. **Reproducir los privilegios SQL.** Migración o bootstrap documentado para los `GRANT` de `service_role`; alinear local y remoto.
+8. **Completar la verificación visual.** Visibilidad de contraseña, foco en medidas de Tipos de prenda y flujos con los tres roles.
+9. **Añadir pruebas y CI.** Vitest + React Testing Library, Playwright, `deno check` para Edge Functions, pgTAP, integraciones y `npm audit` en el pipeline.
+10. **Reducir duplicación con criterio.** Extraer el mapeo de errores y, si aporta claridad, un patrón común de catálogo.
+11. **Mejorar la calidad del frontend.** Error Boundary, `strict` de TypeScript, tipos generados y limpieza de dependencias/recursos.
+12. **Optimizar consultas y bundle.** Paginación/búsqueda server-side cuando el volumen lo justifique; `React.lazy`/`Suspense` y chunks de vendors.
+13. **Diseñar el modelo de datos del negocio.** Pedidos, clientes, productos, precios, cuentas y pagos; versionar el DDL y generar tipos.
+14. **Revisar Storage, backups y retención.** Antes de incorporar archivos o datos financieros.
+15. **Actualizar la memoria del proyecto.** `memory-bank/active-context.md` y `progress.md` deben reflejar esta auditoría y el cambio de visibilidad.
 
-
-## 16. Archivos y áreas revisadas
+## 21. Archivos y áreas revisadas
 
 - `README.md`, `mejoras.md`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js`, `index.html`, `.gitignore`.
 - `src/App.tsx`, `src/main.tsx`, `src/lib/*`, `src/types/database.ts`, `src/vite-env.d.ts`.
-- `src/features/auth/*`, `src/features/tallas/*`, `src/features/users/*`, `src/components/*`.
-- `src/styles/*` (revisión de duplicación y comentarios).
+- `src/components/*` (incluido el nuevo `PasswordInput.tsx`).
+- `src/features/auth/*`, `src/features/tallas/*`, `src/features/empresas/*`, `src/features/tipos-prenda/*`, `src/features/users/*`.
+- `src/styles/*` (incluidos los estilos del campo de contraseña).
 - `supabase/config.toml`.
-- `supabase/migrations/20261211000000_create_tallas.sql`.
 - `supabase/migrations/20261212000000_create_users_rbac.sql`.
-- `supabase/migrations/20261212000100_secure_tallas_rls.sql`.
-- `supabase/migrations/20261212000200_secure_empresas_rls.sql`.
+- `supabase/migrations/20261213000000_create_tallas_secure.sql`.
+- `supabase/migrations/20261213000100_create_empresas_secure.sql`.
+- `supabase/migrations/20261213000200_create_tipos_prenda_secure.sql`.
+- `supabase/snippets/20261213_add_catalog_order.sql` y `20261213_add_tipos_prenda.sql` (cabeceras y estructura).
 - `supabase/functions/admin-users/index.ts`, `http.ts`, `operations.ts`, `validation.ts`.
-- `supabase/tests/database/*`, `supabase/tests/edge/admin-users.local.mjs`.
-- PostgreSQL local: `pg_policies`, `pg_class`, `pg_proc`, `pg_trigger`, `pg_roles`, `information_schema.role_table_grants`.
-- Historial de Git y búsqueda de secretos.
+- `supabase/tests/database/*` y `supabase/tests/edge/*`.
+- PostgreSQL local mediante las pruebas pgTAP y las integraciones HTTP.
+- Revisión de archivos versionados, `.gitignore` y ausencia de archivos de entorno en Git. No se reprodujo el escaneo completo del historial.
 
-No se revisaron `node_modules/`, archivos `.env` ni secretos. No se modificaron archivos de la aplicación.
+No se revisaron `node_modules/`, archivos `.env` ni secretos. No se modificaron políticas, migraciones, Edge Functions ni datos remotos.
 
-## 17. Conclusión
+## 22. Conclusión
 
-El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica o alta en local.** Sin embargo, el sistema no puede considerarse auditado en su totalidad porque el proyecto remoto no se verificó y porque persisten debilidades de endurecimiento, sesión, auditoría, CORS, cabeceras y CI.
+El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, catálogos normalizados, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica o alta explotable en local.** El control de visibilidad de contraseñas se implementó de forma aislada, sin cambiar la autenticación ni la transmisión de credenciales.
 
-La siguiente etapa debe empezar por **verificar el estado remoto en modo lectura**, no por asumir que las migraciones, los privilegios manuales y la Edge Function desplegada coinciden con el repositorio. Después deben abordarse CORS, cabeceras, manejo de sesión, auditoría y pruebas automatizadas, en ese orden.
+Sin embargo, el sistema **no puede considerarse auditado en su totalidad** porque el proyecto remoto no se verificó y porque persisten debilidades de endurecimiento, sesión, auditoría, CORS, cabeceras y CI. La siguiente etapa debe empezar por **verificar el estado remoto en modo lectura**, no por asumir que las migraciones, los privilegios manuales y la Edge Function desplegada coinciden con el repositorio. Después deben abordarse CORS, cabeceras, manejo de sesión, auditoría y pruebas automatizadas, en ese orden.
 
 *Fin del documento.*

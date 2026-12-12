@@ -1,6 +1,7 @@
 import { useForm } from 'react-hook-form'
 
 import { Modal } from '../../components/Modal'
+import { PasswordInput } from '../../components/PasswordInput'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { APP_ROLES, ROLE_LABELS } from '../auth/roles'
 import type { AdminUser } from './users-api'
@@ -170,10 +171,9 @@ export function UserFormModal({
               {!isEditing && <span className="field__required">*</span>}
             </label>
 
-            <input
+            <PasswordInput
               id="user-password"
               className="input"
-              type="password"
               autoComplete="new-password"
               maxLength={USER_PASSWORD_MAX_LENGTH}
               aria-required={!isEditing}

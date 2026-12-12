@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { PasswordInput } from '../../components/PasswordInput'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { useAuth } from './auth-context'
 
@@ -80,10 +81,9 @@ export function LoginPage() {
               Contraseña
             </label>
 
-            <input
+            <PasswordInput
               id="login-password"
               className="input"
-              type="password"
               autoComplete="current-password"
               aria-invalid={passwordError ? true : undefined}
               aria-describedby={passwordError ? 'login-password-error' : undefined}
