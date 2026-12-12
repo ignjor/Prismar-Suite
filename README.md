@@ -1,383 +1,199 @@
 # Prismar Suite
 
-Aplicación web empresarial para la gestión administrativa de **PRISMAR CONFECCIONES**. Este documento describe el estado **real** del repositorio tras la implementación del RBAC, la corrección de RLS y el módulo de administración de usuarios. Distingue de forma explícita lo implementado en código, lo aplicado en la base de datos y lo pendiente de despliegue o verificación.
+Aplicación web de gestión administrativa para **PRISMAR CONFECCIONES**. Este documento describe el estado verificable del repositorio en la rama `development` (último commit `ef275c3`, 2026-12-12) y distingue de forma explícita lo implementado, lo validado en el entorno local y lo que sigue pendiente de verificación en el proyecto remoto.
 
-Los riesgos y su estado se detallan en [`MEJORAS.md`](./MEJORAS.md).
+> Los hallazgos, riesgos y mejoras pendientes se documentan en [`mejoras.md`](./mejoras.md). Este README no certifica seguridad ni sustituye una auditoría independiente.
 
-## Información general
+## Estado de esta revisión
+
+| Elemento | Estado |
+|---|---|
+| Código del repositorio | Revisado en la rama `development` |
+| Migraciones locales | Aplicadas en Supabase local; **90/90 aserciones pgTAP correctas** |
+| Edge Function `admin-users` en local | Validada con **41/41 comprobaciones** |
+| Lint, TypeScript y build | Correctos (`npm run lint`, `npx tsc -b`, `npm run build`) |
+| Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias) |
+| Proyecto remoto de Supabase | **No verificado desde este entorno** |
+| Permisos SQL manuales | Reportados por el operador; **no verificados en remoto** |
+| Prueba visual de la interfaz | **No realizada** en esta revisión |
+| Secretos en archivos versionados | No se encontraron claves reales en el contenido ni en el historial revisado |
+
+## 1. Nombre y descripción del proyecto
 
 | Dato | Valor |
 |---|---|
 | Nombre | Prismar Suite (`prismar-suite`, versión `0.0.0`, privada) |
-| Tipo | Aplicación web empresarial (SPA) + Supabase Edge Function |
-| Propósito | Gestión administrativa de PRISMAR CONFECCIONES: catálogos, pedidos, cuentas y finanzas |
-| Frontend | React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.2 |
-| Backend | Supabase: Auth, PostgREST, PostgreSQL y Edge Functions (Deno) |
-| Base de datos | PostgreSQL gestionado por Supabase. Tablas: `public.users`, `public.tallas`, `public.empresas` |
-| Autenticación | Supabase Auth (email + contraseña). Registro público **deshabilitado** |
-| Autorización | RBAC de tres roles respaldado por RLS y una Edge Function administrativa |
-| Estado | RBAC implementado y **validado en local**; migraciones y Edge Function **pendientes de aplicar/desplegar en remoto** |
+| Tipo | SPA empresarial + Supabase (Auth, PostgREST, PostgreSQL y Edge Functions) |
+| Propósito | Centralizar la gestión administrativa de PRISMAR CONFECCIONES |
 | Rama de trabajo | `development` |
+| Estado general | Núcleo de autenticación, RBAC y catálogo de tallas implementado; módulos de negocio pendientes |
 
-> **Alcance de esta entrega:** el código, las migraciones versionadas, la Edge Function y las pruebas están en el repositorio. El stack local de Supabase se levantó y validó (90 aserciones pgTAP y 41 comprobaciones de `admin-users`). **No se ejecutaron migraciones ni despliegues sobre el proyecto remoto.**
+Prismar Suite es una aplicación interna. No es un producto terminado ni un sistema con todos los módulos de negocio construidos. La implementación actual cubre el acceso, la autorización por roles, el catálogo de tallas y la administración de cuentas de usuario.
 
-## Descripción general
+## 2. Objetivo y alcance
 
-Prismar Suite centraliza los procesos administrativos de PRISMAR CONFECCIONES: catálogo de tallas, y —en próximas entregas— pedidos, clientes, productos, cuentas y pagos.
+**Objetivo:** disponer de una base administrativa segura y mantenible para los procesos de PRISMAR CONFECCIONES, empezando por el control de acceso y los catálogos básicos.
 
-Lo que existe hoy:
+**Incluido en el estado actual:**
 
-- Autenticación con Supabase Auth y sesión persistida por el cliente oficial.
-- Autorización real por roles (`admin`, `manager`, `user`) en PostgreSQL, React y Edge Functions.
-- Shell de aplicación con navegación filtrada por rol y cierre de sesión.
-- Módulo **Tallas**: lectura para todos los roles; creación, edición y borrado para Admin y Manager.
-- Módulo **Gestionar usuarios** (solo Admin): listar, buscar, crear, editar, cambiar rol, cambiar contraseña y eliminar cuentas.
-- Páginas provisionales para **Pedidos**, **Cuentas**, **Productos** y **Tipos de Prenda**, accesibles solo para Admin y Manager.
+- Autenticación con Supabase Auth (correo y contraseña).
+- Perfil y rol en `public.users` como fuente de verdad de la autorización.
+- Roles `admin`, `manager` y `user`.
+- Rutas protegidas y navegación filtrada por rol.
+- Módulo Tallas: lectura para todos los roles; alta, edición y borrado para Admin y Manager.
+- Módulo Gestionar usuarios (solo Admin), ejecutado a través de la Edge Function `admin-users`.
+- Protección de RLS en `public.users` y `public.tallas`.
+- Pruebas pgTAP y una prueba de integración local de la Edge Function.
 
-Lo que **no** existe todavía: pedidos, clientes, medidas, tipos de prenda, productos, precios por talla, cuentas bancarias, pagos, transacciones, comprobantes, dashboard ni notificaciones. La tabla `empresas` existe en la base de datos remota, pero no tiene interfaz ni DDL versionado.
+**Fuera del alcance actual:**
 
-## Stack tecnológico
+- Pedidos, clientes, productos, tipos de prenda, medidas, precios, cuentas bancarias, pagos, comprobantes, dashboard y reportes.
+- Recuperación de contraseña, MFA, auditoría funcional y notificaciones por correo.
+- Interfaz de `empresas` y DDL base versionado de esa tabla.
+- Integración de Storage desde la aplicación.
 
-### Dependencias de ejecución
+## 3. Funcionalidades implementadas
 
-| Tecnología | Versión | Responsabilidad real |
+| Área | Estado | Detalle |
 |---|---|---|
-| `react` / `react-dom` | 19.3.1 | SPA, contexto de autenticación, componentes |
-| `react-router` | 8.5.4 | Rutas declarativas, guardias de sesión y de rol |
-| `@supabase/supabase-js` | 2.120.0 | Auth, PostgREST, invocación de Edge Functions |
-| `@tanstack/react-query` | 5.108.7 | Caché de perfiles, usuarios y tallas; mutaciones |
-| `react-hook-form` | 7.93.0 | Formularios de acceso, tallas y usuarios |
-| `zod` | 4.6.7 | Validación de formularios y de la Edge Function |
-| `sonner` | 2.0.8 | Notificaciones (posición superior derecha) |
-| `lucide-react` | 1.90.0 | Iconografía |
-| `date-fns` / `libphonenumber-js` | 4.4.0 / 1.13.18 | Declaradas, sin uso actual |
+| Inicio y cierre de sesión | Implementado | Supabase Auth; sesión persistida por `supabase-js`; caché limpiada al cerrar sesión o cambiar de usuario |
+| Perfil y RBAC | Implementado y validado en local | `public.users`, `current_app_role()`, RLS, `RequireAuth`, `RequireRole` y menú filtrado |
+| Shell y navegación | Implementado | `AppShell`, menú por rol, cierre de sesión y estados de carga |
+| Tallas | Implementado y validado en local | Lectura para Admin, Manager y User; CRUD para Admin y Manager; la UI oculta acciones no permitidas y RLS las deniega |
+| Gestionar usuarios | Implementado y validado en local | Listado, búsqueda, alta, edición, cambio de rol, contraseña opcional y eliminación; solo Admin |
+| Pedidos, Cuentas, Productos y Tipos de Prenda | Placeholder | Rutas y pantallas informativas; acceso solo para Admin y Manager |
+| Empresas | Reportada en remoto; no verificada en esta revisión | Sin interfaz ni DDL base versionado; migración condicional de RLS |
+| Auditoría de acciones administrativas | No implementado | No existe tabla de auditoría ni historial de cambios |
+| MFA y recuperación de contraseña | No implementado | No hay flujo en la aplicación |
 
-No hay librería de estado global ni kit de componentes. El estado vive en React Query, el contexto de autenticación y el estado local de cada página.
+## 4. Arquitectura general
 
-### Dependencias de desarrollo
-
-`vite` 8.4.2, `@vitejs/plugin-react` 6.3.1, `typescript` 6.0.3, `eslint` 10.17.0, `typescript-eslint` 8.75.0, `eslint-plugin-react-hooks` 7.1.1, `eslint-plugin-react-refresh` 0.5.8, `@types/*` y devtools de Vite. No hay framework de pruebas de frontend ni CI.
-
-## Arquitectura general
-
-La SPA habla directamente con Supabase para lectura de perfiles y tallas. Las operaciones privilegiadas de administración de cuentas pasan por la Edge Function `admin-users`, que valida el JWT y el rol y usa `service_role` únicamente en el servidor.
+La SPA se comunica directamente con Supabase para las lecturas sujetas a RLS y para las operaciones de Tallas. Las operaciones privilegiadas de administración de cuentas pasan por la Edge Function `admin-users`, que valida el JWT y el rol antes de usar la clave de servidor.
 
 ```mermaid
-flowchart TD
-    U[Usuario] -->|HTTPS| SPA
-
-    subgraph SPA["Prismar Suite · React 19 + Vite 8"]
-        R[React Router 8]
-        AP[AuthProvider + perfil]
-        GUARD[RequireAuth / RequireRole]
-        SHELL[AppShell + navegación por rol]
-        TALLAS[TallasPage]
-        USERS[UsersPage]
-        API[Tallas API · Users API]
-    end
-
-    subgraph SUPABASE["Supabase"]
-        AUTH[Supabase Auth · GoTrue]
-        FN[Edge Function admin-users]
-        REST[PostgREST]
-        PG[(PostgreSQL)]
-    end
-
-    API -->|cliente publicable| REST
-    API -->|functions.invoke| FN
-    AP -->|perfil propio| REST
-    FN -->|JWT validado + service_role en servidor| AUTH
-    FN -->|service_role| REST
-    REST --> RLS{RLS + privilegios}
-    RLS --> PG
-    AUTH --> PG
+flowchart LR
+    U[Usuario] --> SPA[Prismar Suite<br/>React 19 + Vite 8]
+    SPA -->|Auth| AUTH[Supabase Auth]
+    SPA -->|PostgREST + JWT| REST[PostgREST]
+    SPA -->|functions.invoke| FN[Edge Function<br/>admin-users]
+    FN -->|getUser JWT| AUTH
+    FN -->|service_role solo en servidor| REST
+    REST --> RLS[RLS + privilegios SQL]
+    RLS --> PG[(PostgreSQL)]
 ```
 
 Puntos clave:
 
-- El cliente Supabase se instancia una vez en `src/lib/supabase.ts` con la clave publicable.
-- La clave `service_role` **no** existe en el frontend, en variables `VITE_*` ni en archivos versionados. Las Edge Functions la reciben del entorno del servidor.
-- El rol se lee de `public.users`; nunca de `user_metadata` ni de datos que el usuario pueda modificar.
-- Las rutas declaran explícitamente sus permisos; ocultar un enlace no sustituye a RLS.
+- El cliente Supabase se crea una vez en `src/lib/supabase.ts` con la clave publicable.
+- La clave `service_role` no existe en el frontend, en variables `VITE_*` ni en archivos versionados. Solo está disponible en el entorno de la Edge Function.
+- El rol se obtiene de `public.users`; nunca de `user_metadata` ni de datos que el usuario pueda modificar.
+- Ocultar un enlace o un botón es solo presentación. La autorización efectiva la aplican RLS y la Edge Function.
+- El repositorio versiona las migraciones, pero el estado remoto no se puede reconstruir ni verificar solo con los archivos locales.
 
-## Diagramas técnicos
+## 5. Tecnologías y dependencias actuales
 
-### 1. Autenticación y carga del perfil
+### Dependencias de ejecución
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as Usuario
-    participant L as LoginPage
-    participant A as AuthProvider
-    participant S as Supabase Auth
-    participant R as RouteGuards
-    participant P as public.users
+Versiones instaladas y verificadas con `npm ls --depth=0`:
 
-    U->>L: correo y contraseña
-    L->>A: signIn()
-    A->>S: signInWithPassword()
-    S-->>A: Session
-    A->>P: select perfil propio (RLS)
-    alt perfil válido
-        P-->>A: { role, nombre, apellido, email }
-        A-->>R: profileStatus = ready
-        R-->>U: acceso al App Shell
-    else sin perfil
-        P-->>A: null
-        A-->>R: profileStatus = missing
-        R-->>U: pantalla de acceso no autorizado
-    else rol desconocido
-        A-->>R: profileStatus = invalid
-        R-->>U: pantalla de rol no válido
-    end
-```
+| Paquete | Versión | Uso actual |
+|---|---|---|
+| `react` / `react-dom` | 19.3.1 | SPA, contexto de autenticación y componentes |
+| `react-router` | 8.5.4 | Rutas explícitas y guardias de sesión y rol |
+| `@supabase/supabase-js` | 2.120.0 | Auth, PostgREST e invocación de Edge Functions |
+| `@tanstack/react-query` | 5.108.7 | Caché de perfil, usuarios y tallas |
+| `react-hook-form` | 7.93.0 | Formularios de acceso, tallas y usuarios |
+| `zod` | 4.6.7 | Validación en cliente y en la Edge Function |
+| `sonner` | 2.0.8 | Notificaciones |
+| `lucide-react` | 1.90.0 | Iconografía |
+| `date-fns` | 4.4.0 | Declarada; sin uso actual |
+| `libphonenumber-js` | 1.13.18 | Declarada; sin uso actual |
 
-`AuthProvider` distingue estos estados: sesión cargando, sin sesión, perfil cargando, perfil válido, perfil inexistente, rol inválido y error de consulta. **No se renderiza contenido protegido mientras el perfil no está validado.**
+### Dependencias de desarrollo
 
-### 2. RBAC: roles y permisos
+| Paquete | Versión |
+|---|---|
+| `vite` | 8.4.2 |
+| `@vitejs/plugin-react` | 6.3.1 |
+| `typescript` | 6.0.3 |
+| `eslint` | 10.17.0 |
+| `typescript-eslint` | 8.75.0 |
+| `eslint-plugin-react-hooks` | 7.1.1 |
+| `eslint-plugin-react-refresh` | 0.5.8 |
+| `supabase` (CLI) | 3.6.0 |
+| `@types/node` | 26.6.12 |
+| `@types/react` | 19.3.3 |
+| `@types/react-dom` | 19.3.0 |
+| `@vitejs/devtools*` | 0.8.3 |
+| `@eslint/js` | 10.0.1 |
+| `globals` | 17.15.0 |
 
-```mermaid
-flowchart LR
-    ROLE[(public.users.role)] --> ADMIN[admin]
-    ROLE --> MANAGER[manager]
-    ROLE --> USER[user]
+No hay framework de pruebas de frontend, no está instalado `@hookform/resolvers` y no existe configuración de CI/CD en el repositorio.
 
-    ADMIN --> A1[Todos los módulos]
-    ADMIN --> A2[CRUD empresarial]
-    ADMIN --> A3[Gestionar usuarios]
 
-    MANAGER --> M1[Pedidos · Cuentas · Productos<br/>Tipos de Prenda · Tallas]
-    MANAGER --> M2[CRUD empresarial]
-    MANAGER --> M3[Sin gestión de usuarios]
+## 6. Arquitectura de frontend y backend
 
-    USER --> U1[Tallas: lectura y búsqueda]
-    USER --> U2[Sin acceso al resto de módulos]
-```
+### Frontend
 
-| Capacidad | Admin | Manager | User |
-|---|---|---|---|
-| Tallas: SELECT | Sí | Sí | Sí |
-| Tallas: INSERT / UPDATE / DELETE | Sí | Sí | No |
-| Pedidos, Cuentas, Productos, Tipos de Prenda | Sí | Sí | No |
-| Listar / crear / editar / eliminar usuarios | Sí | No | No |
-| Cambiar roles y contraseñas | Sí | No | No |
-| Leer su propio perfil | Sí | Sí | Sí |
-| Leer todos los perfiles | Sí | No | No |
-
-Un rol inexistente o inválido no recibe privilegios: `current_app_role()` devuelve `NULL` y todas las políticas deniegan.
-
-### 3. Gestión de usuarios (Admin)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor A as Admin
-    participant UI as UsersPage
-    participant Q as TanStack Query
-    participant F as Edge Function admin-users
-    participant AU as Supabase Auth
-    participant DB as PostgreSQL
-
-    A->>UI: Nuevo usuario / Editar / Eliminar
-    UI->>Q: mutación
-    Q->>F: functions.invoke({ action, ... })
-    F->>AU: getUser(jwt)
-    F->>DB: select role from public.users (solicitante)
-    alt rol distinto de admin
-        F-->>UI: 403 permisos
-    else admin
-        F->>AU: createUser / updateUserById / deleteUser / listUsers
-        F->>DB: insert / update / select en public.users
-        opt fallo parcial
-            F->>AU: compensación (revertir email o eliminar cuenta recién creada)
-        end
-        F-->>Q: perfil creado/actualizado o resultado controlado
-        Q->>Q: invalida lista de usuarios y perfil propio
-        Q-->>UI: datos actualizados
-    end
-```
-
-### 4. Flujo React → Edge Function → Supabase Auth/PostgreSQL
-
-```mermaid
-flowchart TD
-    REACT[React · UsersPage] -->|JWT del usuario<br/>functions.invoke| FUNCTION[Edge Function admin-users]
-    FUNCTION -->|1. valida Bearer y getUser| AUTH[Supabase Auth]
-    FUNCTION -->|2. lee rol con el cliente del solicitante| RLS_USERS[public.users con RLS]
-    FUNCTION -->|3. exige role = admin| DECIDE{¿Admin?}
-    DECIDE -->|No| DENY[403 · sin información interna]
-    DECIDE -->|Sí| ADMIN_CLIENT[Cliente service_role<br/>solo en servidor]
-    ADMIN_CLIENT -->|crear / actualizar / eliminar| AUTH
-    ADMIN_CLIENT -->|insert / update / select| PG[(public.users)]
-    PG --> TRIGGER[Triggers de integridad<br/>último admin · updated_at]
-```
-
-### 5. Autorización RLS
-
-```mermaid
-flowchart TD
-    REQ[Petición PostgREST] --> JWT{JWT válido}
-    JWT -->|no| DENY[42501 / 401]
-    JWT -->|sí| ROLE[current_app_role&#40;&#41;]
-    ROLE -->|NULL| DENY
-    ROLE -->|admin| A[Según tabla y operación]
-    ROLE -->|manager| M[Según tabla y operación]
-    ROLE -->|user| U[lectura permitida]
-    A --> T[Tallas: CRUD · Empresas: CRUD · Users: SELECT]
-    M --> T2[Tallas: CRUD · Empresas: CRUD · Users: SELECT propio]
-    U --> T3[Tallas: SELECT · Users: SELECT propio]
-```
-
-`public.current_app_role()` es `SECURITY DEFINER`, no acepta parámetros, obtiene el UUID de `auth.uid()`, fija `search_path = ''` y solo `authenticated` puede ejecutarla. Evita la recursión al consultar `public.users` desde su propia política.
-
-## Estructura del proyecto
+La organización es por funcionalidad, con un único layout (`AppShell`) y sin capas adicionales:
 
 ```text
-prismar-suite/
-├── .clinerules/                     # Reglas de Cline (no versionadas)
-├── memory-bank/                     # Memoria técnica local (no versionada)
-├── public/
-├── src/
-│   ├── components/
-│   │   ├── AppShell.tsx             # Shell con navegación filtrada por rol
-│   │   ├── Modal.tsx
-│   │   ├── ModulePlaceholder.tsx
-│   │   ├── RowActionsMenu.tsx       # Menú flotante accesible reutilizable
-│   │   └── navigation.ts            # NAV_ITEMS con roles permitidos
-│   ├── features/
-│   │   ├── auth/
-│   │   │   ├── auth-context.ts      # estado de sesión y perfil
-│   │   │   ├── AuthProvider.tsx     # sesión + consulta del perfil + caché
-│   │   │   ├── LoginPage.tsx
-│   │   │   ├── profile-api.ts       # SELECT del perfil propio (RLS)
-│   │   │   ├── roles.ts             # roles, etiquetas y permisos
-│   │   │   ├── RouteGuards.tsx      # RequireAuth, RequireRole
-│   │   │   └── use-profile.ts       # claves y query del perfil
-│   │   ├── tallas/                  # CRUD con permisos de UI
-│   │   └── users/
-│   │       ├── DeleteUserModal.tsx
-│   │       ├── UserFormModal.tsx
-│   │       ├── UsersPage.tsx
-│   │       ├── UsersTable.tsx
-│   │       ├── use-users.ts         # claves y mutaciones
-│   │       ├── users-api.ts         # invoke de la Edge Function
-│   │       └── users-schema.ts      # Zod del formulario
-│   ├── lib/                         # supabase.ts, query-client.ts, zod-resolver.ts
-│   ├── styles/                      # base, app-shell, auth, overlays, tallas, users
-│   ├── types/database.ts            # tipos manuales (users, empresas, tallas)
-│   ├── App.tsx                      # rutas explícitas y guardias
-│   ├── main.tsx
-│   └── index.css
-├── supabase/
-│   ├── config.toml                  # configuración local (registro cerrado, JWT)
-│   ├── functions/
-│   │   └── admin-users/
-│   │       ├── index.ts             # entrada, CORS, identidad y rol
-│   │       ├── http.ts              # errores y respuestas controladas
-│   │       ├── operations.ts        # list / create / update / delete
-│   │       └── validation.ts        # Zod y normalización
-│   ├── migrations/
-│   │   ├── 20261211000000_create_tallas.sql
-│   │   ├── 20261212000000_create_users_rbac.sql
-│   │   ├── 20261212000100_secure_tallas_rls.sql
-│   │   └── 20261212000200_secure_empresas_rls.sql
-│   └── tests/database/
-│       ├── 01_users_schema.test.sql
-│       ├── 02_rls_users.test.sql
-│       ├── 03_rls_tallas.test.sql
-│       └── 04_admin_guardrails.test.sql
-├── MEJORAS.md
-├── README.md
-├── package.json
-└── vite.config.ts
+src/
+├── components/          AppShell, Modal, ModulePlaceholder, RowActionsMenu, navigation
+├── features/
+│   ├── auth/            AuthProvider, LoginPage, RouteGuards, profile-api, roles
+│   ├── tallas/          página, tabla, modales, API, hooks y esquema Zod
+│   └── users/           página, tabla, modales, API, hooks y esquema Zod
+├── lib/                 supabase, query-client y adaptador Zod–RHF
+├── styles/              base, shell, auth, overlays, tallas y users
+├── types/database.ts    tipos manuales de las tablas y de current_app_role
+├── App.tsx              rutas explícitas y guardias
+└── main.tsx             QueryClientProvider, BrowserRouter y AuthProvider
 ```
 
-No existen `src/services/`, `src/hooks/` ni `src/layouts/`: la organización es por *feature* y hay un único layout (`AppShell`).
+Flujo de sesión y perfil:
 
-## Funcionalidades y módulos
+1. `AuthProvider` se monta dentro de `QueryClientProvider` y `BrowserRouter`.
+2. Se suscribe a `onAuthStateChange` y consulta `getSession()` para restaurar la sesión.
+3. Con sesión, consulta el perfil propio en `public.users` mediante el cliente normal (RLS).
+4. El perfil determina el rol. Un perfil ausente o un rol inválido bloquea el acceso.
+5. `RequireAuth` no renderiza contenido protegido hasta validar el perfil; `RequireRole` protege cada módulo.
+6. `signOut()` cierra la sesión y limpia la caché. Al cambiar de usuario también se descarta la caché anterior.
 
-| Módulo | Estado | Alcance |
-|---|---|---|
-| Autenticación | Implementado | Email + contraseña; sesión restaurada; sin registro público |
-| Perfil y RBAC | Implementado en código | `public.users`, `current_app_role()`, estados de perfil y guardias |
-| Shell y navegación | Implementado | Menú filtrado por rol; usuario y rol visibles |
-| Tallas | Implementado | Lectura para todos; CRUD para Admin y Manager; UI oculta acciones a User |
-| Gestionar usuarios | Implementado en código | Solo Admin; listado, búsqueda, alta, edición, rol, contraseña y borrado |
-| Pedidos / Cuentas / Productos / Tipos de Prenda | Placeholder con acceso restringido | Solo Admin y Manager |
-| Empresas | Solo base de datos | Sin interfaz; políticas condicionales en migración |
-| Dashboard, pagos, comprobantes | No existe | Sin código ni tablas |
+Claves de caché relevantes:
 
-### Módulo Tallas
+| Clave | Contenido |
+|---|---|
+| `['current-user-profile', userId]` | Perfil autenticado |
+| `['admin-users']` | Listado de usuarios (solo Admin, vía Edge Function) |
+| `['tallas', userId]` | Catálogo de tallas |
 
-- `TallasPage.tsx` oculta el alta y el menú de acciones cuando el rol no es `admin` o `manager`.
-- `tallas-api.ts` verifica las filas afectadas en `UPDATE` y `DELETE`: PostgREST no devuelve error cuando RLS impide la operación, solo 0 filas.
-- RLS es la autoridad final: User recibe `42501` en `INSERT` y 0 filas en `UPDATE`/`DELETE`.
+### Backend
 
-### Módulo Gestionar usuarios
+| Componente | Responsabilidad |
+|---|---|
+| Supabase Auth | Credenciales, sesiones y cuentas |
+| PostgreSQL | `public.users`, `public.tallas`, `public.empresas` y funciones de autorización |
+| PostgREST | API REST sujeta a privilegios SQL y RLS |
+| Edge Function `admin-users` | Operaciones privilegiadas de administración de cuentas |
+| Supabase CLI + Docker | Entorno local y pruebas pgTAP |
 
-- Ruta `/usuarios`, protegida con `RequireRole allow={['admin']}`.
-- Tabla con las columnas **Usuario**, **Correo electrónico**, **Rol** y **Acciones**.
-- Búsqueda local por nombre, apellido o correo.
-- Botón `+ Nuevo usuario`; formularios de creación y edición con RHF + Zod.
-- Menú de tres puntos con **Editar usuario** y **Eliminar usuario**.
-- Confirmación de eliminación con nombre y correo.
-- Notificaciones Sonner en la esquina superior derecha.
-- El propio Admin no puede eliminar su cuenta ni cambiar su propio rol desde la interfaz y la Edge Function lo vuelve a impedir.
+La Edge Function valida el JWT, lee el rol con el cliente de servidor por el UUID validado y exige `role === 'admin'`. Después usa `service_role` solo en el servidor. El detalle está en la sección 10.
 
-## Autenticación y RBAC
 
-### Autenticación
+## 7. Base de datos y modelo de datos
 
-1. `src/lib/supabase.ts` crea el cliente con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
-2. `AuthProvider` se monta dentro de `QueryClientProvider` y `BrowserRouter`.
-3. Al montar, se suscribe a `supabase.auth.onAuthStateChange` y consulta `supabase.auth.getSession()` para restaurar la sesión persistida.
-4. Con sesión, consulta el perfil propio en `public.users` con el cliente normal (RLS). El perfil determina el rol.
-5. `signOut` cierra la sesión y vacía la caché. Al cambiar de usuario también se descarta la caché anterior.
-6. El registro público está deshabilitado en el proyecto remoto (verificado el 2026-12-12: `disable_signup: true`). No se modificó esa configuración.
+### Tablas
 
-### Estados de sesión y perfil
+| Tabla | Propósito | Clave y restricciones principales | RLS local |
+|---|---|---|---|
+| `public.users` | Perfil y rol de cada cuenta Auth | `id` PK/FK a `auth.users(id)` con `ON DELETE CASCADE`; `role` con CHECK `admin/manager/user`; email único, normalizado y con formato; nombres de 1–80 caracteres; `updated_at` con trigger | Habilitado; SELECT propio o Admin; sin escrituras de cliente |
+| `public.tallas` | Catálogo de tallas | `id uuid` PK; `nombre` único y no vacío | Habilitado; SELECT para Admin/Manager/User; escritura para Admin/Manager |
+| `public.empresas` | Entidad externa; estructura real no verificada | Estructura real no verificada; no hay DDL base versionado | Migración condicional; no validada sobre una tabla real en local |
 
-| Estado | Significado | Respuesta de la aplicación |
-|---|---|---|
-| `status = loading` | Restaurando sesión | Cargador de sesión |
-| `status = anonymous` | Sin sesión | Redirección a `/login` |
-| `profileStatus = loading` | Sesión presente, perfil sin validar | Cargador «Verificando permisos…» |
-| `profileStatus = ready` | Perfil con rol admitido | Acceso a las rutas permitidas |
-| `profileStatus = missing` | Cuenta Auth sin perfil | Pantalla de acceso no autorizado + cerrar sesión |
-| `profileStatus = invalid` | Rol no reconocido | Pantalla de rol no válido + cerrar sesión |
-| `profileStatus = error` | Fallo al consultar el perfil | Pantalla de error + reintentar + cerrar sesión |
+### `public.users`
 
-### Rutas y permisos
-
-| Ruta | Admin | Manager | User | Protección |
-|---|---|---|---|---|
-| `/login` | Redirige al shell | Redirige al shell | Redirige al shell | `RedirectIfAuthenticated` |
-| `/tallas` | Sí | Sí | Sí | `RequireAuth` |
-| `/pedidos`, `/cuentas`, `/productos`, `/tipos-de-prenda` | Sí | Sí | No (redirige a `/tallas`) | `RequireRole` con `BUSINESS_ROLES` |
-| `/usuarios` | Sí | No (redirige a `/tallas`) | No (redirige a `/tallas`) | `RequireRole` con `ADMIN_ROLES` |
-
-La navegación se filtra con `getNavItemsForRole()`. Ocultar un enlace es solo presentación: la ruta y la base de datos vuelven a comprobar el permiso.
-
-### Roles
-
-| Identificador | Etiqueta | Alcance |
-|---|---|---|
-| `admin` | Administrador | Acceso total y gestión de cuentas |
-| `manager` | Manager | CRUD de módulos empresariales; sin gestión de usuarios |
-| `user` | Usuario | Lectura de Tallas; sin acceso al resto de módulos |
-
-La lista de roles admitidos vive en `src/features/auth/roles.ts` y en la restricción `users_role_check`. Un valor distinto no es válido en la base de datos y, si existiera, el cliente lo trata como `invalid` sin conceder acceso.
-
-## Modelo de datos
-
-| Tabla | Propósito | Clave | Restricciones principales | RLS |
-|---|---|---|---|---|
-| `public.users` | Perfil y rol de cada cuenta Auth | `id` → `auth.users(id)` `ON DELETE CASCADE` | `role IN ('admin','manager','user')`, email único, email normalizado y con formato, nombres no vacíos (≤80), `updated_at` | Habilitado; SELECT propio o Admin; sin escrituras de cliente |
-| `public.tallas` | Catálogo de tallas | `id uuid` | `nombre` único y no vacío | Habilitado; SELECT admin/manager/user; escritura admin/manager |
-| `public.empresas` | Instituciones afiliadas | No verificada | Estructura real no verificable sin acceso administrativo | Migración condicional por rol; DDL base pendiente |
-
-### DDL de referencia de `public.users`
+Resumen del DDL versionado en `supabase/migrations/20261212000000_create_users_rbac.sql`:
 
 ```sql
 create table public.users (
@@ -404,52 +220,30 @@ create table public.users (
 
 No se almacenan contraseñas, hashes ni tokens. Supabase Auth es la única fuente de credenciales.
 
-### Diagrama entidad-relación
+### `public.tallas`
 
-```mermaid
-erDiagram
-    AUTH_USERS {
-        uuid id PK
-        text email
-    }
-    USERS {
-        uuid id PK
-        text role
-        text nombre
-        text apellido
-        text email UK
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    TALLAS {
-        uuid id PK
-        text nombre UK
-        timestamptz created_at
-    }
-    EMPRESAS {
-        uuid id PK
-        text nombre
-        timestamptz created_at
-    }
+El DDL base está en `supabase/migrations/20261211000000_create_tallas.sql`:
 
-    AUTH_USERS ||--o| USERS : "perfil (ON DELETE CASCADE)"
-```
-
-`public.users` no tiene claves foráneas desde tablas empresariales. Cuando se creen pedidos o pagos, sus referencias al usuario deben usar `ON DELETE RESTRICT` o `ON DELETE SET NULL`, nunca `CASCADE`, para no borrar historial.
+- `id uuid` con `gen_random_uuid()`.
+- `nombre text not null` con unicidad y comprobación de que no esté vacío.
+- `created_at timestamptz`.
+- Sin `updated_at`, autor de creación ni borrado lógico.
+- La interfaz limita el nombre a 40 caracteres; la base de datos **no** replica ese límite ni normaliza mayúsculas o espacios externos. Es una deuda registrada en `mejoras.md`.
 
 ### Funciones y triggers
 
 | Objeto | Tipo | Responsabilidad |
 |---|---|---|
-| `public.current_app_role()` | Función SQL `STABLE SECURITY DEFINER` | Devuelve el rol de `auth.uid()`; sin parámetros; `search_path = ''`; EXECUTE solo `authenticated` |
+| `public.current_app_role()` | SQL `STABLE SECURITY DEFINER` | Devuelve el rol de `auth.uid()`; sin parámetros; `search_path = ''`; EXECUTE solo para `authenticated` y `service_role` en local |
 | `public.set_users_updated_at()` | Función de trigger | Actualiza `updated_at` |
-| `public.enforce_last_admin()` | Función de trigger `SECURITY DEFINER` | Impide eliminar o degradar al último Admin; usa `pg_advisory_xact_lock` para serializar operaciones concurrentes |
-| `users_enforce_last_admin` | Trigger `BEFORE UPDATE OR DELETE` | Aplica la protección anterior |
-| `users_set_updated_at` | Trigger `BEFORE UPDATE` | Mantiene la marca de actualización |
+| `public.enforce_last_admin()` | Trigger `SECURITY DEFINER` | Impide eliminar o degradar al último Admin; usa `pg_advisory_xact_lock` |
+| `users_set_updated_at` | Trigger `BEFORE UPDATE` | Mantiene `updated_at` |
+| `users_enforce_last_admin` | Trigger `BEFORE UPDATE OR DELETE` | Aplica la protección del último Admin |
 
-> No debe ejecutarse `ALTER TABLE public.users FORCE ROW LEVEL SECURITY`: la función `current_app_role()` es `SECURITY DEFINER` y depende de que el propietario (postgres) no quede sujeto a RLS al leer la tabla.
+> No debe ejecutarse `ALTER TABLE public.users FORCE ROW LEVEL SECURITY`: `current_app_role()` es `SECURITY DEFINER` y depende de que el propietario de la tabla no quede sujeto a RLS al leerla.
 
-### Políticas RLS
+
+### Políticas RLS verificadas en local
 
 `public.users`:
 
@@ -457,206 +251,348 @@ erDiagram
 |---|---|---|---|
 | `users_select_own_or_admin` | SELECT | `authenticated` | `id = auth.uid()` o `current_app_role() = 'admin'` |
 
-No existen políticas de INSERT/UPDATE/DELETE. `authenticated` solo tiene `SELECT`; `anon` no tiene privilegios.
+No existen políticas de INSERT, UPDATE ni DELETE en `public.users`. El rol `authenticated` solo tiene `SELECT`; `anon` no tiene privilegios. Las escrituras se realizan con `service_role` desde la Edge Function.
 
 `public.tallas`:
 
 | Política | Operación | Regla |
 |---|---|---|
-| `tallas_select_roles` | SELECT | `current_app_role() IN ('admin','manager','user')` |
-| `tallas_insert_roles` | INSERT | `current_app_role() IN ('admin','manager')` |
+| `tallas_select_roles` | SELECT | `current_app_role() in ('admin','manager','user')` |
+| `tallas_insert_roles` | INSERT | `current_app_role() in ('admin','manager')` |
 | `tallas_update_roles` | UPDATE | `USING` y `WITH CHECK` con `admin` o `manager` |
-| `tallas_delete_roles` | DELETE | `current_app_role() IN ('admin','manager')` |
+| `tallas_delete_roles` | DELETE | `current_app_role() in ('admin','manager')` |
 
-La migración elimina **todas** las políticas previas de `tallas` antes de crear estas cuatro, para no dejar reglas residuales. Los privilegios de tabla (`SELECT/INSERT/UPDATE/DELETE` para `authenticated`) se mantienen porque PostgreSQL no distingue roles de aplicación; la autorización real la aplica RLS. `anon` no tiene privilegios.
+La migración `20261212000100_secure_tallas_rls.sql` elimina todas las políticas previas de `tallas` antes de crear estas cuatro. La migración base `20261211000000_create_tallas.sql` todavía contiene políticas permisivas (`using (true)` y `with check (true)`); se sustituyen al aplicar la migración correctiva. **El estado remoto de estas políticas no fue verificado en esta revisión.**
 
-`public.empresas`: migración condicional (`to_regclass`) con la misma matriz (Admin y Manager CRUD, User sin acceso). No referencia columnas, por lo que no inventa estructura; su aplicación remota requiere revisar antes las políticas existentes.
+`public.empresas`: la migración `20261212000200_secure_empresas_rls.sql` es condicional. En local la tabla no existe y la migración fue un no-op; no se validó sobre una tabla real.
 
-## Edge Function `admin-users`
+### Privilegios SQL por rol (estado local verificado)
 
-Ubicación: `supabase/functions/admin-users/`. Es la única vía de administración de cuentas desde la aplicación.
+| Tabla | `anon` | `authenticated` | `service_role` en local |
+|---|---|---|---|
+| `public.users` | Sin privilegios | `SELECT` | `SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER, TRUNCATE` (privilegios por defecto de Supabase) |
+| `public.tallas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+| `public.empresas` | Sin privilegios (si existe) | CRUD condicional | No verificado |
+
+En PostgreSQL, los privilegios de tabla y RLS son controles distintos. `authenticated` necesita privilegios para que PostgREST llegue a la tabla; RLS decide qué filas puede leer o modificar. `service_role` tiene `BYPASSRLS` en Supabase, por lo que sus privilegios SQL son el control efectivo.
+
+### 7.1 Privilegios SQL de `service_role` aplicados manualmente (2026-12-12)
+
+El 12 de diciembre de 2026 se ejecutaron manualmente en el SQL Editor de Supabase los siguientes permisos sobre `public.users`:
+
+```sql
+GRANT SELECT ON TABLE public.users TO service_role;
+GRANT INSERT, UPDATE ON TABLE public.users TO service_role;
+```
+
+No se concedió `DELETE` directamente sobre `public.users`.
+
+**Finalidad:**
+
+| Permiso | Uso |
+|---|---|
+| `SELECT` | Consultar perfiles, validar el rol del solicitante y listar usuarios |
+| `INSERT` | Crear el perfil después de crear la cuenta en Supabase Auth |
+| `UPDATE` | Modificar nombre, apellido, correo y rol |
+| `DELETE` | No concedido; la eliminación se realiza con `auth.admin.deleteUser()` y la FK `ON DELETE CASCADE` elimina el perfil |
+
+**Coherencia con el código:**
+
+- `admin-users` usa `SELECT` para leer el rol y listar perfiles, `INSERT` para crear perfiles y `UPDATE` para modificarlos.
+- No ejecuta `DELETE` directo sobre `public.users`. La eliminación de la cuenta Auth elimina el perfil por la cascada de la FK.
+- No se concedieron permisos generales (`ALL PRIVILEGES`).
+- Los permisos se aplican solo al cliente privilegiado de la Edge Function; el frontend nunca recibe credenciales privilegiadas.
+
+**Diferencia importante entre privilegios y RLS:**
+
+- Los `GRANT` determinan si un rol puede ejecutar una operación sobre la tabla.
+- Las políticas RLS filtran las filas para los roles sujetos a RLS (`anon`, `authenticated`).
+- `service_role` no está sujeto a RLS por `BYPASSRLS`; sus `GRANT` son el control relevante.
+- Conceder `SELECT/INSERT/UPDATE` a `service_role` no expone datos al navegador: la clave secreta solo existe en el servidor.
+- RLS no sustituye a los `GRANT` y los `GRANT` no sustituyen a RLS.
+
+**Reproducibilidad:**
+
+- Estos permisos **no están registrados en una migración** del repositorio. Fueron un cambio manual aplicado al proyecto remoto.
+- En el entorno local, `service_role` conserva los privilegios por defecto de Supabase, incluido `DELETE`; por eso las pruebas locales no reproducen exactamente el conjunto de privilegios remoto.
+- No se ejecutó `supabase migration list --linked` ni se consultó el remoto desde este entorno. No se afirma que los permisos remotos estén verificados.
+
+**Consulta de verificación propuesta (no ejecutada contra el remoto):**
+
+```sql
+select
+  has_table_privilege('service_role', 'public.users', 'SELECT') as can_select,
+  has_table_privilege('service_role', 'public.users', 'INSERT') as can_insert,
+  has_table_privilege('service_role', 'public.users', 'UPDATE') as can_update,
+  has_table_privilege('service_role', 'public.users', 'DELETE') as can_delete;
+```
+
+Resultado esperado según el cambio manual: `true`, `true`, `true`, `false`. La verificación real requiere acceso de lectura al proyecto remoto y no forma parte de esta auditoría.
+
+
+## 8. Autenticación, autorización y roles
+
+### Autenticación
+
+- Supabase Auth con correo y contraseña.
+- La sesión la persiste `@supabase/supabase-js` en el almacenamiento del navegador y se renueva con el refresh token.
+- `AuthProvider` restaura la sesión al montar, se suscribe a los cambios de autenticación y consulta el perfil propio.
+- `signOut()` cierra la sesión y limpia la caché de React Query.
+- El registro público está deshabilitado en la configuración local (`enable_signup = false`). La configuración remota se había verificado previamente como `disable_signup: true`, pero **no se volvió a verificar en esta revisión**.
+- No hay recuperación de contraseña, cambio de contraseña por el propio usuario ni MFA en la aplicación. La contraseña inicial la define un Admin al crear la cuenta.
+
+### Estados de sesión y perfil
+
+| Estado | Significado | Respuesta de la aplicación |
+|---|---|---|
+| `status = loading` | Restaurando sesión | Cargador de sesión |
+| `status = anonymous` | Sin sesión | Redirección a `/login` |
+| `profileStatus = loading` | Sesión presente, perfil sin validar | «Verificando permisos…» |
+| `profileStatus = ready` | Perfil con rol admitido | Acceso a las rutas permitidas |
+| `profileStatus = missing` | Cuenta Auth sin perfil | Pantalla de acceso no autorizado + cerrar sesión |
+| `profileStatus = invalid` | Rol no reconocido | Pantalla de rol no válido + cerrar sesión |
+| `profileStatus = error` | Fallo al consultar el perfil | Pantalla de error + reintentar + cerrar sesión |
+
+### Roles
+
+| Identificador | Etiqueta | Alcance |
+|---|---|---|
+| `admin` | Administrador | Acceso total y gestión de cuentas |
+| `manager` | Manager | Tallas y módulos empresariales; sin gestión de usuarios |
+| `user` | Usuario | Lectura de Tallas; sin acceso al resto de módulos |
+
+La fuente de verdad es `public.users.role`. La lista de roles admitidos también vive en `src/features/auth/roles.ts` y en la restricción `users_role_check`. Un rol distinto no concede permisos: `current_app_role()` devuelve el valor y las políticas lo rechazan; el cliente lo trata como `invalid`.
+
+### Rutas y permisos
+
+| Ruta | Admin | Manager | User | Protección |
+|---|---|---|---|---|
+| `/login` | Redirige al shell | Redirige al shell | Redirige al shell | `RedirectIfAuthenticated` |
+| `/tallas` | Sí | Sí | Sí | `RequireAuth` |
+| `/pedidos`, `/cuentas`, `/productos`, `/tipos-de-prenda` | Sí | Sí | No (redirige a `/tallas`) | `RequireRole` con `BUSINESS_ROLES` |
+| `/usuarios` | Sí | No (redirige a `/tallas`) | No (redirige a `/tallas`) | `RequireRole` con `ADMIN_ROLES` |
+
+La navegación se filtra con `getNavItemsForRole()`. Esa ocultación es solo de interfaz: la ruta vuelve a comprobar el rol y la base de datos aplica RLS. Un usuario que modifique solicitudes HTTP no obtiene permisos adicionales si la configuración remota coincide con las migraciones.
+
+### Matriz de capacidades
+
+| Capacidad | Admin | Manager | User |
+|---|---|---|---|
+| Leer su propio perfil | Sí | Sí | Sí |
+| Leer todos los perfiles | Sí | No | No |
+| Tallas: SELECT | Sí | Sí | Sí |
+| Tallas: INSERT / UPDATE / DELETE | Sí | Sí | No |
+| Pedidos, Cuentas, Productos, Tipos de Prenda | Sí (placeholder) | Sí (placeholder) | No |
+| Listar, crear, editar y eliminar usuarios | Sí | No | No |
+| Cambiar roles y contraseñas | Sí | No | No |
+
+### Sesiones y revocación
+
+- El rol se consulta en cada operación de RLS, por lo que un cambio de rol en `public.users` se aplica sin esperar a un JWT nuevo.
+- Si se elimina la cuenta Auth, el token deja de servir para la Edge Function (401) y el perfil se elimina por cascada.
+- Si se elimina solo el perfil, `current_app_role()` devuelve `NULL` y el usuario queda sin autorización efectiva.
+- Un JWT ya emitido puede seguir siendo aceptado por PostgREST hasta su expiración si la cuenta se deshabilita o se banea sin revocar la sesión. Este comportamiento no se probó en esta revisión y queda como riesgo pendiente en `mejoras.md`.
+
+
+## 9. Seguridad y protección de datos
+
+Esta sección describe las medidas implementadas y su estado de verificación. **No se afirma que el sistema sea completamente seguro, que tenga seguridad empresarial ni que la auditoría esté completa.** Los hallazgos detallados están en [`mejoras.md`](./mejoras.md).
+
+| Capa | Implementación | Estado |
+|---|---|---|
+| Supabase Auth | Correo y contraseña; registro público cerrado en local; remoto no re-verificado | Parcial |
+| Sesión en cliente | Persistida por `supabase-js`; limpieza de caché al cerrar sesión o cambiar de usuario | Implementado; sin CSP |
+| Autorización en SPA | Perfil validado, `RequireRole` y menú filtrado | Implementado; no es la barrera final |
+| RLS | `public.users` y `public.tallas` con políticas por rol; `anon` sin privilegios | Verificado en local; remoto pendiente |
+| Privilegios SQL | `authenticated` solo `SELECT` en `users`; CRUD en `tallas`; `service_role` con permisos de servidor | Verificado en local; remoto con cambio manual |
+| Funciones SQL | `current_app_role()` sin parámetros, `SECURITY DEFINER`, `search_path = ''`, EXECUTE restringido | Verificado en local |
+| Triggers | Protección del último Admin y `updated_at` | Verificado en local |
+| Edge Function | JWT validado, rol Admin leído en servidor, `service_role` solo en servidor, Zod estricto | Verificado en local; despliegue remoto no verificado |
+| Secretos | Frontend solo con clave publicable; sin claves reales en archivos versionados ni en el historial revisado | Verificado |
+| Validación | Zod en cliente y servidor; CHECK, UNIQUE y FK en PostgreSQL | Implementado; `tallas` tiene deuda de validación |
+| Dependencias | `npm audit`: 0 vulnerabilidades conocidas | Verificado 2026-12-12 |
+| Cabeceras de seguridad | No hay CSP ni cabeceras definidas en el repositorio | Pendiente |
+| Auditoría de acciones | No existe tabla ni historial de operaciones administrativas | Pendiente |
+
+### Secretos y variables de entorno
+
+- El frontend solo usa `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+- `service_role` y las claves `sb_secret_*` existen únicamente en el entorno de la Edge Function.
+- No se encontraron claves con formato real en archivos versionados ni en el historial revisado. `.env` está ignorado por Git y `.env.local` está cubierto por `*.local`.
+- No se leyeron ni se imprimieron los valores de `.env` ni `.env.local` durante esta auditoría.
+- El archivo `.gitignore` no cubre variantes genéricas como `.env.production`; se recomienda ampliar el patrón.
+
+### Autorización y RLS
+
+- `public.users` es la fuente de verdad del rol. No se usa `user_metadata`.
+- `current_app_role()` lee `auth.uid()` en `public.users`, no acepta parámetros y fija `search_path = ''`.
+- `public.users` no tiene políticas de escritura para `authenticated`; solo `service_role` escribe a través de la Edge Function.
+- `public.tallas` aplica la matriz Admin/Manager/User. Un User recibe `42501` en INSERT y 0 filas en UPDATE/DELETE.
+- `public.empresas` tiene una migración condicional no validada sobre una tabla real.
+
+### Edge Function y operaciones privilegiadas
+
+- `admin-users` exige `Authorization: Bearer` y valida el token con `auth.getUser()`.
+- El rol del solicitante se lee con el cliente de servidor por el UUID validado; no se confía en el cuerpo de la solicitud.
+- Se exige `role === 'admin'` antes de ejecutar cualquier operación.
+- El cuerpo se valida con Zod `.strict()`; se rechazan acciones y campos no permitidos.
+- Los errores devueltos son controlados y no incluyen claves, tokens, contraseñas ni detalles internos.
+- La función no permite que un Admin elimine su propia cuenta ni cambie su propio rol.
+- El último Admin está protegido por la Edge Function y por un trigger de PostgreSQL.
+- La CORS de la función usa `Access-Control-Allow-Origin: *`; es una medida de endurecimiento pendiente.
+- La configuración local declara `verify_jwt = true`. El despliegue remoto y su configuración efectiva no se verificaron.
+
+### Frontend
+
+- React escapa el contenido por defecto. No se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` ni enlaces externos con `target="_blank"`.
+- No se encontraron secretos en `src/` ni variables `VITE_*` con claves privilegiadas.
+- Los formularios usan React Hook Form + Zod y los mensajes de error son controlados.
+- La interfaz oculta acciones no permitidas, pero la autorización efectiva está en RLS y en la Edge Function.
+- El bundle de producción es un único archivo de 710,82 kB (gzip 206,61 kB); no hay división por rutas.
+
+### Riesgos conocidos y pendientes
+
+- Estado remoto de migraciones, RLS, Edge Function y Auth no verificado.
+- Permisos SQL manuales no reproducibles en migraciones.
+- CORS comodín en la Edge Function administrativa.
+- Ausencia de CSP y cabeceras de seguridad en el repositorio.
+- Sin manejo global de sesión expirada ni recuperación de contraseña.
+- Sin auditoría de acciones administrativas.
+- Posible acceso con JWT vigente tras deshabilitar o banear una cuenta, hasta su expiración.
+- `public.empresas` sin DDL base versionado.
+- Sin pruebas de frontend, sin CI/CD y sin typecheck de las Edge Functions en `tsc -b`.
+- Bundle único y sin code splitting.
+
+La priorización, la evidencia y las pruebas pendientes se detallan en [`mejoras.md`](./mejoras.md).
+
+
+## 10. Edge Functions y operaciones privilegiadas
+
+### Ubicación y estructura
+
+```text
+supabase/functions/admin-users/
+├── index.ts        entrada, CORS, identidad, rol y despacho de acciones
+├── http.ts         errores y respuestas controladas
+├── operations.ts   list / create / update / delete
+└── validation.ts   esquemas Zod y normalización
+```
+
+Es la única vía de administración de cuentas desde la aplicación.
+
+### Acciones
 
 | Acción | Datos admitidos | Resultado |
 |---|---|---|
-| `list` | Ninguno | Lista de perfiles ordenada por apellido y nombre |
-| `create` | `nombre`, `apellido`, `email`, `password`, `role` | Perfil creado (sin contraseña) |
+| `list` | Ninguno | Perfiles ordenados por apellido y nombre |
+| `create` | `nombre`, `apellido`, `email`, `password`, `role` | Perfil creado, sin contraseña |
 | `update` | `id` y, opcionalmente, `nombre`, `apellido`, `email`, `password`, `role` | Perfil actualizado |
 | `delete` | `id` | Identificador eliminado |
 
-El listado se construye desde `public.users`, no desde `auth.users`. Una cuenta Auth creada fuera de la función y sin perfil no aparece en el listado y no tiene acceso efectivo; debe corregirse con el procedimiento de bootstrap o SQL autorizado.
+El listado se construye desde `public.users`, no desde `auth.users`. Una cuenta Auth creada fuera de la función y sin perfil no aparece en el listado y no tiene acceso efectivo; debe corregirse con el procedimiento de bootstrap o con SQL autorizado.
 
-Validación y seguridad:
+### Validación y seguridad
 
-1. Exige `Authorization: Bearer <jwt>` y valida el token con `supabase.auth.getUser()`.
-2. Consulta el perfil del solicitante con su propio JWT (RLS) y exige exactamente `role === 'admin'`.
-3. Valida el cuerpo con Zod (`.strict()`): rechaza acciones y campos no permitidos.
-4. Normaliza nombre, apellido y correo; el correo se guarda en minúsculas.
-5. Usa el cliente `service_role` solo después de autorizar y solo para las operaciones administrativas.
-6. No devuelve claves, tokens, contraseñas ni detalles internos.
-7. Los errores de Auth se traducen a mensajes controlados.
+1. Solo acepta `POST`; responde 405 a otros métodos y atiende `OPTIONS` para CORS.
+2. Exige `Authorization: Bearer <jwt>` y valida el token con `supabase.auth.getUser()`.
+3. Lee el rol del solicitante con el cliente `service_role`, filtrando exclusivamente por el UUID validado. La autorización no depende de RLS ni de datos enviados por el frontend.
+4. Exige exactamente `role === 'admin'`.
+5. Valida el cuerpo con Zod (`.strict()`): rechaza acciones, campos y tipos no permitidos.
+6. Normaliza nombre, apellido y correo; el correo se guarda en minúsculas.
+7. Usa el cliente privilegiado solo en el servidor. Después de autorizar, ese mismo cliente ejecuta las operaciones administrativas.
+8. No devuelve claves, tokens, contraseñas ni detalles internos.
+9. Traduce errores de Auth y PostgreSQL a mensajes controlados.
 
-Aprovisionamiento y confirmación de correo:
+### Resolución de claves
 
-- `createUser` usa `email_confirm: true` porque el administrador verifica previamente que la dirección pertenece al usuario. Esta decisión es explícita y **no** cambia la configuración global de confirmaciones del proyecto.
-- La contraseña inicial nunca se almacena en `public.users` ni se registra en logs.
-
-Compensación de fallos parciales:
-
-- Si falla el perfil tras crear la cuenta Auth, se intenta eliminar la cuenta. Si la compensación falla, se informa de un estado parcial, no de éxito.
-- Si falla el perfil tras cambiar el correo en Auth, se intenta revertir el correo. Si la reversión falla, se informa de que requiere reconciliación manual.
-- Si se cambió la contraseña y falla el perfil, se informa de que la contraseña sí se actualizó (no es reversible porque no se almacena).
-
-Eliminación:
-
-- No permite eliminar la propia cuenta.
-- Comprueba el último Admin antes de llamar a Auth y la base de datos lo protege transaccionalmente.
-- `auth.admin.deleteUser()` elimina la cuenta; la FK `ON DELETE CASCADE` elimina el perfil. No se borran registros empresariales.
-- Si una relación impide la eliminación, se devuelve un error controlado.
-
-Sesiones vigentes:
-
-- `@supabase/supabase-js` 2.120.0 no expone una revocación de sesiones por UUID de usuario (`admin.signOut` requiere el JWT del afectado). Un JWT ya emitido puede seguir siendo válido hasta expirar, como advierte Supabase.
-- La autorización efectiva no depende del JWT: el rol se consulta en `public.users` en cada operación RLS. Si el rol cambia, el nuevo rol se aplica de inmediato. Si la cuenta o el perfil desaparecen, `current_app_role()` devuelve `NULL` y el usuario queda sin acceso; el frontend detecta el perfil inexistente y bloquea la interfaz.
-
-## TanStack Query
-
-| Clave | Uso | Invalidación |
-|---|---|---|
-| `['current-user-profile', userId]` | Perfil autenticado (RLS) | Cambios propios, cierre de sesión, cambio de usuario |
-| `['admin-users']` | Lista de usuarios (solo Admin, vía Edge Function) | Crear, editar y eliminar |
-| `['tallas', userId]` | Catálogo de tallas | Mutaciones de tallas |
-
-- El perfil se refresca al volver a la pestaña (`refetchOnWindowFocus: true`) para detectar cambios de rol o cuentas eliminadas.
-- Al cerrar sesión o cambiar de usuario se limpia la caché; no quedan datos privados del usuario anterior.
-- No se usan actualizaciones optimistas para permisos: la UI espera la confirmación del servidor.
-- Tras crear/editar un usuario se invalida la lista; tras editar se invalida también el perfil propio (nombre o correo pueden cambiar). Tras eliminar se retira el registro de la caché y se refresca.
-
-## Seguridad
-
-| Capa | Estado |
+| Variable | Uso |
 |---|---|
-| Supabase Auth | Email y contraseña; registro público deshabilitado (`disable_signup: true`, verificado el 2026-12-12) |
-| Sesión en cliente | Persistida por `supabase-js`; limpieza de caché al cerrar sesión o cambiar de usuario |
-| Autorización en SPA | Perfil validado + rutas con `RequireRole` + navegación filtrada |
-| RLS | `public.users`, `public.tallas`; políticas por rol; `anon` sin privilegios |
-| Privilegios PostgreSQL | `users`: solo `SELECT` a `authenticated`; `tallas`: CRUD a `authenticated`; escrituras de perfiles solo con `service_role` |
-| Funciones SQL | `current_app_role()` sin parámetros, `SECURITY DEFINER`, `search_path = ''`, EXECUTE restringido |
-| Triggers | Protección del último Admin y `updated_at` |
-| Edge Functions | `admin-users`: JWT + rol Admin; `service_role` solo en servidor; cuerpo validado con Zod |
-| Secretos | El frontend solo usa la clave publicable. `service_role` la inyecta el entorno de Edge Functions |
-| Validación | Zod en cliente y servidor; restricciones CHECK, UNIQUE y FK en PostgreSQL |
-| Datos históricos | Sin FK en cascada desde tablas empresariales; la cascada solo afecta a `auth.users` → `public.users` |
+| `SUPABASE_URL` | URL del proyecto |
+| `SUPABASE_PUBLISHABLE_KEYS` (JSON, `default`) → `SUPABASE_ANON_KEY` → `SUPABASE_PUBLISHABLE_KEY` | Validar el JWT del solicitante |
+| `SUPABASE_SECRET_KEYS` (JSON, `default`) → `SUPABASE_SERVICE_ROLE_KEY` | Cliente administrativo y lectura del rol |
 
-### Riesgos residuales
+Notas de implementación:
 
-- **Validación remota pendiente:** las migraciones y la Edge Function se validaron en local, pero **no se aplicaron ni desplegaron en el proyecto remoto**. Hasta hacerlo, el remoto conserva las políticas anteriores de `tallas` y no tiene `public.users`.
-- **`public.empresas`:** no existe en el esquema local creado por las migraciones; su migración condicional fue un no-op y **sus políticas no se validaron sobre una tabla real**. Tampoco se verificó su estructura remota.
-- **Revocación de sesiones:** al eliminar la cuenta Auth, Supabase invalida el token y la función responde 401; con un perfil eliminado pero la cuenta Auth vigente, la función responde 403. En ambos casos la sesión queda sin autorización efectiva.
-- **Bootstrap del primer Admin:** requiere un procedimiento manual autorizado (ver más abajo). El entorno local conserva `rbac-local-admin@prismar.test` para pruebas.
-- **Acceso bloqueado hasta migrar:** el frontend exige un perfil válido. Si se despliega esta versión antes de aplicar `20261212000000_create_users_rbac.sql` y crear el primer perfil Admin, todas las cuentas verán la pantalla de acceso no autorizado. Aplica la migración y ejecuta el bootstrap en la misma ventana de despliegue.
-- **Caché de esquema de PostgREST:** tras aplicar el DDL, si la API no reconoce `public.users`, fuerza la recarga con `notify pgrst, 'reload schema';` o espera la recarga automática.
-- **Cabeceras de seguridad, CI/CD, recuperación de contraseña, MFA y suite de frontend:** siguen pendientes (ver `MEJORAS.md`).
+- Las claves nuevas `sb_secret_*` no son JWT. El cliente administrativo las envía solo en `apikey`; un `Authorization: Bearer` con esa clave haría que PostgREST ejecutara la consulta como `anon` (error `42501`).
+- Si la clave secreta coincide con la publicable, la función rechaza la operación.
+- Si falta una variable, responde 500 `misconfigured` y registra solo el estado (`ok`/`missing`), nunca el valor.
+- Las claves están fijadas en el código de la función (`npm:@supabase/supabase-js@2.120.0` y `npm:zod@4.6.7`).
 
-## Pruebas y verificación
+### Aprovisionamiento y compensaciones
 
-### Entorno local utilizado
+- `createUser` usa `email_confirm: true` porque el administrador verifica previamente la dirección. Es una decisión explícita de aprovisionamiento y no cambia la configuración global de confirmaciones.
+- La contraseña inicial no se almacena en `public.users` ni se registra en logs.
+- Si falla el perfil después de crear la cuenta Auth, se intenta eliminar la cuenta. Si la compensación falla, se informa de un estado parcial.
+- Si falla el perfil después de cambiar el correo, se intenta revertir el correo. Si la reversión falla, se informa de que requiere reconciliación manual.
+- Si se cambió la contraseña y falla el perfil, se informa de que la contraseña sí se actualizó, porque no es reversible.
 
-| Dato | Valor |
-|---|---|
-| Node.js / npm | v22.22.3 · 10.9.8 |
-| Supabase CLI | 3.6.0 (devDependency) |
-| Docker | 29.10.1 |
-| API / DB local | `http://127.0.0.1:54321` · `127.0.0.1:54322` |
-| Comandos | `supabase start`, `supabase status`, `supabase db reset --local`, `supabase test db` |
+### Eliminación y último Admin
 
-La CLI 3.6 avisa de que `--local` es redundante y se eliminará en v4; se mantuvo para dejar explícito que el destino era local. No se ejecutó `link`, `db push`, `migration up`, `functions deploy` ni ningún comando contra el proyecto remoto.
+- No se permite eliminar la propia cuenta.
+- Se comprueba el último Admin antes de llamar a Auth y el trigger de PostgreSQL lo protege transaccionalmente.
+- `auth.admin.deleteUser()` elimina la cuenta; la FK `ON DELETE CASCADE` elimina el perfil. No se borran registros empresariales porque no hay FK en cascada desde esas tablas.
+- No se concede `DELETE` directo sobre `public.users`; el código no lo necesita.
 
-### Pruebas pgTAP ejecutadas
+### CORS y exposición
 
-| Archivo | Contenido | Aserciones | Resultado |
-|---|---|---|---|
-| `01_users_schema.test.sql` | Tabla, tipos, PK, FK y cascada, restricciones, índices, funciones, triggers, RLS, políticas y privilegios | 41 | PASS |
-| `02_rls_users.test.sql` | Lectura propia, lectura global de Admin, denegación para Manager/User, cuenta sin perfil, escrituras denegadas, `anon` | 17 | PASS |
-| `03_rls_tallas.test.sql` | CRUD por rol, 0 filas en escrituras de User, catálogo intacto, `anon` y privilegios | 17 | PASS |
-| `04_admin_guardrails.test.sql` | Unicidad y formato del correo, roles inválidos, último Admin (borrar/degradar), cascada desde Auth | 15 | PASS |
+La función responde con `Access-Control-Allow-Origin: *` y permite `authorization`, `x-client-info`, `apikey` y `content-type`. No hay una lista de orígenes permitidos. Esto no sustituye la autenticación, pero amplía la superficie de invocación desde cualquier origen que disponga de un token válido. Es una mejora pendiente.
 
-**Resultado real:** `Files=4, Tests=90`, **90 aprobadas, 0 fallidas**, `Result: PASS`.
+### Estado del despliegue
 
-Las pruebas aíslan los datos dentro de la transacción y terminan en `rollback`: pueden ejecutarse después de la integración de `admin-users` sin que el Admin local altere los conteos. El trigger del último Admin se desactiva solo durante la limpieza del setup y se reactiva antes de las aserciones; no se reduce ninguna comprobación. Secuencia final ejecutada: integración **41 PASS** → pgTAP **90 PASS**.
+- La función está versionada y se sirvió en el stack local con `verify_jwt: true`.
+- La integración local superó 41/41 comprobaciones.
+- El despliegue remoto, su versión activa y su configuración efectiva **no se verificaron en esta revisión**. La memoria del proyecto indica que la función estuvo desplegada y que una corrección de autorización quedó pendiente de redespliegue; no se asume que el remoto ejecute exactamente este código.
 
-Verificación directa del esquema local:
 
-- `public.users` y `public.tallas` existen.
-- `public.empresas` **no existe** en local: la migración condicional fue un no-op y sus políticas no se validaron sobre una tabla real.
-- Políticas presentes: 4 en `tallas` y 1 en `users`.
-- Triggers: `users_enforce_last_admin`, `users_set_updated_at`.
-- `current_app_role`: `SECURITY DEFINER` y `search_path=""`.
-- Grants: `authenticated` puede `SELECT` en `users` y CRUD en `tallas`, pero no `INSERT` en `users`; `anon` no tiene acceso.
-
-### Integración de la Edge Function `admin-users`
-
-Script reproducible sin dependencias: `supabase/tests/edge/admin-users.local.mjs` (`npm run test:functions:local`). Solo se ejecuta si `SUPABASE_URL` es `127.0.0.1:54321`/`localhost`; crea cuentas temporales y las elimina al final. Conserva un único Admin local (`rbac-local-admin@prismar.test`) para pruebas posteriores.
-
-Para elegir una contraseña local con la que probar la interfaz, exporta `PRISMAR_LOCAL_ADMIN_PASSWORD` antes de ejecutar el script; si no se define, se genera una aleatoria. No se versiona ninguna contraseña:
-
-```powershell
-$env:PRISMAR_LOCAL_ADMIN_PASSWORD = '<clave-local-elegida>'
-npm run test:functions:local
-```
-
-**Resultado real: 41 PASS, 0 FAIL.** Casos comprobados:
-
-| Caso | Resultado |
-|---|---|
-| Solicitud sin `Authorization` | 401 del relay (`UNAUTHORIZED_NO_AUTH_HEADER`) |
-| Login local de Admin, Manager y User | Correcto |
-| Manager/User listan, crean o eliminan usuarios | 403 |
-| Admin lista, crea, edita y elimina usuarios | Correcto (200/201) |
-| Correo duplicado | 409 `email_taken` |
-| Rol desconocido, campo extra o acción inválida | 400 |
-| Cambio de nombre, correo, rol y contraseña | Correcto; sin exponer la contraseña |
-| Contraseña anterior tras el cambio | Rechazada |
-| Login con correo y contraseña nuevos | Correcto |
-| Edición sin contraseña | Conserva la contraseña actual |
-| Degradar un Admin y reutilizar su JWT | 403: el rol de BD manda, no el JWT |
-| Eliminar la cuenta Auth y reutilizar su JWT | 401/403: sin autorización efectiva |
-| Eliminar solo el perfil y reutilizar un JWT válido | 403 |
-| Admin intenta eliminar su cuenta / cambiar su propio rol | 403 `self_delete` / `self_role_change` |
-| Limpieza de cuentas temporales | Correcta |
-
-El runtime local confirma `verifyJWT: true` para `admin-users`; no se usó `--no-verify-jwt`. Las compensaciones de creación y cambio de correo se revisaron en código, pero **no se inyectaron fallos parciales** para forzarlas; quedan pendientes de una prueba de fault injection.
-
-### Lint, TypeScript y build
-
-| Comprobación | Comando | Resultado |
-|---|---|---|
-| Lint | `npm run lint` | Correcto (exit code 0) |
-| Typecheck | `npx tsc -b` | Correcto (exit code 0) |
-| Build | `npm run build` | Correcto. 2.510 módulos; JS 710,80 kB (gzip 206,60 kB); CSS 18,34 kB. Aviso de chunk > 500 kB |
-
-### Verificación manual de interfaz
-
-**No realizada**: no se automatizó un navegador ni se probó el login visual. Quedan pendientes: login, restauración de sesión, menú por rol, rutas protegidas, Tallas de solo lectura para User, CRUD para Manager/Admin, Gestionar usuarios solo para Admin, modales, caché y cierre de sesión.
-
-## Instalación y configuración
+## 11. Configuración del entorno de desarrollo
 
 ### Requisitos
 
-- Node.js `>= 22.12.0` (verificado con v22.22.3).
-- npm 10.x.
-- Proyecto de Supabase con Email habilitado y registro público deshabilitado.
-- Supabase CLI y Docker para el entorno local y las pruebas pgTAP.
+- Node.js 22.x (verificado con v22.22.3); `package.json` no declara `engines`.
+- npm 10.x (verificado con 10.9.8).
+- Docker para el stack local de Supabase.
+- Supabase CLI 3.6.0 (declarada como devDependency).
+- Un proyecto de Supabase con Email habilitado y registro público deshabilitado para el entorno remoto.
 
-### Variables de entorno
+### Entorno local
 
-```env
-VITE_SUPABASE_URL=
-VITE_SUPABASE_PUBLISHABLE_KEY=
-```
+`supabase/config.toml` define un entorno local con:
 
-`VITE_SUPABASE_PUBLISHABLE_KEY` es la clave pública. **Nunca** debe usarse `service_role` ni `sb_secret` en variables `VITE_*`. La Edge Function obtiene `SUPABASE_URL`, `SUPABASE_ANON_KEY` (o `SUPABASE_PUBLISHABLE_KEY`) y `SUPABASE_SERVICE_ROLE_KEY` del entorno del servidor.
+- API en `127.0.0.1:54321`.
+- PostgreSQL en `127.0.0.1:54322`.
+- Studio en `127.0.0.1:54323`.
+- Mailpit en `127.0.0.1:54324`.
+- `enable_signup = false`, confirmaciones activas y `jwt_expiry = 3600`.
+- `verify_jwt = true` para `admin-users`.
+- Storage deshabilitado en local.
+- Realtime, analytics y seed deshabilitados.
 
-Para desarrollo local se creó un `.env.local` ignorado por Git (`*.local`) con la URL local y la clave **publishable** del stack local. Vite le da prioridad sobre `.env`, de modo que las credenciales remotas del `.env` no se reemplazan ni se versionan. El build de validación usó esas credenciales locales.
+Este archivo **no modifica** el proyecto remoto.
+
+### Pruebas locales realizadas
+
+| Comprobación | Comando | Resultado |
+|---|---|---|
+| pgTAP | `npm run test:db` | `Files=4, Tests=90`, **90/90 PASS** |
+| Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
+| Lint | `npm run lint` | Correcto |
+| Typecheck | `npx tsc -b` | Correcto |
+| Build | `npm run build` | Correcto; JS 710,82 kB (gzip 206,61 kB), CSS 18,34 kB |
+| Dependencias | `npm audit` | 0 vulnerabilidades |
+
+La integración local crea cuentas temporales y las elimina al final. Conserva un Admin local (`rbac-local-admin@prismar.test`) para pruebas posteriores. No se ejecutó contra el proyecto remoto.
+
+## 12. Instalación y ejecución local
+
+### Pasos
+
+1. Clonar el repositorio y entrar en la carpeta del proyecto.
+2. Instalar dependencias con `npm ci` (el repositorio incluye `package-lock.json`).
+3. Crear un `.env.local` con los nombres de la sección 13 y los valores del stack local. No versionar ese archivo.
+4. Arrancar Supabase local: `npx supabase start`.
+5. Aplicar las migraciones locales: `npx supabase db reset --local`.
+6. Arrancar la SPA: `npm run dev`.
+7. Ejecutar las pruebas: `npm run test:db` y `npm run test:functions:local`.
 
 ### Scripts
 
@@ -666,84 +602,148 @@ Para desarrollo local se creó un `.env.local` ignorado por Git (`*.local`) con 
 | `npm run build` | `tsc -b && vite build` | Typecheck y build |
 | `npm run lint` | `eslint .` | Lint |
 | `npm run preview` | `vite preview` | Servir el build |
-| `npm run test:db` | `supabase test db` | Pruebas pgTAP (requiere Supabase local) |
-| `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users`; requiere las variables del stack local |
+| `npm run test:db` | `supabase test db` | Pruebas pgTAP; requiere Supabase local |
+| `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` |
 
-### Supabase local
+### Notas
 
-`supabase/config.toml` define un entorno local con registro cerrado (`enable_signup = false`), confirmaciones activas y `verify_jwt = true` para `admin-users`. No modifica el proyecto remoto. La CLI 3.6 renombró `[inbucket]` a `[local_smtp]` y movió las opciones de signup; se ajustó solo lo necesario para el esquema nuevo.
+- Los comandos de prueba se ejecutaron contra el stack local (`127.0.0.1:54321/54322`). No se ejecutó ningún comando contra el proyecto remoto.
+- No se ejecutaron `supabase link`, `db push`, `migration up`, `functions deploy` ni comandos contra el proyecto remoto.
+- El script de integración solo acepta `127.0.0.1:54321`, `localhost` o `::1` y rechaza cualquier host remoto.
 
-Comandos ejecutados:
 
-```bash
-npx supabase start
-npx supabase status
-npx supabase db reset --local
-npx supabase test db
+## 13. Variables de entorno
+
+Solo se documentan nombres y finalidad. **No se incluyen valores.**
+
+### Frontend
+
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-El stack quedó en `127.0.0.1:54321` (API), `127.0.0.1:54322` (PostgreSQL), Studio en `127.0.0.1:54323` y Mailpit en `127.0.0.1:54324`. `supabase start` sirvió la Edge Function sin necesidad de un `functions serve` separado; el runtime confirma `verifyJWT: true`.
+- `VITE_SUPABASE_URL`: URL del proyecto de Supabase.
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: clave publicable. Es la única clave que puede llegar al navegador.
+- Nunca debe usarse `service_role`, `sb_secret_*` ni ninguna clave privilegiada en variables `VITE_*`.
 
-### Migraciones
+### Edge Function `admin-users`
 
-| Migración | Contenido | Estado |
-|---|---|---|
-| `20261211000000_create_tallas.sql` | DDL original de `tallas` y políticas provisionales | Aplicada en local; no se editó |
-| `20261212000000_create_users_rbac.sql` | `public.users`, `current_app_role()`, triggers, RLS y privilegios | Aplicada y probada en local; **no aplicada en remoto** |
-| `20261212000100_secure_tallas_rls.sql` | Reemplaza todas las políticas de `tallas` por la matriz por rol | Aplicada y probada en local; **no aplicada en remoto** |
-| `20261212000200_secure_empresas_rls.sql` | Políticas por rol para `empresas` si la tabla existe | Aplicada en local como no-op (`empresas` no existe); **no validada sobre tabla real ni en remoto** |
-
-No se editó ninguna migración preexistente, no se ejecutó `supabase db push`, no se hizo `db reset` contra un proyecto remoto y no se desplegaron Edge Functions.
-
-## Bootstrap del primer administrador
-
-La aplicación deniega el acceso a cualquier cuenta sin perfil válido. Por eso el primer Admin se crea con un procedimiento manual autorizado, nunca mediante registro público ni enviando `role: 'admin'` desde React.
-
-1. Crear o localizar la cuenta en Supabase Auth desde el panel administrativo o con la API administrativa (correo y contraseña definidos por el responsable; no se versionan credenciales).
-2. Recuperar su UUID real desde `auth.users` en el SQL Editor autorizado.
-3. Insertar el perfil con rol `admin` (sustituir los valores entre `<>` por datos reales; el correo debe ir en minúsculas).
-4. Verificar que el perfil y el UUID coinciden.
-5. Iniciar sesión y comprobar el App Shell y **Gestionar usuarios**.
-
-```sql
--- 1) Cuenta Auth real (usar el correo del administrador)
-select id, email from auth.users where email = '<correo-del-administrador>';
-
--- 2) Perfil inicial (el UUID debe coincidir con auth.users.id)
-insert into public.users (id, role, nombre, apellido, email)
-values ('<uuid-de-auth>', 'admin', '<nombre>', '<apellido>', '<correo-del-administrador>');
-
--- 3) Verificación
-select u.id, u.role, u.nombre, u.apellido, u.email, a.email as auth_email
-from public.users u
-join auth.users a on a.id = u.id;
-```
-
-Si el perfil no se inserta, la cuenta no obtiene acceso. Si se inserta con un rol distinto de `admin`, la aplicación lo trata según ese rol. No se incluyen UUID, correos ni contraseñas reales en migraciones, seeds o scripts versionados.
-
-## Limitaciones actuales
-
-- **Aplicación remota pendiente:** las migraciones y la Edge Function se validaron en local, pero no se aplicaron/desplegaron en el proyecto remoto. Hasta hacerlo, `public.users` no existe en remoto y `tallas` conserva las políticas anteriores.
-- **`public.empresas`:** no existe en local; su migración condicional fue un no-op y sus políticas no se validaron sobre una tabla real. Tampoco se verificó su estructura remota.
-- **Interfaz:** lint, TypeScript y build correctos, pero **no se realizó una prueba manual visual** con navegador y cuentas de los tres roles.
-- **Funcionalidad:** pedidos, cuentas, productos, tipos de prenda, precios, pagos, comprobantes y dashboard no existen.
-- **Autenticación:** sin recuperación de contraseña en la aplicación, sin MFA y sin política de contraseñas configurable.
-- **Sesiones:** sin revocación global inmediata por usuario; al eliminar la cuenta Auth el token deja de servir (401) y al eliminar solo el perfil la función responde 403.
-- **Operación:** sin CI/CD, sin configuración de hosting, sin cabeceras de seguridad y sin `.env.example`.
-- **Rendimiento:** bundle único de 710,80 kB; sin división por rutas.
-- **Documentación:** `memory-bank/` y `.clinerules/` no se versionan.
-- **Entorno local:** el Admin `rbac-local-admin@prismar.test` permanece en la base local para futuras pruebas; no existe en remoto.
-
-## Documentos relacionados
-
-| Documento | Contenido |
+| Variable | Uso |
 |---|---|
-| [`MEJORAS.md`](./MEJORAS.md) | Hallazgos con severidad, estado, evidencia y pruebas relacionadas |
-| `supabase/migrations/*` | Migraciones versionadas (tallas original, RBAC, RLS de tallas y empresas) |
+| `SUPABASE_URL` | URL del proyecto |
+| `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Clave publicable para validar el JWT |
+| `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor |
+
+Las claves secretas solo existen en el entorno de la Edge Function. Si faltan, la función responde `misconfigured` sin exponer valores.
+
+### Script de integración local
+
+| Variable | Uso |
+|---|---|
+| `SUPABASE_URL` | Debe apuntar a `127.0.0.1:54321`, `localhost` o `::1` |
+| `SUPABASE_ANON_KEY` | Clave publicable local |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave de servicio local |
+| `PRISMAR_LOCAL_ADMIN_PASSWORD` | Opcional; contraseña del Admin local de pruebas |
+
+### Buenas prácticas
+
+- No versionar `.env`, `.env.local` ni archivos equivalentes.
+- No copiar credenciales de producción al entorno local.
+- No imprimir claves en logs, capturas o documentación.
+- Ampliar `.gitignore` para cubrir `.env.*` genéricos, no solo `.env` y `*.local`.
+
+## 14. Despliegue e infraestructura
+
+### Estado actual
+
+- El repositorio no incluye configuración de hosting (`vercel.json`, `netlify.toml`, `_redirects`, `Dockerfile` ni workflows).
+- La SPA usa `BrowserRouter`, por lo que el hosting debe reescribir las rutas a `/index.html`. Sin esa regla, los enlaces profundos y las recargas pueden devolver 404.
+- No hay cabeceras de seguridad definidas en el repositorio ni una política CSP.
+- No hay CI/CD. Las verificaciones se ejecutan manualmente.
+- No se ha definido en el repositorio una separación formal de entornos (desarrollo, pruebas, producción).
+
+### Supabase
+
+- Auth, PostgREST, PostgreSQL y Edge Functions se gestionan en Supabase.
+- Las migraciones están en `supabase/migrations/` y se aplicaron en local con `db reset --local`.
+- El proyecto remoto no se modificó desde este entorno.
+- Los permisos SQL de `service_role` sobre `public.users` se aplicaron manualmente en el SQL Editor el 2026-12-12 y no están registrados en una migración.
+- El despliegue de `admin-users` y su configuración efectiva no se verificaron.
+
+### Recomendaciones de despliegue
+
+1. Verificar en modo lectura el estado remoto de migraciones, RLS y Edge Functions.
+2. Aplicar las migraciones pendientes y desplegar `admin-users` con autorización explícita.
+3. Definir el hosting, el rewrite SPA y las cabeceras de seguridad.
+4. Añadir un workflow de CI que ejecute lint, typecheck, build, pruebas y `npm audit`.
+5. Documentar la separación de entornos y el procedimiento de bootstrap del primer Admin.
+
+
+## 15. Limitaciones y funcionalidades pendientes
+
+### Verificación y despliegue
+
+- El estado remoto de Supabase no se verificó: migraciones aplicadas, políticas RLS efectivas, privilegios SQL, configuración de Auth, buckets de Storage y versión desplegada de `admin-users`.
+- Las migraciones y la Edge Function están validadas en local, pero no se aplicaron ni desplegaron en remoto desde este entorno.
+- El cambio manual de permisos de `service_role` no está registrado en una migración reproducible.
+- `public.empresas` no existe en el esquema local creado por las migraciones; su DDL base y sus políticas reales siguen pendientes.
+- No se realizó una prueba visual con navegador y cuentas de los tres roles.
+
+### Autenticación y cuentas
+
+- Sin recuperación de contraseña ni cambio de contraseña por el propio usuario.
+- Sin MFA ni política de contraseñas verificada en la aplicación.
+- Sin auditoría de altas, bajas, cambios de rol o restablecimientos de contraseña.
+- Posible acceso con un JWT vigente tras deshabilitar o banear una cuenta hasta que el token expire.
+- El correo de `public.users` puede desincronizarse si se cambia fuera de la Edge Function.
+
+### Seguridad y operación
+
+- CORS comodín en `admin-users`.
+- Sin CSP ni cabeceras de seguridad en el repositorio.
+- Sin CI/CD, sin pruebas de frontend y sin typecheck de las Edge Functions dentro de `tsc -b`.
+- Sin rate limiting propio ni WAF verificados.
+- Sin política de backups, retención o respuesta a incidentes documentada en el repositorio.
+
+### Funcionalidad
+
+- Pedidos, clientes, productos, tipos de prenda, medidas, precios, cuentas, pagos, comprobantes, dashboard y reportes no existen.
+- Los módulos de Pedidos, Cuentas, Productos y Tipos de Prenda son placeholders.
+- `empresas` no tiene interfaz.
+- No hay notificaciones por correo ni integración de Storage.
+
+### Calidad y rendimiento
+
+- Bundle único de 710,82 kB; sin división por rutas.
+- `tallas` no replica en la base de datos el límite de 40 caracteres ni la unicidad insensible a mayúsculas.
+- `tallas` no tiene `updated_at`, autor de creación ni borrado lógico.
+- `tsconfig` no habilita `strict`.
+- No hay Error Boundary global.
+- El adaptador Zod–React Hook Form es propio y tiene soporte limitado para estructuras anidadas.
+- `date-fns` y `libphonenumber-js` están declaradas sin uso.
+- Recursos estáticos sin uso en `src/assets/` y `public/`.
+- `index.html` declara `lang="en"` y no incluye metadatos descriptivos.
+- `memory-bank/` y `.clinerules/` no se versionan.
+
+## 16. Documentación adicional
+
+| Documento o carpeta | Contenido |
+|---|---|
+| [`mejoras.md`](./mejoras.md) | Hallazgos, severidad, estado, evidencia, riesgos, recomendaciones y pruebas pendientes |
+| `supabase/migrations/*` | Migraciones de Tallas, RBAC, RLS de Tallas y RLS condicional de Empresas |
 | `supabase/functions/admin-users/*` | Edge Function de administración de cuentas |
 | `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS y protecciones |
 | `supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` con cuentas temporales |
-| `supabase/config.toml` | Configuración local (registro cerrado, JWT, Edge Runtime) |
+| `supabase/config.toml` | Configuración local de Supabase |
 | `src/features/auth/*` | Sesión, perfil, roles y guardias |
 | `src/features/users/*` | Módulo Gestionar usuarios |
-| `memory-bank/` | Memoria técnica local (no versionada) |
+| `src/features/tallas/*` | Módulo Tallas |
+| `memory-bank/` | Memoria técnica local, no versionada |
+| `.clinerules/` | Reglas de trabajo del agente, no versionadas |
+
+## 17. Desarrollador
+
+Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
+
+Última revisión documental: **2026-12-12**. Rama `development`, commit `ef275c3`.

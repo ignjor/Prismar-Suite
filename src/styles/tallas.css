@@ -12,6 +12,7 @@
 .tallas-table .cell-primary {
     display: inline-block;
     overflow-wrap: anywhere;
+    text-transform: uppercase;
 }
 
 .row-actions {

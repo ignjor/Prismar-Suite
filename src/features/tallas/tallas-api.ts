@@ -1,5 +1,6 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 
+import { normalizeUppercaseText } from '../../lib/text'
 import { supabase } from '../../lib/supabase'
 import type { Database } from '../../types/database'
 
@@ -26,6 +27,10 @@ function describeTallasError(error: PostgrestError, scope: ErrorScope): string {
 
   if (error.code === '23503') {
     return 'No se puede eliminar la talla porque está asociada a productos u otros registros.'
+  }
+
+  if (error.code === '23514') {
+    return 'El nombre de la talla no puede estar vacío ni superar la longitud permitida.'
   }
 
   if (error.code === '42501') {
@@ -55,11 +60,17 @@ export async function fetchTallas(): Promise<Talla[]> {
 
   if (error) throw new Error(describeTallasError(error, 'load'))
 
-  return data ?? []
+  // Defensa adicional para datos históricos: la UI siempre muestra UPPERCASE.
+  return (data ?? []).map((talla) => ({
+    id: talla.id,
+    nombre: normalizeUppercaseText(talla.nombre),
+  }))
 }
 
 export async function createTalla(nombre: string): Promise<void> {
-  const { error } = await supabase.from('tallas').insert({ nombre })
+  const { error } = await supabase
+    .from('tallas')
+    .insert({ nombre: normalizeUppercaseText(nombre) })
 
   if (error) throw new Error(describeTallasError(error, 'create'))
 }
@@ -67,7 +78,7 @@ export async function createTalla(nombre: string): Promise<void> {
 export async function updateTalla(id: string, nombre: string): Promise<void> {
   const { data, error } = await supabase
     .from('tallas')
-    .update({ nombre })
+    .update({ nombre: normalizeUppercaseText(nombre) })
     .eq('id', id)
     .select('id')
 

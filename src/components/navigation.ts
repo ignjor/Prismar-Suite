@@ -1,4 +1,4 @@
-import { ClipboardList, Landmark, Package, Ruler, Shirt, Users } from 'lucide-react'
+import { Building2, ClipboardList, Landmark, Package, Ruler, Shirt, Users } from 'lucide-react'
 
 import { ADMIN_ROLES, ALL_ROLES, BUSINESS_ROLES, type AppRole } from '../features/auth/roles'
 
@@ -45,6 +45,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: 'Define los tipos de prenda y las medidas que utiliza cada uno.',
     icon: Shirt,
     roles: BUSINESS_ROLES,
+  },
+  {
+    path: '/empresas',
+    label: 'Empresas',
+    description: 'Administra las empresas con las que trabaja Prismar.',
+    icon: Building2,
+    roles: ALL_ROLES,
   },
   {
     path: '/tallas',
