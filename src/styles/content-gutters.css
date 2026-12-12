@@ -1,0 +1,10 @@
+:root {
+    /* 320px y 480px → 16px · 768px → 22px · 1024px → 27,5px
+       1280px → 32,9px · 1920px → 46,3px · ≥2000px → 48px */
+    --content-gutter: clamp(16px, 3vw + 10px, 70px);
+}
+
+.shell__main > .shell__container {
+    padding-left: var(--content-gutter);
+    padding-right: var(--content-gutter);
+}
