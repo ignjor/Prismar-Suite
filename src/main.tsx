@@ -24,12 +24,12 @@ createRoot(document.getElementById('root')!).render(
           <App />
 
           <Toaster
-            position="top-right"
+            position="top-center"
             offset={16}
             toastOptions={{
               style: {
                 fontFamily: 'var(--font)',
-                fontSize: '13px',
+                fontSize: '14px',
               },
             }}
           />

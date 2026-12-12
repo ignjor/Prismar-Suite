@@ -153,7 +153,7 @@ export function TallasPage() {
       <div className="empty-state">
         <p className="empty-state__title">Todavía no hay tallas</p>
         <p className="empty-state__text">
-          Crea la primera talla para poder asignarla a los productos de Prismar.
+          Crea la primera talla para poder asignarla con precio a cada producto.
         </p>
 
         <div className="empty-state__actions">
@@ -176,7 +176,7 @@ export function TallasPage() {
         <div>
           <h1 className="page-head__title">Tallas</h1>
           <p className="page-head__text">
-            Administra las tallas disponibles para los productos de Prismar.
+            Administra las tallas disponibles para los productos.
           </p>
         </div>
 
