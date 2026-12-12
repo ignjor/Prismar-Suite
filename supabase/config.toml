@@ -1,0 +1,63 @@
+# Configuración local de Supabase para Prismar Suite.
+# Solo afecta al entorno de desarrollo/pruebas creado con `supabase start`.
+# NO modifica la configuración del proyecto remoto.
+
+project_id = "prismar-suite"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = true
+port = 54323
+
+[local_smtp]
+enabled = true
+port = 54324
+
+[storage]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+jwt_expiry = 3600
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+double_confirm_changes = true
+enable_confirmations = true
+
+[auth.sms]
+enabled = false
+enable_confirmations = false
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+[analytics]
+enabled = false
+
+# La Edge Function valida el JWT también dentro del código (defensa en
+# profundidad). verify_jwt se mantiene activado en local y debe mantenerse en el
+# despliegue.
+[functions.admin-users]
+verify_jwt = true

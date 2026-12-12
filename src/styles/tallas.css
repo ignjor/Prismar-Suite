@@ -1,0 +1,66 @@
+/* ---------------------------------------------------------
+   Módulo Tallas
+   --------------------------------------------------------- */
+.tallas-table th {
+    padding: 10px 16px;
+}
+
+.tallas-table td {
+    padding: 11px 16px;
+}
+
+.tallas-table .cell-primary {
+    display: inline-block;
+    overflow-wrap: anywhere;
+}
+
+.row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    color: var(--ink-4);
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.row-actions:hover,
+.row-actions[aria-expanded='true'] {
+    background-color: var(--surface-2);
+    color: var(--ink);
+}
+
+.tallas-feedback {
+    padding: var(--sp-4);
+}
+
+.tallas-skeleton .table-skeleton__row {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    align-items: center;
+}
+
+.tallas-skeleton .table-skeleton__cell:first-child {
+    width: 30%;
+}
+
+.tallas-skeleton .table-skeleton__cell:last-child {
+    justify-self: end;
+    width: 16px;
+}
+
+@media (max-width: 767px) {
+    .tallas-table th {
+        padding: 9px 12px;
+    }
+
+    .tallas-table td {
+        padding: 10px 12px;
+    }
+
+    .tallas-feedback {
+        padding: var(--sp-3);
+    }
+}

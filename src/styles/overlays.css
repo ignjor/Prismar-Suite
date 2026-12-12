@@ -1,0 +1,154 @@
+/* ---------------------------------------------------------
+   Ventanas modales
+   --------------------------------------------------------- */
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+    padding: var(--sp-4);
+    background-color: rgba(24, 24, 27, 0.36);
+    animation: overlay-in 0.12s ease-out;
+}
+
+.modal {
+    width: 100%;
+    max-width: 408px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background-color: var(--surface);
+    box-shadow: var(--shadow-menu);
+    animation: modal-in 0.14s ease-out;
+}
+
+.modal__head {
+    padding: 16px 18px 0;
+}
+
+.modal__title {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.modal__body {
+    padding: 14px 18px 0;
+}
+
+.modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    padding: 18px;
+}
+
+.confirm__subject {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background-color: var(--surface-2);
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+@keyframes overlay-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes modal-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.995);
+    }
+}
+
+@media (max-width: 480px) {
+    .modal__footer .btn {
+        flex: 1;
+    }
+}
+
+/* ---------------------------------------------------------
+   Menú flotante de acciones
+   --------------------------------------------------------- */
+.menu {
+    position: fixed;
+    z-index: 80;
+    min-width: 188px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface);
+    box-shadow: var(--shadow-menu);
+    animation: menu-in 0.1s ease-out;
+}
+
+.menu__item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.menu__item svg {
+    color: var(--ink-4);
+}
+
+.menu__item:hover,
+.menu__item:focus-visible {
+    background-color: var(--surface-2);
+    color: var(--ink);
+}
+
+.menu__item:focus-visible {
+    outline-offset: -2px;
+}
+
+.menu__item:hover svg,
+.menu__item:focus-visible svg {
+    color: var(--ink-3);
+}
+
+.menu__item--danger {
+    color: var(--danger);
+}
+
+.menu__item--danger svg {
+    color: var(--danger);
+}
+
+.menu__item--danger:hover,
+.menu__item--danger:focus-visible {
+    background-color: var(--danger-surface);
+    color: var(--danger-strong);
+}
+
+.menu__item--danger:hover svg,
+.menu__item--danger:focus-visible svg {
+    color: var(--danger-strong);
+}
+
+@keyframes menu-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
