@@ -42,10 +42,17 @@ const EMPRESA_NAME = `empresa rls ${SUFFIX}`
 const TALLA_UPPER = TALLA_NAME.toUpperCase()
 const EMPRESA_UPPER = EMPRESA_NAME.toUpperCase()
 
+// Datos del límite de medidas por tipo de prenda.
+const TIPO_PRENDA_NAME = `tipo medidas ${SUFFIX}`
+const MEDIDAS_DIEZ = Array.from({ length: 10 }, (_, index) => `medida ${index + 1}`)
+const MEDIDAS_ONCE = [...MEDIDAS_DIEZ, 'medida 11']
+const MEDIDAS_NUEVE = MEDIDAS_DIEZ.slice(0, 9)
+
 const results = []
 const authUserIds = []
 const createdTallas = []
 const createdEmpresas = []
+const createdTipos = []
 let adminToken = null
 
 function check(name, ok, detail = '') {
@@ -165,6 +172,7 @@ async function deleteCatalogRow(table, id) {
 async function cleanup() {
   for (const id of createdTallas.reverse()) await deleteCatalogRow('tallas', id)
   for (const id of createdEmpresas.reverse()) await deleteCatalogRow('empresas', id)
+  for (const id of createdTipos.reverse()) await deleteCatalogRow('tipo_prenda', id)
 
   for (const id of authUserIds.reverse()) {
     await deleteAuthUser(id).catch(() => undefined)
@@ -341,6 +349,72 @@ async function main() {
     'Admin edita una empresa en minúsculas y se guarda en UPPERCASE',
     updateEmpresa.status === 200 && updatedEmpresa?.nombre === `${EMPRESA_UPPER}-EDIT`,
     errorDetail(updateEmpresa),
+  )
+
+  // Admin: límite de medidas por tipo de prenda ------------------------------
+
+  const tipoDiez = await request('/rest/v1/tipo_prenda', {
+    method: 'POST',
+    token: adminToken,
+    prefer: 'return=representation',
+    body: { nombre: TIPO_PRENDA_NAME, medidas: MEDIDAS_DIEZ },
+  })
+  const tipoRow = Array.isArray(tipoDiez.json) ? tipoDiez.json[0] : null
+  if (tipoRow?.id) createdTipos.push(tipoRow.id)
+
+  check(
+    'Admin crea un tipo de prenda con 10 medidas',
+    tipoDiez.status === 201 && Array.isArray(tipoRow?.medidas) && tipoRow.medidas.length === 10,
+    errorDetail(tipoDiez),
+  )
+
+  const tipoOnce = await request('/rest/v1/tipo_prenda', {
+    method: 'POST',
+    token: adminToken,
+    body: { nombre: `tipo once ${SUFFIX}`, medidas: MEDIDAS_ONCE },
+  })
+  check(
+    'PostgreSQL rechaza 11 medidas al crear (23514)',
+    [400, 422].includes(tipoOnce.status) && tipoOnce.json?.code === '23514',
+    errorDetail(tipoOnce),
+  )
+
+  const tipoUpdateOnce = await request(`/rest/v1/tipo_prenda?id=eq.${tipoRow?.id}`, {
+    method: 'PATCH',
+    token: adminToken,
+    prefer: 'return=representation',
+    body: { medidas: MEDIDAS_ONCE },
+  })
+  check(
+    'PostgreSQL rechaza ampliar un tipo de prenda a 11 medidas (23514)',
+    [400, 422].includes(tipoUpdateOnce.status) && tipoUpdateOnce.json?.code === '23514',
+    errorDetail(tipoUpdateOnce),
+  )
+
+  const tipoTrasIntento = await request(
+    `/rest/v1/tipo_prenda?id=eq.${tipoRow?.id}&select=medidas`,
+    { token: adminToken },
+  )
+  check(
+    'El tipo de prenda conserva sus 10 medidas tras el intento',
+    tipoTrasIntento.status === 200 &&
+      Array.isArray(tipoTrasIntento.json?.[0]?.medidas) &&
+      tipoTrasIntento.json[0].medidas.length === 10,
+    errorDetail(tipoTrasIntento),
+  )
+
+  const tipoNueve = await request(`/rest/v1/tipo_prenda?id=eq.${tipoRow?.id}`, {
+    method: 'PATCH',
+    token: adminToken,
+    prefer: 'return=representation',
+    body: { medidas: MEDIDAS_NUEVE },
+  })
+  check(
+    'Admin puede reducir el tipo de prenda a 9 medidas',
+    tipoNueve.status === 200 &&
+      Array.isArray(tipoNueve.json?.[0]?.medidas) &&
+      tipoNueve.json[0].medidas.length === 9,
+    errorDetail(tipoNueve),
   )
 
   // Manager: CRUD ------------------------------------------------------------

@@ -2,7 +2,7 @@ import { formatCLP } from '../../lib/currency'
 import type { Talla } from '../tallas/tallas-api'
 import type { ProductoVariante } from './productos-api'
 
-const SIN_STOCK_MENSAJE = 'Sin stock ingresado'
+const SIN_STOCK_MENSAJE = 'Sin datos'
 
 /** Texto de stock para la tabla expandida. `null` no es lo mismo que `0`. */
 function describeStock(stock: number | null): string {

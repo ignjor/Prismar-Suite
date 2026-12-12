@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal'
 import { createZodResolver } from '../../lib/zod-resolver'
 import {
   MEDIDA_NOMBRE_MAX_LENGTH,
+  TIPO_PRENDA_MEDIDAS_MAX,
   TIPO_PRENDA_NOMBRE_MAX_LENGTH,
   findMedidaErrorIndexes,
   tipoPrendaSchema,
@@ -49,6 +50,13 @@ export function TipoPrendaFormModal({
   const medidasValues = useWatch({ control, name: 'medidas' }) ?? []
   const nombreError = errors.nombre?.message
   const medidasError = (errors.medidas as FieldError | undefined)?.message
+
+  // El límite se comunica en la interfaz; nunca se recorta el array: si se
+  // alcanza el máximo solo se impide agregar una medida más.
+  const alcanzoMaximoMedidas = fields.length >= TIPO_PRENDA_MEDIDAS_MAX
+  const medidasHint = alcanzoMaximoMedidas
+    ? `Alcanzaste el máximo de ${TIPO_PRENDA_MEDIDAS_MAX} medidas. Quita una para agregar otra.`
+    : `Define los nombres de las medidas personalizadas que se pedirán al registrar un pedido. Máximo ${TIPO_PRENDA_MEDIDAS_MAX} medidas.`
 
   // Solo se resaltan las filas cuando la validación falla: vacías o repetidas.
   const invalidMedidaIndexes = medidasError
@@ -172,8 +180,8 @@ export function TipoPrendaFormModal({
             <h3 className="field__label" id="tipo-prenda-medidas-title">
               Medidas Asignadas
             </h3>
-            <p className="field__hint">
-              Define los nombres de las medidas personalizadas que se pedirán al registrar un pedido.
+            <p className="field__hint" aria-live="polite">
+              {medidasHint}
             </p>
           </div>
 
@@ -233,12 +241,25 @@ export function TipoPrendaFormModal({
             <button
               type="button"
               className="btn btn--secondary btn--sm"
-              onClick={() => append({ nombre: '' })}
-              disabled={isSaving}
+              onClick={() => {
+                if (alcanzoMaximoMedidas) return
+
+                append({ nombre: '' })
+              }}
+              disabled={isSaving || alcanzoMaximoMedidas}
+              title={
+                alcanzoMaximoMedidas
+                  ? `Máximo ${TIPO_PRENDA_MEDIDAS_MAX} medidas por tipo de prenda`
+                  : undefined
+              }
             >
               <Plus size={14} strokeWidth={2} aria-hidden="true" />
               Agregar medida
             </button>
+
+            <span className="medidas-section__count" aria-hidden="true">
+              {fields.length}/{TIPO_PRENDA_MEDIDAS_MAX}
+            </span>
           </div>
         </section>
       </form>

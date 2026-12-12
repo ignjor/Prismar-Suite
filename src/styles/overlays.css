@@ -2,21 +2,34 @@
    Ventanas modales
    --------------------------------------------------------- */
 .overlay {
+    --overlay-gap: var(--sp-4);
+
     position: fixed;
     inset: 0;
     z-index: 70;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
     overflow-y: auto;
-    padding: var(--sp-4);
+    padding: var(--overlay-gap);
     background-color: rgba(24, 24, 27, 0.36);
     animation: overlay-in 0.12s ease-out;
 }
 
+/*
+ * El modal se limita al alto visible y desplaza solo su cuerpo. Antes crecía sin
+ * límite dentro de un contenedor centrado: al superar el viewport, la parte
+ * superior quedaba fuera del recorrido del scroll y era inaccesible.
+ * `margin-block: auto` lo centra cuando cabe y lo alinea arriba cuando no.
+ */
 .modal {
+    display: flex;
+    flex-direction: column;
     width: 100%;
     max-width: 408px;
+    max-height: calc(100vh - (2 * var(--overlay-gap)));
+    max-height: calc(100dvh - (2 * var(--overlay-gap)));
+    margin-block: auto;
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
     background-color: var(--surface);
@@ -30,6 +43,7 @@
 }
 
 .modal__head {
+    flex: 0 0 auto;
     padding: 16px 18px 0;
 }
 
@@ -42,11 +56,16 @@
 }
 
 .modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
     padding: 14px 18px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .modal__footer {
     display: flex;
+    flex: 0 0 auto;
     justify-content: flex-end;
     gap: var(--sp-2);
     padding: 18px;

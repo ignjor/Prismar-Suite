@@ -47,7 +47,7 @@ function describeTiposPrendaError(error: PostgrestError, scope: ErrorScope): str
   }
 
   if (error.code === '23514') {
-    return 'Revisa el nombre y las medidas: no pueden estar vacíos ni repetirse.'
+    return 'Revisa el nombre y las medidas: no pueden estar vacíos, repetirse ni superar las 10 medidas.'
   }
 
   if (error.code === '42501') {

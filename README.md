@@ -8,9 +8,9 @@ Este documento describe el estado verificable del repositorio al **2026-12-12** 
 |---|---|
 | Código y documentación | Revisados en la rama `development` (base `5b2090c` + Productos sin commit) |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Pruebas pgTAP locales | **316/316 PASS** (8 archivos; 238 previas + 78 de Productos) |
+| Pruebas pgTAP locales | **328/328 PASS** (9 archivos; 238 previas + 78 de Productos + 12 del límite de medidas) |
 | Integración local `admin-users` | **41/41 PASS** |
-| Integración local Tallas/Empresas (RLS, orden, normalización) | **37/37 PASS** |
+| Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** |
 | Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
 | Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias) |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
@@ -87,7 +87,7 @@ Los tres catálogos comparten el mismo patrón de implementación:
 
 - Es un **catálogo maestro independiente**: no tiene claves foráneas ni relaciones con productos, pedidos ni empresas.
 - El nombre se normaliza a MAYÚSCULAS sin espacios externos en la interfaz, en Zod, en la API y en PostgreSQL (trigger + restricciones).
-- `medidas` es una columna `jsonb not null default '[]'` que contiene **nombres de medidas**, no los valores de cada cliente. Cada elemento se normaliza a MAYÚSCULAS, se rechazan vacíos y duplicados, y se conserva el orden de ingreso.
+- `medidas` es una columna `jsonb not null default '[]'` que contiene **nombres de medidas**, no los valores de cada cliente. Cada elemento se normaliza a MAYÚSCULAS, se rechazan vacíos y duplicados, se conserva el orden de ingreso y se admiten **como máximo 10 medidas** por tipo de prenda.
 - El array vacío es válido: un tipo de prenda puede no requerir medidas.
 - El orden se persiste en `"order"` (bigint). Las altas reciben `MAX("order") + 1` en PostgreSQL. La aplicación solo reordena mediante RPC; un Admin/Manager autorizado podría actualizar `"order"` directamente por API porque no existe un trigger de protección en UPDATE (ver DB-10).
 - El reordenamiento se realiza con la RPC `reorder_tipo_prenda` y las acciones `up`, `down`, `first` y `last`.
@@ -106,7 +106,7 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Constraint triggers diferidos garantizan que un producto existente no pueda quedar sin variantes; el borrado del producto elimina sus variantes con `ON DELETE CASCADE` sin que el invariante lo bloquee.
 - `updated_at` se mantiene con triggers, incluidos los cambios de precio/stock y el alta o baja de variantes; la fecha del producto se refresca sin depender del cliente.
 - El listado se ordena por `updated_at DESC` (con `created_at DESC` e `id DESC` como criterios secundarios) y se agrupa por empresa usando el `"order"` actual de `public.empresas`. Los productos sin empresa aparecen en «SIN EMPRESA ASIGNADA».
-- La tabla principal muestra nombre, tipo de prenda (con sus medidas) y empresa; el detalle de tallas, precios y stock se abre con «Ver producto» y solo hay un producto expandido a la vez.
+- La tabla principal muestra el nombre y el tipo de prenda con sus medidas (en texto pequeño); la empresa se muestra solo en el encabezado de su agrupación y no se repite en cada fila. El detalle de tallas, precios y stock se abre con «Ver producto» y solo hay un producto expandido a la vez.
 - Desactivar/reactivar cambia `activo` sin borrar datos. La eliminación definitiva exige confirmación y está reservada a Admin, también en PostgreSQL.
 
 ## 4. Roles y permisos reales
@@ -224,12 +224,12 @@ src/
 
 supabase/
 ├── config.toml            configuración local (no modifica el remoto)
-├── migrations/            5 migraciones SQL
+├── migrations/            6 migraciones SQL
 ├── snippets/              2 scripts manuales para bases existentes
 ├── functions/admin-users/ Edge Function (index, http, operations, validation)
 └── tests/
-    ├── database/          8 archivos pgTAP (316 aserciones)
-    └── edge/              integraciones locales (41 + 37 + 37 comprobaciones)
+    ├── database/          9 archivos pgTAP (328 aserciones)
+    └── edge/              integraciones locales (41 + 42 + 37 comprobaciones)
 ```
 
 ## 8. Autenticación, sesiones y recuperación
@@ -310,7 +310,7 @@ Las migraciones `20261213000000_create_tallas_secure.sql`, `20261213000100_creat
 - RPC `reorder_talla`, `reorder_empresa` y `reorder_tipo_prenda` (acciones `up`, `down`, `first`, `last`), `SECURITY INVOKER`, `search_path = ''`, con validación explícita de `current_app_role()`.
 - RLS habilitado y cuatro políticas por tabla.
 
-`medidas` en `public.tipo_prenda` se valida con la función inmutable `public.tipo_prenda_medidas_canonical(jsonb)` y se normaliza con el trigger `tipo_prenda_normalize_medidas`. Solo admite un array JSON de textos en MAYÚSCULAS, sin espacios externos, sin vacíos, sin duplicados y de 1–60 caracteres por elemento. El orden de ingreso se conserva.
+`medidas` en `public.tipo_prenda` se valida con la función inmutable `public.tipo_prenda_medidas_canonical(jsonb)` y se normaliza con el trigger `tipo_prenda_normalize_medidas`. Solo admite un array JSON de textos en MAYÚSCULAS, sin espacios externos, sin vacíos, sin duplicados y de 1–60 caracteres por elemento. El orden de ingreso se conserva. La migración `20261213000400_limit_tipo_prenda_medidas.sql` añade la restricción `tipo_prenda_medidas_max_check` (`jsonb_array_length(medidas) <= 10`) y refuerza la normalización para rechazar la undécima medida con `23514`, incluso en solicitudes directas a PostgREST o SQL. La migración se aplicó **solo en local** y verifica previamente que ningún registro existente supere el límite, sin truncar datos.
 
 ### Funciones y triggers
 
@@ -322,7 +322,7 @@ Las migraciones `20261213000000_create_tallas_secure.sql`, `20261213000100_creat
 | `public.normalize_tallas_nombre()` | Trigger | Normaliza y rechaza nombres vacíos |
 | `public.normalize_empresas_nombre()` | Trigger | Igual para Empresas |
 | `public.normalize_tipo_prenda_nombre()` | Trigger | Igual para Tipos de prenda |
-| `public.normalize_tipo_prenda_medidas()` | Trigger | Normaliza y valida la plantilla de medidas |
+| `public.normalize_tipo_prenda_medidas()` | Trigger | Normaliza y valida la plantilla de medidas (máximo 10) |
 | `public.assign_tallas_order()` / `assign_empresas_order()` / `assign_tipo_prenda_order()` | Trigger `BEFORE INSERT` | Asignan `MAX("order") + 1` bajo bloqueo |
 | `public.reorder_talla(uuid, text)` / `reorder_empresa(uuid, text)` / `reorder_tipo_prenda(uuid, text)` | RPC `SECURITY INVOKER` | Reordenan de forma atómica |
 
@@ -499,6 +499,7 @@ Límites alineados entre interfaz y base de datos:
 | Nombre de empresa | 120 | 120 |
 | Nombre de tipo de prenda | 80 | 80 |
 | Nombre de medida | 60 | 60 |
+| Medidas por tipo de prenda | 10 | `CHECK tipo_prenda_medidas_max_check` |
 | Nombre de producto | 120 | 120 |
 | Precio de variante | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
 | Stock de variante | entero ≥ 0 o vacío (NULL) | `integer` con CHECK `stock IS NULL OR stock >= 0` |
@@ -506,7 +507,7 @@ Límites alineados entre interfaz y base de datos:
 | Correo de usuario | 254 | 254 |
 | Contraseña de usuario | 8–72 | Validada por Supabase Auth; Zod aplica 8–72 |
 
-El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse y se normaliza a MAYÚSCULAS. Las medidas son solo nombres: **no se almacenan valores de medidas de clientes** en esta etapa.
+El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse, se normaliza a MAYÚSCULAS y se admiten hasta 10 medidas: al llegar al máximo se deshabilita «Agregar medida» y se muestra un aviso, sin recortar nunca el array. Las medidas son solo nombres: **no se almacenan valores de medidas de clientes** en esta etapa.
 
 ## 12. Visibilidad de contraseñas
 
@@ -652,7 +653,7 @@ Este archivo **no modifica** el proyecto remoto.
 | `npm run preview` | `vite preview` | Servir el build |
 | `npm run test:db` | `supabase test db` | Pruebas pgTAP; requiere Supabase local |
 | `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` |
-| `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS/orden/normalización de Tallas y Empresas |
+| `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS, orden y normalización de Tallas/Empresas y límite de medidas de Tipos de prenda |
 | `npm run test:productos:local` | `node supabase/tests/edge/productos-rls.local.mjs` | RPC, RLS, invariantes y triggers de Productos |
 
 ### Resultados de esta auditoría (2026-12-12)
@@ -661,14 +662,14 @@ Este archivo **no modifica** el proyecto remoto.
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 2540 módulos; JS 779,45 kB (gzip 220,06 kB); CSS 30,86 kB; aviso de chunk >500 kB |
-| pgTAP | `npm run test:db` | `Files=8, Tests=316`, **316/316 PASS** |
+| Build | `npm run build` | **Correcto**; 2540 módulos; JS 779,49 kB (gzip 220,15 kB); CSS 31,10 kB; aviso de chunk >500 kB |
+| pgTAP | `npm run test:db` | `Files=9, Tests=328`, **328/328 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
-| Integración Tallas/Empresas | `npm run test:catalogs:local` | **37/37 PASS** |
+| Integración Tallas/Empresas/Tipos de prenda | `npm run test:catalogs:local` | **42/42 PASS** |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
 | Dependencias | `npm audit --json` | **0 vulnerabilidades** (269 dependencias) |
 | Prueba visual de la interfaz | — | **No realizada** |
-| Prueba HTTP por rol para Tipos de prenda | — | **No existe**; la matriz se cubre con pgTAP y una prueba de humo `anon` |
+| Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto.
 

@@ -363,7 +363,6 @@ export function ProductosPage() {
                   <div className="productos-list__head" aria-hidden="true">
                     <span>Producto</span>
                     <span>Tipo de prenda</span>
-                    <span>Empresa</span>
                     <span />
                   </div>
 
@@ -375,11 +374,6 @@ export function ProductosPage() {
                         tipo={
                           producto.tipoPrendaId
                             ? tipoPorId.get(producto.tipoPrendaId) ?? null
-                            : null
-                        }
-                        empresa={
-                          producto.empresaId
-                            ? empresaPorId.get(producto.empresaId) ?? null
                             : null
                         }
                         variantes={variantesPorProducto.get(producto.id) ?? []}
