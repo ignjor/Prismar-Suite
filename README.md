@@ -204,7 +204,7 @@ sequenceDiagram
 flowchart TD
     REACT[React · UsersPage] -->|JWT del usuario<br/>functions.invoke| FUNCTION[Edge Function admin-users]
     FUNCTION -->|1. valida Bearer y getUser| AUTH[Supabase Auth]
-    FUNCTION -->|2. lee rol con el cliente del solicitante| RLS_USERS[public.users con RLS]
+    FUNCTION -->|2. lee el rol por el UUID validado<br/>con el cliente de servidor| RLS_USERS[public.users]
     FUNCTION -->|3. exige role = admin| DECIDE{¿Admin?}
     DECIDE -->|No| DENY[403 · sin información interna]
     DECIDE -->|Sí| ADMIN_CLIENT[Cliente service_role<br/>solo en servidor]
@@ -488,10 +488,10 @@ El listado se construye desde `public.users`, no desde `auth.users`. Una cuenta 
 Validación y seguridad:
 
 1. Exige `Authorization: Bearer <jwt>` y valida el token con `supabase.auth.getUser()`.
-2. Consulta el perfil del solicitante con su propio JWT (RLS) y exige exactamente `role === 'admin'`.
+2. Consulta el perfil del solicitante con el cliente de servidor, filtrando por el UUID validado, y exige exactamente `role === 'admin'`. La autorización no depende de RLS ni de datos enviados por el frontend.
 3. Valida el cuerpo con Zod (`.strict()`): rechaza acciones y campos no permitidos.
 4. Normaliza nombre, apellido y correo; el correo se guarda en minúsculas.
-5. Usa el cliente `service_role` solo después de autorizar y solo para las operaciones administrativas.
+5. Usa el cliente `service_role` solo en el servidor. Después de autorizar, ese mismo cliente ejecuta las operaciones administrativas. Las claves nuevas (`sb_secret_...`) no son JWT: el cliente las envía solo en `apikey`, porque un `Authorization: Bearer` con esa clave haría que PostgREST ejecutara la consulta como `anon` (error `42501`). Si la clave secreta coincide con la publicable, la función rechaza la operación.
 6. No devuelve claves, tokens, contraseñas ni detalles internos.
 7. Los errores de Auth se traducen a mensajes controlados.
 
@@ -654,7 +654,7 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-`VITE_SUPABASE_PUBLISHABLE_KEY` es la clave pública. **Nunca** debe usarse `service_role` ni `sb_secret` en variables `VITE_*`. La Edge Function obtiene `SUPABASE_URL`, `SUPABASE_ANON_KEY` (o `SUPABASE_PUBLISHABLE_KEY`) y `SUPABASE_SERVICE_ROLE_KEY` del entorno del servidor.
+`VITE_SUPABASE_PUBLISHABLE_KEY` es la clave pública. **Nunca** debe usarse `service_role` ni `sb_secret` en variables `VITE_*`. La Edge Function resuelve `SUPABASE_URL` y, en este orden, la clave publicable desde `SUPABASE_PUBLISHABLE_KEYS` (JSON, clave `default`), `SUPABASE_ANON_KEY` o `SUPABASE_PUBLISHABLE_KEY`; y la clave secreta desde `SUPABASE_SECRET_KEYS` (JSON, clave `default`) o `SUPABASE_SERVICE_ROLE_KEY`. Los secretos solo existen en el entorno del servidor.
 
 Para desarrollo local se creó un `.env.local` ignorado por Git (`*.local`) con la URL local y la clave **publishable** del stack local. Vite le da prioridad sobre `.env`, de modo que las credenciales remotas del `.env` no se reemplazan ni se versionan. El build de validación usó esas credenciales locales.
 
