@@ -1,7 +1,6 @@
 import { ChevronRight, Eye, Pencil, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
 
 import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
-import type { Empresa } from '../empresas/empresas-api'
 import type { Talla } from '../tallas/tallas-api'
 import type { TipoPrenda } from '../tipos-prenda/tipos-prenda-api'
 import { ProductoVariantesDetail } from './ProductoVariantesDetail'
@@ -10,7 +9,6 @@ import type { Producto, ProductoVariante } from './productos-api'
 type ProductoRowProps = {
   producto: Producto
   tipo: TipoPrenda | null
-  empresa: Empresa | null
   variantes: ProductoVariante[]
   tallas: Talla[]
   isExpanded: boolean
@@ -23,14 +21,14 @@ type ProductoRowProps = {
 }
 
 /**
- * Fila de producto. El estado normal muestra nombre, tipo de prenda con sus
- * medidas y empresa; el detalle de tallas, precios y stock solo aparece al
- * expandir. Las acciones respetan el rol y PostgreSQL vuelve a autorizarlas.
+ * Fila de producto. El estado normal muestra el nombre y el tipo de prenda con
+ * sus medidas; la empresa ya no se repite porque el listado está agrupado por
+ * ella. El detalle de tallas, precios y stock solo aparece al expandir. Las
+ * acciones respetan el rol y PostgreSQL vuelve a autorizarlas.
  */
 export function ProductoRow({
   producto,
   tipo,
-  empresa,
   variantes,
   tallas,
   isExpanded,
@@ -106,22 +104,10 @@ export function ProductoRow({
           {tipo ? (
             <span className="producto__tipo-body">
               <span className="producto__tipo-nombre">{tipo.nombre}</span>
-
-              {tipo.medidas.length > 0 && (
-                <span className="producto__tipo-medidas">{tipo.medidas.join(' · ')}</span>
-              )}
             </span>
           ) : (
             <span className="producto__vacio">Sin tipo de prenda</span>
           )}
-        </div>
-
-        <div className="producto__empresa">
-          <span className="producto__label">Empresa</span>
-
-          <span className={empresa ? 'producto__empresa-nombre' : 'producto__vacio'}>
-            {empresa?.nombre ?? 'Sin empresa asignada'}
-          </span>
         </div>
 
         <div className="producto__actions">

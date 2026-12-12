@@ -628,4 +628,63 @@ Notas de ejecución:
 3. Añadir pruebas de frontend/E2E y un pipeline de CI que ejecute las comprobaciones.
 4. Evaluar paginación o búsqueda server-side cuando el catálogo de productos crezca.
 
+## 24. Correcciones de responsive, modales y límite de medidas (2026-12-12)
+
+Intervención focalizada sobre Productos, Tipos de prenda y el componente compartido de modales. No se rediseñaron módulos, no se alteraron permisos, relaciones ni datos.
+
+### 24.1 Cambios aplicados
+
+| Área | Cambio | Archivos |
+|---|---|---|
+| Listado de Productos | Se retiró la empresa repetida en cada fila (sigue como encabezado de cada agrupación) y se compactaron las medidas a 10,5 px con ajuste de línea; la grilla pasa de 4 a 3 columnas en escritorio y a 2 áreas en móvil | `ProductoRow.tsx`, `ProductosPage.tsx`, `styles/productos.css` |
+| Modales | Se corrigió el recorrido vertical real de los formularios largos | `styles/overlays.css` |
+| Tipos de prenda | Máximo de 10 medidas en interfaz, Zod y PostgreSQL | `TipoPrendaFormModal.tsx`, `tipo-prenda-schema.ts`, `tipos-prenda-api.ts`, `styles/tipos-prenda.css`, `20261213000400_limit_tipo_prenda_medidas.sql` |
+| Pruebas | 12 aserciones pgTAP y 5 comprobaciones HTTP nuevas del límite | `09_tipo_prenda_medidas_limit.test.sql`, `catalogs-rls.local.mjs` |
+
+### 24.2 Causa real del scroll y solución
+
+- **Causa:** `.overlay` centraba el modal con `align-items: center` y el `.modal` no tenía altura máxima. Cuando el contenido superaba el viewport, el modal crecía fuera del contenedor; la parte superior quedaba por encima del origen del scroll y era inaccesible. El `overflow-y: auto` del overlay no podía recuperar esa zona.
+- **Solución:** el modal ahora es una columna flexible limitada a `calc(100dvh - 2 × gap)` (con `100vh` como respaldo), con `margin-block: auto` para centrarse cuando cabe. Solo `.modal__body` desplaza (`overflow-y: auto`, `min-height: 0`, `overscroll-behavior: contain`); encabezado y pie permanecen visibles. No se modificó `Modal.tsx` ni el JS de foco, Escape, portales o bloqueo del scroll de fondo.
+- **Alcance:** afecta a todos los modales que usan el componente compartido; los modales cortos y las confirmaciones conservan su apariencia.
+
+### 24.3 Límite de 10 medidas
+
+- Interfaz: al alcanzar 10 se deshabilita «Agregar medida», se muestra `10/10` y un aviso con `aria-live`; no se recorta el array.
+- Zod: `TIPO_PRENDA_MEDIDAS_MAX = 10` y `.max(10, …)` manteniendo normalización y detección de duplicados.
+- PostgreSQL: `tipo_prenda_medidas_max_check` (`jsonb_array_length(medidas) <= 10`) y `normalize_tipo_prenda_medidas()` reforzada para devolver `23514` con mensaje claro. La restricción se cumple aunque el trigger no se ejecute.
+- Migración `20261213000400_limit_tipo_prenda_medidas.sql`: verifica antes de aplicar que ningún registro supere el límite y aborta sin truncar si lo hubiera. **Aplicada solo en local**, con 0 registros en `public.tipo_prenda` al momento de aplicarla.
+
+| Cantidad | Resultado |
+|---|---|
+| 0 | Permitido (`[]`) |
+| 1 | Permitido |
+| 9 | Permitido |
+| 10 | Permitido y normalizado |
+| 11 | Rechazado con `23514` (trigger y CHECK) |
+
+### 24.4 Pruebas
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (2540 módulos; JS 779,49 kB; CSS 31,10 kB) |
+| `npm run test:db` | **328/328 PASS** (9 archivos) |
+| `npm run test:catalogs:local` | **42/42 PASS** |
+| `npm run test:productos:local` | 37/37 PASS |
+| `npm run test:functions:local` | 41/41 PASS |
+| Revisión visual en navegador | **No realizada** (sin navegador disponible) |
+
+### 24.5 Hallazgos y pendientes
+
+| ID | Prioridad | Estado | Descripción |
+|---|---|---|---|
+| MODAL-01 | Media | Corregido en repositorio | Scroll del modal con recorrido menor al contenido por centrado flex sin límite de altura. Solución verificada por CSS/estructura; falta prueba visual real. |
+| RESP-01 | Baja | Corregido en repositorio | Superposición de filas de Productos en resoluciones intermedias por la columna de empresa y las medidas. |
+| LIM-01 | Baja | Corregido en repositorio y local | Límite de 10 medidas solo en frontend; ahora también en Zod y PostgreSQL. |
+| LIM-02 | Alta | Por verificar | La migración del límite **no se aplicó en remoto**. El preflight abortará sin cambios si existen tipos de prenda con más de 10 medidas. |
+
+1. Revisar visualmente los modales largos (Tipos de prenda con 10 medidas y Productos con muchas variantes) en escritorio, tablet y móvil.
+2. Revisar y aplicar `20261213000400_limit_tipo_prenda_medidas.sql` en el SQL Editor remoto con autorización explícita, después de comprobar los datos existentes.
+
 *Fin del documento.*

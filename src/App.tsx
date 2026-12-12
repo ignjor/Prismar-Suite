@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 
 import { AppShell } from './components/AppShell'
 import { ModulePlaceholder } from './components/ModulePlaceholder'
+import { ScrollToTop } from './components/ScrollToTop'
 import {
   DEFAULT_ROUTE,
   RedirectIfAuthenticated,
@@ -35,40 +36,44 @@ const PENDING_MODULES = [
 
 function App() {
   return (
-    <Routes>
-      <Route element={<RedirectIfAuthenticated />}>
-        <Route path="/login" element={<LoginPage />} />
-      </Route>
+    <>
+      <ScrollToTop />
 
-      <Route element={<RequireAuth />}>
-        <Route element={<AppShell />}>
-          <Route index element={<Navigate to={DEFAULT_ROUTE} replace />} />
-          <Route path="/empresas" element={<EmpresasPage />} />
-          <Route path="/tipos-de-prenda" element={<TiposPrendaPage />} />
-          <Route path="/tallas" element={<TallasPage />} />
+      <Routes>
+        <Route element={<RedirectIfAuthenticated />}>
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
 
-          <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
-            <Route path="/productos" element={<ProductosPage />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route index element={<Navigate to={DEFAULT_ROUTE} replace />} />
+            <Route path="/empresas" element={<EmpresasPage />} />
+            <Route path="/tipos-de-prenda" element={<TiposPrendaPage />} />
+            <Route path="/tallas" element={<TallasPage />} />
 
-            {PENDING_MODULES.map((module) => (
-              <Route
-                key={module.path}
-                path={module.path}
-                element={
-                  <ModulePlaceholder title={module.title} description={module.description} />
-                }
-              />
-            ))}
-          </Route>
+            <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
+              <Route path="/productos" element={<ProductosPage />} />
 
-          <Route element={<RequireRole allow={ADMIN_ROLES} />}>
-            <Route path="/usuarios" element={<UsersPage />} />
+              {PENDING_MODULES.map((module) => (
+                <Route
+                  key={module.path}
+                  path={module.path}
+                  element={
+                    <ModulePlaceholder title={module.title} description={module.description} />
+                  }
+                />
+              ))}
+            </Route>
+
+            <Route element={<RequireRole allow={ADMIN_ROLES} />}>
+              <Route path="/usuarios" element={<UsersPage />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
 
-      <Route path="*" element={<Navigate to={DEFAULT_ROUTE} replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to={DEFAULT_ROUTE} replace />} />
+      </Routes>
+    </>
   )
 }
 

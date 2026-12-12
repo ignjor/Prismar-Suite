@@ -87,7 +87,7 @@
 
 .productos-list__head {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1fr) 28px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) 28px;
     align-items: center;
     gap: var(--sp-3);
     padding: 8px 14px;
@@ -114,7 +114,7 @@
 
 .producto__row {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1fr) 28px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) 28px;
     align-items: center;
     gap: var(--sp-3);
     padding: 9px 14px;
@@ -180,19 +180,6 @@
     color: var(--ink-2);
     font-size: var(--fs-sm);
     font-weight: 500;
-    text-transform: uppercase;
-    overflow-wrap: anywhere;
-}
-
-.producto__tipo-medidas {
-    color: var(--ink-4);
-    font-size: var(--fs-xs);
-    letter-spacing: 0.03em;
-}
-
-.producto__empresa-nombre {
-    color: var(--ink-2);
-    font-size: var(--fs-sm);
     text-transform: uppercase;
     overflow-wrap: anywhere;
 }
@@ -598,8 +585,7 @@
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
             'main actions'
-            'tipo tipo'
-            'empresa empresa';
+            'tipo tipo';
         gap: 2px var(--sp-3);
         padding: 10px 12px;
     }
@@ -610,14 +596,6 @@
 
     .producto__tipo {
         grid-area: tipo;
-        display: flex;
-        align-items: baseline;
-        gap: 6px;
-        padding-left: 17px;
-    }
-
-    .producto__empresa {
-        grid-area: empresa;
         display: flex;
         align-items: baseline;
         gap: 6px;
@@ -642,6 +620,7 @@
         align-items: baseline;
         gap: 6px;
         flex-wrap: wrap;
+        min-width: 0;
     }
 
     .producto-detail {
@@ -696,5 +675,3 @@
         display: block;
     }
 }
-
-/* <<CONTINUA>> */

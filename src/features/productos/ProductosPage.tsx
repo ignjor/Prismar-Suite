@@ -73,7 +73,7 @@ export function ProductosPage() {
 
   const [searchTerm, setSearchTerm] = useState('')
   const [estadoFiltro, setEstadoFiltro] = useState<ProductoEstadoFiltro>('activos')
-  const [gruposCerrados, setGruposCerrados] = useState<Record<string, boolean>>({})
+  const [gruposAbiertos, setGruposAbiertos] = useState<Record<string, boolean>>({})
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [formTarget, setFormTarget] = useState<{ producto: Producto | null } | null>(null)
   const [estadoTarget, setEstadoTarget] = useState<Producto | null>(null)
@@ -233,12 +233,14 @@ export function ProductosPage() {
     setExpandedId((current) => (current === producto.id ? null : producto.id))
   }
 
+  // Los grupos por empresa empiezan cerrados: solo se muestra el contenido
+  // cuando el usuario abre la empresa en concreto.
   const toggleGrupo = (grupo: GrupoProductos) => {
-    const seCierra = !gruposCerrados[grupo.key]
+    const seAbre = !gruposAbiertos[grupo.key]
 
-    setGruposCerrados((current) => ({ ...current, [grupo.key]: seCierra }))
+    setGruposAbiertos((current) => ({ ...current, [grupo.key]: seAbre }))
 
-    if (seCierra && expandedId && grupo.productos.some((producto) => producto.id === expandedId)) {
+    if (!seAbre && expandedId && grupo.productos.some((producto) => producto.id === expandedId)) {
       setExpandedId(null)
     }
   }
@@ -324,7 +326,7 @@ export function ProductosPage() {
       return (
         <div className="productos-groups">
           {grupos.map((grupo) => {
-            const abierto = !gruposCerrados[grupo.key]
+            const abierto = gruposAbiertos[grupo.key] === true
             const panelId = `grupo-panel-${grupo.key}`
             const headingId = `grupo-${grupo.key}`
 
@@ -363,7 +365,6 @@ export function ProductosPage() {
                   <div className="productos-list__head" aria-hidden="true">
                     <span>Producto</span>
                     <span>Tipo de prenda</span>
-                    <span>Empresa</span>
                     <span />
                   </div>
 
@@ -375,11 +376,6 @@ export function ProductosPage() {
                         tipo={
                           producto.tipoPrendaId
                             ? tipoPorId.get(producto.tipoPrendaId) ?? null
-                            : null
-                        }
-                        empresa={
-                          producto.empresaId
-                            ? empresaPorId.get(producto.empresaId) ?? null
                             : null
                         }
                         variantes={variantesPorProducto.get(producto.id) ?? []}

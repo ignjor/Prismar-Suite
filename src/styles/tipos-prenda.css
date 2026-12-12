@@ -97,6 +97,15 @@
 
 .medidas-section__actions {
     display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+}
+
+.medidas-section__count {
+    margin-left: auto;
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 767px) {
