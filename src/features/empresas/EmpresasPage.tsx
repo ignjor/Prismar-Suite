@@ -220,7 +220,7 @@ export function EmpresasPage() {
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Empresas</h1>
-          <p className="page-head__text">Administra las empresas con las que trabaja Prismar.</p>
+          <p className="page-head__text">Administra las empresas para asignarlas a productos y pedidos.</p>
         </div>
 
         {canManage && (

@@ -46,7 +46,8 @@ export function LoginPage() {
   return (
     <main className="login">
       <section className="login__card">
-        <p className="login__brand">Prismar Suite</p>
+        <p className="login__brand">Prismar Suite </p>
+        <p className="field__label">de Prismar Confecciones</p>
 
         <h1 className="login__title">Iniciar sesión</h1>
 
