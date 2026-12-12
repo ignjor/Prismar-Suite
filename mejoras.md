@@ -18,6 +18,7 @@ Documento de trabajo para priorizar correcciones. Registra hallazgos verificados
 | Archivos funcionales modificados | `src/components/PasswordInput.tsx` (nuevo), `LoginPage.tsx`, `UserFormModal.tsx`, `styles/base.css` |
 | Documentación modificada | `README.md` y `mejoras.md` |
 | Operaciones remotas | **Ninguna**. No se ejecutó `db push`, `migration up --linked`, `functions deploy` ni SQL remoto |
+| Adición posterior | **Módulo Productos** implementado y validado solo en local el 2026-12-12 (ver sección 23) |
 
 ## 2. Cómo leer este documento
 
@@ -559,5 +560,72 @@ No se revisaron `node_modules/`, archivos `.env` ni secretos. No se modificaron 
 El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, catálogos normalizados, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica o alta explotable en local.** El control de visibilidad de contraseñas se implementó de forma aislada, sin cambiar la autenticación ni la transmisión de credenciales.
 
 Sin embargo, el sistema **no puede considerarse auditado en su totalidad** porque el proyecto remoto no se verificó y porque persisten debilidades de endurecimiento, sesión, auditoría, CORS, cabeceras y CI. La siguiente etapa debe empezar por **verificar el estado remoto en modo lectura**, no por asumir que las migraciones, los privilegios manuales y la Edge Function desplegada coinciden con el repositorio. Después deben abordarse CORS, cabeceras, manejo de sesión, auditoría y pruebas automatizadas, en ese orden.
+
+## 23. Módulo Productos (implementación local, 2026-12-12)
+
+Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo que queda pendiente. **No sustituye una auditoría de seguridad independiente.**
+
+### 23.1 Implementación
+
+| Área | Archivos |
+|---|---|
+| Base de datos | `supabase/migrations/20261213000300_create_productos_secure.sql` (tablas, FKs, checks, índices, triggers, constraint triggers diferidos, RPC, RLS y privilegios) |
+| Tipos | `src/types/database.ts` (`productos`, `producto_variantes`, relaciones y RPC) |
+| API y hooks | `src/features/productos/productos-api.ts`, `productos-schema.ts`, `use-productos.ts` |
+| Interfaz | `ProductosPage.tsx`, `ProductoRow.tsx`, `ProductoVariantesDetail.tsx`, `ProductoFormModal.tsx`, `ProductoSelectModal.tsx`, `TallasSelectModal.tsx`, `ProductoEstadoModal.tsx`, `ProductoDeleteModal.tsx` |
+| Estilos | `src/styles/productos.css`; modificadores en `overlays.css` (`modal--wide`) |
+| Integración | `src/App.tsx` (ruta protegida), `src/main.tsx` (import de estilos), `src/lib/currency.ts` (CLP) |
+| Pruebas | `supabase/tests/database/08_productos.test.sql`, `supabase/tests/edge/productos-rls.local.mjs`, script `test:productos:local` |
+
+### 23.2 Modelo y garantías comprobadas
+
+- `public.productos`: nombre único y canónico, tipo de prenda y empresa opcionales con `ON DELETE RESTRICT`, `activo` para desactivar/reactivar.
+- `public.producto_variantes`: `UNIQUE (producto_id, talla_id)`, `ON DELETE CASCADE` desde el producto y `ON DELETE RESTRICT` desde la talla, precio `numeric(12,0) >= 0` y stock `NULL` o `>= 0`.
+- Constraint triggers `DEFERRABLE INITIALLY DEFERRED`: un producto existente no puede quedar sin variantes (probado con `SET CONSTRAINTS ALL IMMEDIATE`) y el borrado en cascada no los bloquea.
+- `updated_at` automático en ambas tablas; modificar precio o stock refresca también el producto (`clock_timestamp()`).
+- RPC `create_producto_with_variantes` y `update_producto_with_variantes`: `SECURITY INVOKER`, `search_path = ''`, validación de rol, payload validado y sin SQL dinámico.
+- RLS: SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin. Manager no puede eliminar variantes ni por RPC ni por REST.
+
+### 23.3 Hallazgos nuevos
+
+| ID | Prioridad | Estado | Descripción |
+|---|---|---|---|
+| PROD-01 | Informativa | Abierto por diseño | `authenticated` conserva el privilegio SQL `DELETE` sobre productos y variantes; el control efectivo es la política RLS exclusiva de Admin. Documentado en README. |
+| PROD-02 | Baja | Corregido en la implementación | Los modales de selección se apilan sobre el formulario y comparten el listener de Escape global del componente `Modal`; el formulario ignora su propio cierre mientras hay un selector abierto. |
+| PROD-03 | Baja | Corregido en la implementación | El clic exterior del detalle expandido ignora los portales (`role="menu"`, `role="dialog"`) para no cerrar el detalle al usar el menú de tres puntos o un modal. |
+| PROD-04 | Media | Pendiente | Sin pruebas de frontend (Vitest/RTL) ni E2E; la verificación visual en navegador del módulo Productos no se realizó. |
+| PROD-05 | Baja | Abierto | El listado carga todos los productos y variantes sin paginación, igual que los catálogos actuales. Revisar cuando el volumen crezca. |
+| PROD-06 | Baja | Abierto | El bundle creció a 779,45 kB (gzip 220,06 kB) por el nuevo módulo; sigue sin code splitting. |
+| PROD-07 | Informativa | Abierto por diseño | El stock es informativo por talla: no hay movimientos, reservas ni descuentos automáticos. |
+| PROD-08 | Informativa | Abierto por diseño | Los constraint triggers usan funciones `SECURITY INVOKER`; el invariante se evalúa con la RLS del solicitante. Cubierto por pruebas pgTAP con los tres roles. |
+| PROD-09 | Alta | Por verificar | La migración de Productos **solo se aplicó en local**. El proyecto remoto no se inspeccionó ni modificó desde este entorno. |
+| PROD-10 | Baja | Abierto | No existe papelera ni deshacer para la eliminación definitiva de Admin; la confirmación advierte el borrado en cascada. |
+
+### 23.4 Pruebas realizadas (local)
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (2540 módulos; JS 779,45 kB; CSS 30,86 kB) |
+| `npm run test:db` | 316/316 PASS (incluye 78 nuevas de Productos) |
+| `npm run test:functions:local` | 41/41 PASS |
+| `npm run test:catalogs:local` | 37/37 PASS |
+| `npm run test:productos:local` | 37/37 PASS |
+| `npm audit` | 0 vulnerabilidades (269 dependencias) |
+| Revisión visual en navegador | **No realizada** |
+
+Notas de ejecución:
+
+- Las integraciones HTTP comparten la cuenta local `rbac-local-admin@prismar.test` y cada script le asigna una contraseña temporal; deben ejecutarse **en secuencia**, no en paralelo.
+- Para ejecutar las integraciones se exportan `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del stack local. No se imprimieron claves.
+- El runtime de Edge Functions estaba detenido; se inició el contenedor local para ejecutar `test:functions:local`.
+
+### 23.5 Pendientes
+
+1. Revisión visual del módulo (escritorio, tablet y móvil) con cuentas Admin y Manager.
+2. Aplicar la migración en el proyecto remoto con autorización explícita y verificar políticas y privilegios efectivos.
+3. Añadir pruebas de frontend/E2E y un pipeline de CI que ejecute las comprobaciones.
+4. Evaluar paginación o búsqueda server-side cuando el catálogo de productos crezca.
 
 *Fin del documento.*

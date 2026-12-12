@@ -2,26 +2,19 @@
 
 Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa.
 
-Este documento describe el estado verificable del repositorio el **2026-12-12** (rama `development`, commit `8c0f6dd`) y distingue explícitamente:
-
-- lo implementado y comprobado en el repositorio y en el entorno local;
-- lo que depende de configuración remota y **no se verificó** desde este entorno;
-- lo que sigue pendiente de implementar.
-
-> Los hallazgos, riesgos y mejoras pendientes se documentan en [`mejoras.md`](./mejoras.md). Este README no certifica seguridad ni sustituye una auditoría independiente.
-
-## Estado de esta revisión
+Este documento describe el estado verificable del repositorio al **2026-12-12** (rama `development`, base `5b2090c`, con la implementación del módulo Productos en el árbol de trabajo, aún sin commit).
 
 | Elemento | Estado |
 |---|---|
-| Código y documentación | Revisados en la rama `development` (commit `8c0f6dd`) |
+| Código y documentación | Revisados en la rama `development` (base `5b2090c` + Productos sin commit) |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Pruebas pgTAP locales | **238/238 PASS** (7 archivos) |
+| Pruebas pgTAP locales | **316/316 PASS** (8 archivos; 238 previas + 78 de Productos) |
 | Integración local `admin-users` | **41/41 PASS** |
 | Integración local Tallas/Empresas (RLS, orden, normalización) | **37/37 PASS** |
+| Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
 | Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias) |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y snippets en remoto | **No verificados**; los snippets manuales siguen pendientes de aplicación remota |
+| Migraciones y snippets en remoto | **No verificados**; la migración de Productos solo se aplicó en local |
 | Prueba visual en navegador | **No realizada** |
 | Secretos en archivos versionados | No hay archivos de entorno versionados y `.env` está ignorado por Git; no se reprodujo un escaneo completo del historial en esta revisión |
 
@@ -33,13 +26,13 @@ Este documento describe el estado verificable del repositorio el **2026-12-12** 
 | Tipo | SPA empresarial + Supabase (Auth, PostgREST, PostgreSQL y Edge Functions) |
 | Propósito | Centralizar la gestión administrativa de PRISMAR CONFECCIONES |
 | Rama de trabajo | `development` |
-| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda) y administración de usuarios implementados; módulos de negocio pendientes |
+| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios y módulo Productos con variantes implementados; Pedidos y Cuentas pendientes |
 
-Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros y la administración de cuentas. Pedidos, clientes, productos, precios, cuentas y pagos todavía no existen.
+Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas y el módulo Productos (producto general + variantes por talla). Pedidos, clientes, cuentas y pagos todavía no existen.
 
 ## 2. Objetivo y alcance
 
-**Objetivo:** disponer de una base administrativa segura y mantenible para los procesos de PRISMAR CONFECCIONES, empezando por el control de acceso y los catálogos básicos.
+**Objetivo:** disponer de una base administrativa segura y mantenible para los procesos de PRISMAR CONFECCIONES, empezando por el control de acceso, los catálogos básicos y el catálogo comercial de productos.
 
 **Incluido hoy:**
 
@@ -50,16 +43,18 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - Módulo **Tallas**: catálogo con nombre normalizado, orden manual y CRUD.
 - Módulo **Empresas**: mismo patrón que Tallas.
 - Módulo **Tipos de prenda**: catálogo maestro independiente con nombre normalizado y plantilla de medidas en JSONB.
+- Módulo **Productos**: producto general con nombre único, tipo de prenda y empresa opcionales, y una o más variantes por talla con precio y stock; RPC transaccionales, desactivación/reactivación, eliminación definitiva solo Admin y listado agrupado por empresa.
 - Módulo **Gestionar usuarios** (solo Admin) a través de la Edge Function `admin-users`.
-- RLS y privilegios SQL por rol en `public.users` y en los tres catálogos.
+- RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las dos tablas de Productos.
 - Controles para mostrar u ocultar contraseñas en el login y en el formulario de usuarios.
 - Pruebas pgTAP e integraciones locales.
 
 **Fuera del alcance actual:**
 
-- Pedidos, clientes, productos, precios, cuentas bancarias, pagos, comprobantes, dashboard y reportes.
-- Relaciones entre Tipos de prenda, Productos y Pedidos (no existen en la base de datos).
+- Pedidos, clientes, cuentas bancarias, pagos, comprobantes, dashboard y reportes.
+- Medidas personalizadas por cliente y copias históricas de precios/tallas en pedidos (el modelo de Productos queda preparado para esa relación).
 - Recuperación de contraseña, cambio de contraseña por el propio usuario, MFA, auditoría funcional y notificaciones por correo.
+- Inventario, movimientos de stock e historial de precios.
 - Integración de Storage desde la aplicación.
 - Configuración de hosting y CI/CD.
 
@@ -74,7 +69,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 | Gestionar usuarios | `/usuarios` | Implementado solo para Admin; usa `admin-users` | CRUD | Sin acceso | Sin acceso |
 | Pedidos | `/pedidos` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
 | Cuentas | `/cuentas` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
-| Productos | `/productos` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
+| Productos | `/productos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 
 La ruta raíz y las rutas desconocidas redirigen a `/tallas` (`DEFAULT_ROUTE` en `src/features/auth/RouteGuards.tsx`).
 
@@ -99,6 +94,21 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Permisos: lectura para `admin`, `manager` y `user`; escritura y reordenamiento solo para `admin` y `manager`.
 - El formulario usa `useFieldArray` con `key={field.id}` y no reemplaza el array mientras se escribe; el objetivo es evitar el remontaje de filas y la pérdida de foco.
 
+### Productos en detalle
+
+- Ruta `/productos`, protegida con `RequireRole` para Admin y Manager (la misma política que aplica RLS).
+- Un **producto general** agrupa una o más **variantes por talla**; no se crea un producto por cada talla.
+- `nombre`: obligatorio, único globalmente, normalizado a MAYÚSCULAS sin espacios externos (1–120 caracteres) en UI, Zod, API, trigger y restricciones canónicas. Desactivar un producto **no libera** su nombre.
+- `tipo_prenda_id` y `empresa_id` son opcionales (`ON DELETE RESTRICT`); cada producto pertenece como máximo a una empresa.
+- Variantes: `precio numeric(12,0)` obligatorio y no negativo (pesos chilenos enteros) y `stock integer` opcional (`NULL` = sin stock ingresado, `0` = sin existencias).
+- `UNIQUE (producto_id, talla_id)`: la base de datos impide repetir la misma talla en un producto.
+- La creación y la actualización usan las RPC `create_producto_with_variantes` y `update_producto_with_variantes` (una sola transacción). Si una variante falla, no queda ningún producto parcial.
+- Constraint triggers diferidos garantizan que un producto existente no pueda quedar sin variantes; el borrado del producto elimina sus variantes con `ON DELETE CASCADE` sin que el invariante lo bloquee.
+- `updated_at` se mantiene con triggers, incluidos los cambios de precio/stock y el alta o baja de variantes; la fecha del producto se refresca sin depender del cliente.
+- El listado se ordena por `updated_at DESC` (con `created_at DESC` e `id DESC` como criterios secundarios) y se agrupa por empresa usando el `"order"` actual de `public.empresas`. Los productos sin empresa aparecen en «SIN EMPRESA ASIGNADA».
+- La tabla principal muestra nombre, tipo de prenda (con sus medidas) y empresa; el detalle de tallas, precios y stock se abre con «Ver producto» y solo hay un producto expandido a la vez.
+- Desactivar/reactivar cambia `activo` sin borrar datos. La eliminación definitiva exige confirmación y está reservada a Admin, también en PostgreSQL.
+
 ## 4. Roles y permisos reales
 
 | Rol | Etiqueta | Alcance |
@@ -120,7 +130,10 @@ Matriz de capacidades:
 | Reordenar catálogos (RPC) | Sí | Sí | No |
 | Listar, crear, editar y eliminar usuarios | Sí | No | No |
 | Cambiar roles y contraseñas de otros usuarios | Sí | No | No |
-| Pedidos, Cuentas y Productos | Placeholder | Placeholder | No |
+| Productos: SELECT / INSERT / UPDATE | Sí | Sí | No |
+| Productos: DELETE (producto y variantes) | Sí | No | No |
+| Desactivar y reactivar productos | Sí | Sí | No |
+| Pedidos y Cuentas | Placeholder | Placeholder | No |
 
 **Importante:** ocultar botones o rutas es solo presentación. La autorización efectiva la aplican RLS en PostgreSQL y la Edge Function `admin-users`, que valida el JWT y vuelve a leer el rol desde `public.users`.
 
@@ -198,6 +211,8 @@ src/
 │   ├── auth/              AuthProvider, LoginPage, RouteGuards, profile-api,
 │   │                      roles, use-profile y contexto
 │   ├── empresas/          página, tabla, modales, API, hooks y esquema Zod
+│   ├── productos/         página agrupada, fila expandible, modales, selectores,
+│   │                      API, hooks y esquema Zod
 │   ├── tallas/            página, tabla, modales, API, hooks y esquema Zod
 │   ├── tipos-prenda/      página, tabla, modales, API, hooks y esquema Zod
 │   └── users/             página, tabla, modales, API, hooks y esquema Zod
@@ -209,12 +224,12 @@ src/
 
 supabase/
 ├── config.toml            configuración local (no modifica el remoto)
-├── migrations/            4 migraciones SQL
+├── migrations/            5 migraciones SQL
 ├── snippets/              2 scripts manuales para bases existentes
 ├── functions/admin-users/ Edge Function (index, http, operations, validation)
 └── tests/
-    ├── database/          7 archivos pgTAP (238 aserciones)
-    └── edge/              integraciones locales (41 + 37 comprobaciones)
+    ├── database/          8 archivos pgTAP (316 aserciones)
+    └── edge/              integraciones locales (41 + 37 + 37 comprobaciones)
 ```
 
 ## 8. Autenticación, sesiones y recuperación
@@ -249,8 +264,10 @@ Estados de sesión y perfil:
 | `public.tallas` | Catálogo de tallas | `id` uuid; `nombre` único, 1–40 y canónico (`upper(btrim())`); `"order"` bigint único y `>= 1`; `created_at` | Habilitado; SELECT para los tres roles; escritura para Admin/Manager |
 | `public.empresas` | Catálogo de empresas | `id` uuid; `nombre` único, 1–120 y canónico; `"order"` bigint único y `>= 1`; `created_at` | Igual que Tallas |
 | `public.tipo_prenda` | Catálogo maestro de tipos de prenda | `id` uuid; `nombre` único, 1–80 y canónico; `medidas` jsonb `NOT NULL DEFAULT '[]'`; `"order"` bigint único y `>= 1`; `created_at` | Igual que Tallas |
+| `public.productos` | Producto general | `id` uuid; `nombre` único, 1–120 y canónico (`upper(btrim())`); `tipo_prenda_id` y `empresa_id` uuid opcionales con `ON DELETE RESTRICT`; `activo` boolean `DEFAULT true`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin |
+| `public.producto_variantes` | Una fila por talla de un producto | `producto_id` FK `ON DELETE CASCADE`; `talla_id` FK `ON DELETE RESTRICT`; `precio numeric(12,0) >= 0`; `stock integer NULL` con `>= 0`; `UNIQUE (producto_id, talla_id)`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin |
 
-No existe ninguna tabla de pedidos, clientes, productos, precios, cuentas, pagos o comprobantes. Tampoco existen claves foráneas entre los catálogos y otros módulos: **Tipos de prenda, Empresas y Tallas son catálogos independientes en el estado actual**.
+No existe ninguna tabla de pedidos, clientes, cuentas, pagos o comprobantes. Los catálogos Tallas, Empresas y Tipos de prenda son independientes entre sí; **Productos es el primer módulo que los relaciona**: `productos.tipo_prenda_id → tipo_prenda.id`, `productos.empresa_id → empresas.id` y `producto_variantes.talla_id → tallas.id`.
 
 ### `public.users`
 
@@ -309,6 +326,22 @@ Las migraciones `20261213000000_create_tallas_secure.sql`, `20261213000100_creat
 | `public.assign_tallas_order()` / `assign_empresas_order()` / `assign_tipo_prenda_order()` | Trigger `BEFORE INSERT` | Asignan `MAX("order") + 1` bajo bloqueo |
 | `public.reorder_talla(uuid, text)` / `reorder_empresa(uuid, text)` / `reorder_tipo_prenda(uuid, text)` | RPC `SECURITY INVOKER` | Reordenan de forma atómica |
 
+Productos (migración `20261213000300_create_productos_secure.sql`):
+
+| Objeto | Tipo | Responsabilidad |
+|---|---|---|
+| `public.validate_producto_nombre(text)` | Función `IMMUTABLE` | UPPERCASE + `btrim()`, rechaza vacíos y >120 caracteres |
+| `public.normalize_productos_nombre()` | Trigger `BEFORE INSERT OR UPDATE OF nombre` | Aplica la normalización antes de las restricciones |
+| `public.set_productos_timestamps()` / `set_producto_variantes_timestamps()` | Trigger `BEFORE` | Mantienen `created_at` y `updated_at` con `clock_timestamp()`; ignoran valores del cliente |
+| `public.touch_producto_from_variante()` | Trigger `AFTER INSERT OR UPDATE OR DELETE` | Refresca `productos.updated_at` al cambiar una variante |
+| `public.assert_producto_tiene_variantes(uuid)` | Función | Verificación reutilizable del mínimo de una variante |
+| `public.check_producto_tiene_variantes()` / `check_producto_variantes_min()` | Constraint triggers `DEFERRABLE INITIALLY DEFERRED` | Rechazan confirmar un producto existente sin variantes y la eliminación de la última variante; ignoran los productos ya eliminados en cascada |
+| `public.producto_variantes_payload(jsonb, boolean)` | Función `plpgsql` | Valida y tipa el array de variantes: campos permitidos, tallas sin duplicar, precio entero no negativo y stock opcional |
+| `public.create_producto_with_variantes(text, uuid, uuid, jsonb)` | RPC `SECURITY INVOKER`, `search_path = ''` | Crea producto + variantes en una transacción y devuelve el id |
+| `public.update_producto_with_variantes(uuid, text, uuid, uuid, jsonb)` | RPC `SECURITY INVOKER`, `search_path = ''` | Actualiza el producto y sincroniza variantes conservando sus identificadores |
+
+Ambas RPC validan `public.current_app_role()` y solo admiten Admin/Manager. La actualización impide que Manager elimine variantes (la RLS de DELETE también lo bloquea). El borrado del producto usa `ON DELETE CASCADE`; no se ejecuta un borrado manual de variantes desde el frontend.
+
 > No debe ejecutarse `ALTER TABLE public.users FORCE ROW LEVEL SECURITY`: `current_app_role()` es `SECURITY DEFINER` y depende de que el propietario de la tabla no quede sujeto a RLS al leerla.
 
 ### Políticas RLS implementadas
@@ -330,6 +363,17 @@ No existen políticas de INSERT, UPDATE ni DELETE en `public.users`. `authentica
 | `*_update_roles` | UPDATE | `USING` y `WITH CHECK` con `admin` o `manager` |
 | `*_delete_roles` | DELETE | `current_app_role() in ('admin','manager')` |
 
+`public.productos` y `public.producto_variantes`:
+
+| Política | Operación | Regla |
+|---|---|---|
+| `productos_select_admins_managers` / `producto_variantes_select_admins_managers` | SELECT | `current_app_role() in ('admin','manager')` |
+| `productos_insert_admins_managers` / `producto_variantes_insert_admins_managers` | INSERT | `current_app_role() in ('admin','manager')` |
+| `productos_update_admins_managers` / `producto_variantes_update_admins_managers` | UPDATE | `USING` y `WITH CHECK` con `admin` o `manager` |
+| `productos_delete_admin` / `producto_variantes_delete_admin` | DELETE | `current_app_role() = 'admin'` |
+
+El rol `user` no tiene acceso al módulo (la ruta `/productos` exige Admin o Manager y RLS devuelve 0 filas). `anon` no tiene privilegios de tabla. Las RPC de creación y actualización revocan EXECUTE a `PUBLIC` y `anon` y lo conceden solo a `authenticated`, con verificación explícita del rol en el cuerpo.
+
 Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privilegios de tabla, por lo que PostgREST responde `42501` antes de evaluar RLS.
 
 ### Privilegios SQL (según migraciones y validación local documentada)
@@ -340,8 +384,12 @@ Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privileg
 | `public.tallas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.empresas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.tipo_prenda` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+| `public.productos` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
+| `public.producto_variantes` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
 
 En PostgreSQL, los privilegios de tabla y RLS son controles distintos. `authenticated` necesita privilegios para que PostgREST llegue a la tabla; RLS decide qué filas puede leer o modificar. `service_role` tiene `BYPASSRLS` en Supabase, por lo que sus privilegios SQL son el control efectivo.
+
+En Productos, `authenticated` conserva el privilegio SQL `DELETE` porque PostgREST necesita poder solicitar el borrado; **el control efectivo de la eliminación es la política RLS `*_delete_admin`**. La prueba HTTP confirma que Manager obtiene 0 filas al intentar borrar productos o variantes.
 
 ### Privilegios manuales de `service_role` en remoto (no reproducidos en migraciones)
 
@@ -451,6 +499,9 @@ Límites alineados entre interfaz y base de datos:
 | Nombre de empresa | 120 | 120 |
 | Nombre de tipo de prenda | 80 | 80 |
 | Nombre de medida | 60 | 60 |
+| Nombre de producto | 120 | 120 |
+| Precio de variante | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
+| Stock de variante | entero ≥ 0 o vacío (NULL) | `integer` con CHECK `stock IS NULL OR stock >= 0` |
 | Nombre/apellido de usuario | 80 | 80 |
 | Correo de usuario | 254 | 254 |
 | Contraseña de usuario | 8–72 | Validada por Supabase Auth; Zod aplica 8–72 |
@@ -602,6 +653,7 @@ Este archivo **no modifica** el proyecto remoto.
 | `npm run test:db` | `supabase test db` | Pruebas pgTAP; requiere Supabase local |
 | `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` |
 | `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS/orden/normalización de Tallas y Empresas |
+| `npm run test:productos:local` | `node supabase/tests/edge/productos-rls.local.mjs` | RPC, RLS, invariantes y triggers de Productos |
 
 ### Resultados de esta auditoría (2026-12-12)
 
@@ -609,10 +661,11 @@ Este archivo **no modifica** el proyecto remoto.
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 2527 módulos; JS 744,39 kB (gzip 212,25 kB); CSS 21,33 kB; aviso de chunk >500 kB |
-| pgTAP | `npm run test:db` | `Files=7, Tests=238`, **238/238 PASS** |
+| Build | `npm run build` | **Correcto**; 2540 módulos; JS 779,45 kB (gzip 220,06 kB); CSS 30,86 kB; aviso de chunk >500 kB |
+| pgTAP | `npm run test:db` | `Files=8, Tests=316`, **316/316 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
 | Integración Tallas/Empresas | `npm run test:catalogs:local` | **37/37 PASS** |
+| Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
 | Dependencias | `npm audit --json` | **0 vulnerabilidades** (269 dependencias) |
 | Prueba visual de la interfaz | — | **No realizada** |
 | Prueba HTTP por rol para Tipos de prenda | — | **No existe**; la matriz se cubre con pgTAP y una prueba de humo `anon` |
@@ -693,6 +746,7 @@ Recomendaciones de despliegue (no ejecutadas):
 - Las migraciones y la Edge Function están validadas en local, pero no se aplicaron ni desplegaron en remoto desde este entorno.
 - El cambio manual de permisos de `service_role` no está registrado en una migración reproducible.
 - No se realizó una prueba visual con navegador y cuentas de los tres roles.
+- No se realizó una prueba visual del módulo Productos (escritorio, tablet y móvil).
 - No existe prueba HTTP por rol para Tipos de prenda; su matriz se valida con pgTAP.
 
 ### Autenticación y cuentas
@@ -715,9 +769,11 @@ Recomendaciones de despliegue (no ejecutadas):
 
 ### Funcionalidad
 
-- Pedidos, clientes, productos, tipos de prenda (como entidad relacionada), medidas por cliente, precios, cuentas, pagos, comprobantes, dashboard y reportes no existen.
-- Los módulos de Pedidos, Cuentas y Productos son placeholders.
-- No hay relaciones entre Tallas, Empresas, Tipos de prenda y futuros productos o pedidos.
+- Pedidos, clientes, cuentas bancarias, pagos, comprobantes, dashboard y reportes no existen.
+- Los módulos de Pedidos y Cuentas siguen siendo placeholders; **Productos ya está implementado**.
+- Productos relaciona los catálogos (tipo de prenda, empresa y tallas). No existen todavía pedidos, medidas por cliente ni copias históricas de precios.
+- No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
+- La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.
 
 ### Calidad y rendimiento
@@ -744,17 +800,19 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 | Documento o carpeta | Contenido |
 |---|---|
 | [`mejoras.md`](./mejoras.md) | Hallazgos, severidad, estado, evidencia, riesgos, recomendaciones y pruebas pendientes |
-| `supabase/migrations/*` | Migraciones de RBAC, Tallas, Empresas y Tipos de prenda |
+| `supabase/migrations/*` | Migraciones de RBAC, Tallas, Empresas, Tipos de prenda y Productos |
 | `supabase/snippets/*` | Scripts manuales e idempotentes para bases existentes (pendientes en remoto) |
 | `supabase/functions/admin-users/*` | Edge Function de administración de cuentas |
-| `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS, orden y protecciones |
-| `supabase/tests/edge/*` | Integraciones locales de `admin-users` y catálogos |
+| `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS, orden, protecciones y Productos |
+| `supabase/tests/edge/*` | Integraciones locales de `admin-users`, catálogos y Productos |
 | `supabase/config.toml` | Configuración local de Supabase |
 | `src/features/auth/*` | Sesión, perfil, roles y guardias |
 | `src/features/users/*` | Módulo Gestionar usuarios |
 | `src/features/tallas/*` | Módulo Tallas |
 | `src/features/empresas/*` | Módulo Empresas |
 | `src/features/tipos-prenda/*` | Módulo Tipos de prenda |
+| `src/features/productos/*` | Módulo Productos, selectores y variantes |
+| `src/styles/productos.css` | Estilos del módulo Productos |
 | `src/components/PasswordInput.tsx` | Campo de contraseña con visibilidad alternable |
 | `memory-bank/` | Memoria técnica local, no versionada |
 | `.clinerules/` | Reglas de trabajo del agente, no versionadas |
@@ -763,4 +821,4 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
 
-Última revisión documental: **2026-12-12**. Rama `development`, commit `8c0f6dd`.
+Última revisión documental: **2026-12-12**. Rama `development`, base `5b2090c`; módulo Productos implementado en el árbol de trabajo sin commit y validado solo en local.

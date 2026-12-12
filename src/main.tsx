@@ -13,6 +13,7 @@ import './styles/overlays.css'
 import './styles/tallas.css'
 import './styles/empresas.css'
 import './styles/tipos-prenda.css'
+import './styles/productos.css'
 import './styles/users.css'
 
 import App from './App.tsx'

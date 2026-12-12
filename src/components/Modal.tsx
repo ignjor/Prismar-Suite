@@ -7,12 +7,21 @@ type ModalProps = {
   footer: ReactNode
   onClose: () => void
   isBusy?: boolean
+  /** `wide` para formularios de varias columnas, como el de Productos. */
+  size?: 'default' | 'wide'
 }
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function Modal({ title, children, footer, onClose, isBusy = false }: ModalProps) {
+export function Modal({
+  title,
+  children,
+  footer,
+  onClose,
+  isBusy = false,
+  size = 'default',
+}: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const isBusyRef = useRef(isBusy)
@@ -90,7 +99,13 @@ export function Modal({ title, children, footer, onClose, isBusy = false }: Moda
         onClose()
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={panelRef}>
+      <div
+        className={size === 'wide' ? 'modal modal--wide' : 'modal'}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={panelRef}
+      >
         <div className="modal__head">
           <h2 className="modal__title" id={titleId}>
             {title}

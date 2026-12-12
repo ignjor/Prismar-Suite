@@ -11,6 +11,7 @@ import {
 import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
 import { EmpresasPage } from './features/empresas/EmpresasPage'
+import { ProductosPage } from './features/productos/ProductosPage'
 import { TallasPage } from './features/tallas/TallasPage'
 import { TiposPrendaPage } from './features/tipos-prenda/TiposPrendaPage'
 import { UsersPage } from './features/users/UsersPage'
@@ -30,11 +31,6 @@ const PENDING_MODULES = [
     title: 'Cuentas',
     description: 'Administra las cuentas bancarias y los movimientos de la empresa.',
   },
-  {
-    path: '/productos',
-    title: 'Productos',
-    description: 'Administra los productos disponibles para los pedidos.',
-  },
 ]
 
 function App() {
@@ -52,6 +48,8 @@ function App() {
           <Route path="/tallas" element={<TallasPage />} />
 
           <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
+            <Route path="/productos" element={<ProductosPage />} />
+
             {PENDING_MODULES.map((module) => (
               <Route
                 key={module.path}

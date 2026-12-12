@@ -24,6 +24,11 @@
     animation: modal-in 0.14s ease-out;
 }
 
+/* Formularios con varias columnas (Productos). */
+.modal--wide {
+    max-width: 680px;
+}
+
 .modal__head {
     padding: 16px 18px 0;
 }
