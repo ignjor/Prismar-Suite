@@ -1,0 +1,48 @@
+/* ---------------------------------------------------------
+   Módulo Empresas
+   --------------------------------------------------------- */
+.empresas-table th {
+    padding: 10px 16px;
+}
+
+.empresas-table td {
+    padding: 11px 16px;
+}
+
+.empresas-table .cell-primary {
+    display: inline-block;
+    overflow-wrap: anywhere;
+    text-transform: uppercase;
+}
+
+.empresas-feedback {
+    padding: var(--sp-4);
+}
+
+.empresas-skeleton .table-skeleton__row {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    align-items: center;
+}
+
+.empresas-skeleton .table-skeleton__cell:first-child {
+    width: 40%;
+}
+
+.empresas-skeleton .table-skeleton__cell:last-child {
+    justify-self: end;
+    width: 16px;
+}
+
+@media (max-width: 767px) {
+    .empresas-table th {
+        padding: 9px 12px;
+    }
+
+    .empresas-table td {
+        padding: 10px 12px;
+    }
+
+    .empresas-feedback {
+        padding: var(--sp-3);
+    }
+}

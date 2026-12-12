@@ -10,6 +10,7 @@ import {
 } from './features/auth/RouteGuards'
 import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
+import { EmpresasPage } from './features/empresas/EmpresasPage'
 import { TallasPage } from './features/tallas/TallasPage'
 import { UsersPage } from './features/users/UsersPage'
 
@@ -50,6 +51,7 @@ function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route index element={<Navigate to={DEFAULT_ROUTE} replace />} />
+          <Route path="/empresas" element={<EmpresasPage />} />
           <Route path="/tallas" element={<TallasPage />} />
 
           <Route element={<RequireRole allow={BUSINESS_ROLES} />}>

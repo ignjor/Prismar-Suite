@@ -1,3 +1,4 @@
+import { type ChangeEvent, type FocusEvent } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { Modal } from '../../components/Modal'
@@ -17,6 +18,7 @@ export function TallaFormModal({ talla, isSaving, onClose, onSave }: TallaFormMo
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<TallaFormValues>({
     resolver: createZodResolver(tallaSchema),
@@ -24,6 +26,31 @@ export function TallaFormModal({ talla, isSaving, onClose, onSave }: TallaFormMo
   })
 
   const nombreError = errors.nombre?.message
+
+  // El estado y el valor visible se normalizan mientras se escribe; no se
+  // depende de `text-transform` para enviar el dato correcto.
+  const handleNombreChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target
+    const normalizedValue = input.value.toUpperCase()
+
+    if (input.value !== normalizedValue) {
+      const caretPosition = input.selectionStart ?? normalizedValue.length
+      input.value = normalizedValue
+      input.setSelectionRange(caretPosition, caretPosition)
+    }
+
+    setValue('nombre', normalizedValue, { shouldDirty: true })
+  }
+
+  const handleNombreBlur = (event: FocusEvent<HTMLInputElement>) => {
+    const input = event.target
+    const trimmedValue = input.value.trim()
+
+    if (input.value !== trimmedValue) {
+      input.value = trimmedValue
+      setValue('nombre', trimmedValue, { shouldDirty: true })
+    }
+  }
 
   return (
     <Modal
@@ -69,7 +96,10 @@ export function TallaFormModal({ talla, isSaving, onClose, onSave }: TallaFormMo
             aria-invalid={nombreError ? true : undefined}
             aria-describedby={nombreError ? 'talla-nombre-error' : undefined}
             disabled={isSaving}
-            {...register('nombre')}
+            {...register('nombre', {
+              onChange: handleNombreChange,
+              onBlur: handleNombreBlur,
+            })}
           />
 
           {nombreError && (
