@@ -6,22 +6,29 @@ import type { Database } from '../../types/database'
 
 type EmpresaRecord = Database['public']['Tables']['empresas']['Row']
 
-/** Datos que la aplicación necesita de cada empresa: solo su identificador y su nombre. */
-export type Empresa = Pick<EmpresaRecord, 'id' | 'nombre'>
+/** Datos que la aplicación necesita de cada empresa. */
+export type Empresa = Pick<EmpresaRecord, 'id' | 'nombre' | 'order'>
 
-const EMPRESA_COLUMNS = 'id, nombre'
+export type EmpresaReorderAction = 'up' | 'down' | 'first' | 'last'
 
-type ErrorScope = 'load' | 'create' | 'update' | 'delete'
+const EMPRESA_COLUMNS = 'id, nombre, order'
+
+type ErrorScope = 'load' | 'create' | 'update' | 'delete' | 'reorder'
 
 const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
   load: 'No se pudieron cargar las empresas.',
   create: 'No se pudo crear la empresa.',
   update: 'No se pudo actualizar la empresa.',
   delete: 'No se pudo eliminar la empresa.',
+  reorder: 'No se pudo reordenar la empresa.',
 }
 
 function describeEmpresasError(error: PostgrestError, scope: ErrorScope): string {
   if (error.code === '23505') {
+    if (error.message.includes('empresas_order_unique')) {
+      return 'No se pudo guardar la posición de la empresa. Actualiza la lista e inténtalo de nuevo.'
+    }
+
     return 'Ya existe una empresa con ese nombre.'
   }
 
@@ -35,6 +42,18 @@ function describeEmpresasError(error: PostgrestError, scope: ErrorScope): string
 
   if (error.code === '42501') {
     return 'No tienes permisos para realizar esta operación.'
+  }
+
+  if (error.code === '22023') {
+    return 'La acción de reordenamiento no es válida.'
+  }
+
+  if (error.code === 'P0002') {
+    return 'La empresa ya no existe. Actualiza la lista.'
+  }
+
+  if (error.code === 'PGRST202') {
+    return 'La función de reordenamiento no está disponible. Aplica la migración pendiente.'
   }
 
   if (error.code === 'PGRST205' || error.code === '42P01') {
@@ -56,7 +75,7 @@ export async function fetchEmpresas(): Promise<Empresa[]> {
   const { data, error } = await supabase
     .from('empresas')
     .select(EMPRESA_COLUMNS)
-    .order('nombre', { ascending: true })
+    .order('order', { ascending: true })
 
   if (error) throw new Error(describeEmpresasError(error, 'load'))
 
@@ -64,6 +83,7 @@ export async function fetchEmpresas(): Promise<Empresa[]> {
   return (data ?? []).map((empresa) => ({
     id: empresa.id,
     nombre: normalizeUppercaseText(empresa.nombre),
+    order: empresa.order,
   }))
 }
 
@@ -102,4 +122,16 @@ export async function deleteEmpresa(id: string): Promise<void> {
   if (!data || data.length === 0) {
     throw new Error('No se pudo eliminar la empresa. Puede que no exista o que no tengas permisos.')
   }
+}
+
+export async function reorderEmpresa(
+  id: string,
+  action: EmpresaReorderAction,
+): Promise<void> {
+  const { error } = await supabase.rpc('reorder_empresa', {
+    p_empresa_id: id,
+    p_action: action,
+  })
+
+  if (error) throw new Error(describeEmpresasError(error, 'reorder'))
 }

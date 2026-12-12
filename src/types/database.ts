@@ -36,18 +36,22 @@ export type Database = {
         Row: {
           id: string
           nombre: string
+          order: number
           created_at: string
         }
 
         Insert: {
           id?: string
           nombre: string
+          /** Lo asigna el trigger de PostgreSQL con MAX("order") + 1. */
+          order?: number
           created_at?: string
         }
 
         Update: {
           id?: string
           nombre?: string
+          order?: number
           created_at?: string
         }
 
@@ -58,18 +62,22 @@ export type Database = {
         Row: {
           id: string
           nombre: string
+          order: number
           created_at: string
         }
 
         Insert: {
           id?: string
           nombre: string
+          /** Lo asigna el trigger de PostgreSQL con MAX("order") + 1. */
+          order?: number
           created_at?: string
         }
 
         Update: {
           id?: string
           nombre?: string
+          order?: number
           created_at?: string
         }
 
@@ -85,6 +93,20 @@ export type Database = {
       current_app_role: {
         Args: Record<string, never>
         Returns: string | null
+      }
+      reorder_talla: {
+        Args: {
+          p_talla_id: string
+          p_action: string
+        }
+        Returns: undefined
+      }
+      reorder_empresa: {
+        Args: {
+          p_empresa_id: string
+          p_action: string
+        }
+        Returns: undefined
       }
     }
 

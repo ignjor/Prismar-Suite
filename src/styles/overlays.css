@@ -112,6 +112,23 @@
     color: var(--ink-4);
 }
 
+.menu__item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.menu__item:disabled:hover,
+.menu__item:disabled:focus-visible {
+    background-color: transparent;
+    color: var(--ink-2);
+}
+
+.menu__item--danger:disabled:hover,
+.menu__item--danger:disabled:focus-visible {
+    background-color: transparent;
+    color: var(--danger);
+}
+
 .menu__item:hover,
 .menu__item:focus-visible {
     background-color: var(--surface-2);

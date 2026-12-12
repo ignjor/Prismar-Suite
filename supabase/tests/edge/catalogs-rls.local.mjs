@@ -453,6 +453,81 @@ async function main() {
     errorDetail(userEmpresas),
   )
 
+  const orderedTallas = await request(
+    '/rest/v1/tallas?select=id,nombre,order&order=order.asc',
+    { token: userToken },
+  )
+  check(
+    'La consulta REST de tallas ordena por "order"',
+    orderedTallas.status === 200 &&
+      Array.isArray(orderedTallas.json) &&
+      orderedTallas.json.every(
+        (row, index) =>
+          index === 0 || orderedTallas.json[index - 1].order <= row.order,
+      ),
+    errorDetail(orderedTallas),
+  )
+
+  const orderedEmpresas = await request(
+    '/rest/v1/empresas?select=id,nombre,order&order=order.asc',
+    { token: userToken },
+  )
+  check(
+    'La consulta REST de empresas ordena por "order"',
+    orderedEmpresas.status === 200 &&
+      Array.isArray(orderedEmpresas.json) &&
+      orderedEmpresas.json.every(
+        (row, index) =>
+          index === 0 || orderedEmpresas.json[index - 1].order <= row.order,
+      ),
+    errorDetail(orderedEmpresas),
+  )
+
+  const adminReorderTalla = await request('/rest/v1/rpc/reorder_talla', {
+    method: 'POST',
+    token: adminToken,
+    body: { p_talla_id: tallaRow.id, p_action: 'up' },
+  })
+  check(
+    'Admin puede ejecutar reorder_talla por REST',
+    [200, 204].includes(adminReorderTalla.status),
+    errorDetail(adminReorderTalla),
+  )
+
+  const managerReorderEmpresa = await request('/rest/v1/rpc/reorder_empresa', {
+    method: 'POST',
+    token: managerToken,
+    body: { p_empresa_id: empresaRow.id, p_action: 'up' },
+  })
+  check(
+    'Manager puede ejecutar reorder_empresa por REST',
+    [200, 204].includes(managerReorderEmpresa.status),
+    errorDetail(managerReorderEmpresa),
+  )
+
+  const userReorderTalla = await request('/rest/v1/rpc/reorder_talla', {
+    method: 'POST',
+    token: userToken,
+    body: { p_talla_id: tallaRow.id, p_action: 'up' },
+  })
+  check(
+    'User no puede ejecutar reorder_talla por REST',
+    [401, 403].includes(userReorderTalla.status) &&
+      /42501|permission denied/i.test(userReorderTalla.text),
+    errorDetail(userReorderTalla),
+  )
+
+  const anonReorderTalla = await request('/rest/v1/rpc/reorder_talla', {
+    method: 'POST',
+    body: { p_talla_id: tallaRow.id, p_action: 'up' },
+  })
+  check(
+    'anon no puede ejecutar reorder_talla por REST',
+    [401, 403].includes(anonReorderTalla.status) &&
+      /42501|permission denied/i.test(anonReorderTalla.text),
+    errorDetail(anonReorderTalla),
+  )
+
   const userInsertTalla = await request('/rest/v1/tallas', {
     method: 'POST',
     token: userToken,

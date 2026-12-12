@@ -7,11 +7,12 @@ import { canManageBusinessData } from '../auth/roles'
 import { DeleteEmpresaModal } from './DeleteEmpresaModal'
 import { EmpresaFormModal } from './EmpresaFormModal'
 import { EmpresasTable } from './EmpresasTable'
-import type { Empresa } from './empresas-api'
+import type { Empresa, EmpresaReorderAction } from './empresas-api'
 import {
   useCreateEmpresa,
   useDeleteEmpresa,
   useEmpresasQuery,
+  useReorderEmpresa,
   useUpdateEmpresa,
 } from './use-empresas'
 
@@ -62,6 +63,7 @@ export function EmpresasPage() {
   const createMutation = useCreateEmpresa(userId)
   const updateMutation = useUpdateEmpresa(userId)
   const deleteMutation = useDeleteEmpresa(userId)
+  const reorderMutation = useReorderEmpresa(userId)
 
   const [searchTerm, setSearchTerm] = useState('')
   const [formTarget, setFormTarget] = useState<{ empresa: Empresa | null } | null>(null)
@@ -79,7 +81,19 @@ export function EmpresasPage() {
     )
   }, [empresasQuery.data, normalizedSearch])
 
+  // El orden de los movimientos se calcula sobre la lista completa, no sobre
+  // el subconjunto filtrado por la búsqueda.
+  const orderedIds = useMemo(
+    () => (empresasQuery.data ?? []).map((empresa) => empresa.id),
+    [empresasQuery.data],
+  )
+
   const isSaving = createMutation.isPending || updateMutation.isPending
+  const isBusy =
+    isSaving ||
+    deleteMutation.isPending ||
+    reorderMutation.isPending ||
+    empresasQuery.isFetching
 
   const handleSave = async (nombre: string) => {
     if (!formTarget) return
@@ -113,6 +127,15 @@ export function EmpresasPage() {
     }
   }
 
+  const handleMove = async (empresa: Empresa, action: EmpresaReorderAction) => {
+    try {
+      await reorderMutation.mutateAsync({ id: empresa.id, action })
+      toast.success('Orden de empresas actualizado.')
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No se pudo reordenar la empresa.'))
+    }
+  }
+
   const renderPanelContent = () => {
     if (empresasQuery.isPending) {
       return <EmpresasSkeleton />
@@ -131,8 +154,10 @@ export function EmpresasPage() {
       return (
         <EmpresasTable
           empresas={visibleEmpresas}
+          orderedIds={orderedIds}
           canManage={canManage}
-          isBusy={isSaving || deleteMutation.isPending}
+          isBusy={isBusy}
+          onMove={(empresa, action) => void handleMove(empresa, action)}
           onEdit={(empresa) => setFormTarget({ empresa })}
           onDelete={(empresa) => setDeleteTarget(empresa)}
         />

@@ -12,6 +12,7 @@ export type RowMenuItem = {
   label: string
   icon: typeof MoreHorizontal
   tone?: 'danger'
+  disabled?: boolean
   onSelect: () => void
 }
 
@@ -105,7 +106,9 @@ export function RowActionsMenu({ label, items, disabled = false }: RowActionsMen
     window.addEventListener('resize', handleViewportChange)
     window.addEventListener('scroll', handleViewportChange, true)
 
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    menuRef.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
+      ?.focus()
 
     return () => {
       document.removeEventListener('mousedown', handlePointerDown)
@@ -123,7 +126,9 @@ export function RowActionsMenu({ label, items, disabled = false }: RowActionsMen
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const menuItems = Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      menuRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled])',
+      ) ?? [],
     )
 
     if (menuItems.length === 0) return
@@ -185,6 +190,7 @@ export function RowActionsMenu({ label, items, disabled = false }: RowActionsMen
                   type="button"
                   role="menuitem"
                   className={item.tone === 'danger' ? 'menu__item menu__item--danger' : 'menu__item'}
+                  disabled={item.disabled}
                   onClick={() => selectAction(item.onSelect)}
                 >
                   <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
