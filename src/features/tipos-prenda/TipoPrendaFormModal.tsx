@@ -147,7 +147,7 @@ export function TipoPrendaFormModal({
             className="input"
             type="text"
             data-autofocus
-            placeholder="Ej: BUZO COMPLETO"
+            placeholder="Ej: FALDA"
             autoComplete="off"
             maxLength={TIPO_PRENDA_NOMBRE_MAX_LENGTH}
             aria-required="true"
@@ -170,11 +170,10 @@ export function TipoPrendaFormModal({
         <section className="medidas-section" aria-labelledby="tipo-prenda-medidas-title">
           <div className="medidas-section__head">
             <h3 className="field__label" id="tipo-prenda-medidas-title">
-              Medidas requeridas
+              Medidas Asignadas
             </h3>
             <p className="field__hint">
-              Define los nombres de las medidas que se pedirán al registrar un pedido. Aquí no se
-              ingresan los valores de cada cliente.
+              Define los nombres de las medidas personalizadas que se pedirán al registrar un pedido.
             </p>
           </div>
 
