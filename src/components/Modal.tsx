@@ -9,6 +9,11 @@ type ModalProps = {
   isBusy?: boolean
   /** `wide` para formularios de varias columnas, como el de Productos. */
   size?: 'default' | 'wide'
+  /**
+   * `dialog` enfoca el panel del diálogo en lugar del primer control, para
+   * formularios que no deben enfocar automáticamente ningún campo al abrir.
+   */
+  initialFocus?: 'first-control' | 'dialog'
 }
 
 const FOCUSABLE_SELECTOR =
@@ -21,11 +26,13 @@ export function Modal({
   onClose,
   isBusy = false,
   size = 'default',
+  initialFocus = 'first-control',
 }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const isBusyRef = useRef(isBusy)
   const onCloseRef = useRef(onClose)
+  const initialFocusRef = useRef(initialFocus)
 
   useEffect(() => {
     isBusyRef.current = isBusy
@@ -44,8 +51,10 @@ export function Modal({
     document.body.style.overflow = 'hidden'
 
     const focusTarget =
-      panel?.querySelector<HTMLElement>('[data-autofocus]') ??
-      panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
+      initialFocusRef.current === 'dialog'
+        ? panel
+        : panel?.querySelector<HTMLElement>('[data-autofocus]') ??
+          panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
 
     if (focusTarget instanceof HTMLInputElement) {
       focusTarget.focus()
@@ -72,7 +81,7 @@ export function Modal({
       const first = focusables[0]
       const last = focusables[focusables.length - 1]
 
-      if (event.shiftKey && document.activeElement === first) {
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -104,6 +113,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={initialFocus === 'dialog' ? -1 : undefined}
         ref={panelRef}
       >
         <div className="modal__head">
