@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { PasswordInput } from '../../components/PasswordInput'
+import { DressIcon } from '../../components/DressIcon'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { useAuth } from './auth-context'
 
@@ -46,6 +47,7 @@ export function LoginPage() {
   return (
     <main className="login">
       <section className="login__card">
+        <DressIcon size={40} strokeWidth={1.2} className="login__brand-icon" />
         <p className="login__brand">Prismar Suite </p>
         <p className="field__label">de Prismar Confecciones</p>
 
@@ -110,6 +112,8 @@ export function LoginPage() {
           </button>
         </form>
       </section>
+      <p className="field__label">Herramienta de uso interno exclusivo, Propiedad de Prismar Confecciones</p>
+      <p className="field__label">Desarrollado por Ignacio Jorquera | Correo de contacto :  </p>
     </main>
   )
 }
