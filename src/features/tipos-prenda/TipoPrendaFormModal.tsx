@@ -56,7 +56,7 @@ export function TipoPrendaFormModal({
   const alcanzoMaximoMedidas = fields.length >= TIPO_PRENDA_MEDIDAS_MAX
   const medidasHint = alcanzoMaximoMedidas
     ? `Alcanzaste el máximo de ${TIPO_PRENDA_MEDIDAS_MAX} medidas. Quita una para agregar otra.`
-    : `Define los nombres de las medidas personalizadas que se pedirán al registrar un pedido. Máximo ${TIPO_PRENDA_MEDIDAS_MAX} medidas.`
+    : `Define los nombres de las medidas personalizadas que se pedirán al registrar un pedido.`
 
   // Solo se resaltan las filas cuando la validación falla: vacías o repetidas.
   const invalidMedidaIndexes = medidasError

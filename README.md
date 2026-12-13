@@ -1,22 +1,50 @@
 # Prismar Suite
 
-Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa.
+Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa, y que se publica como assets estáticos mediante **Cloudflare Workers**.
 
-Este documento describe el estado verificable del repositorio al **2026-12-12** (rama `development`, base `5b2090c`, con la implementación del módulo Productos en el árbol de trabajo, aún sin commit).
+Este documento describe el estado verificable del repositorio al **2026-12-12**, rama `development` (HEAD `602de92`). La rama `main` (`848e82e`, 2026-12-11) está **15 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
 
 | Elemento | Estado |
 |---|---|
-| Código y documentación | Revisados en la rama `development` (base `5b2090c` + Productos sin commit) |
+| Código y documentación | Revisados en `development` (HEAD `602de92`); `main` está 15 commits por detrás |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Pruebas pgTAP locales | **328/328 PASS** (9 archivos; 238 previas + 78 de Productos + 12 del límite de medidas) |
+| Bundle de producción | JS 779,60 kB (gzip 220,21 kB) y CSS 30,96 kB (gzip 6,37 kB), en un único chunk; sin sourcemaps |
+| Pruebas pgTAP locales | **328/328 PASS** (9 archivos), ejecutadas el 2026-12-12 |
 | Integración local `admin-users` | **41/41 PASS** |
 | Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** |
 | Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
-| Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias) |
+| Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias); 2 paquetes `extraneous` en `node_modules` |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y snippets en remoto | **No verificados**; la migración de Productos solo se aplicó en local |
+| Migraciones y snippets en remoto | **No verificados**; Productos y el límite de medidas solo se aplicaron en local |
+| Hosting | `wrangler.jsonc` y workflow revisados; **el despliegue real y la cuenta de Cloudflare no se verificaron** |
+| CI/CD | Workflow `deploy-cloudflare.yml` existe en `development`; **no está en `main`**, por lo que aún no se ejecuta |
 | Prueba visual en navegador | **No realizada** |
-| Secretos en archivos versionados | No hay archivos de entorno versionados y `.env` está ignorado por Git; no se reprodujo un escaneo completo del historial en esta revisión |
+| Secretos | No hay archivos de entorno versionados. Escaneo del historial completo (35 commits): sin patrones de credenciales. El bundle no contiene claves (`sb_secret_` aparece solo como literal de detección de `supabase-js`) |
+
+### Índice
+
+1. Descripción general
+2. Objetivo y alcance
+3. Módulos y funcionalidades
+4. Roles y permisos reales
+5. Tecnologías y dependencias verificadas
+6. Arquitectura general
+7. Estructura de carpetas relevante
+8. Autenticación, sesiones y recuperación
+9. Base de datos y modelo de datos
+10. Edge Function `admin-users`
+11. Validaciones importantes
+12. Visibilidad de contraseñas
+13. Postura de seguridad
+14. Variables de entorno
+15. Instalación y ejecución local
+16. Comandos y pruebas
+17. Configuración necesaria de Supabase
+18. Aplicación manual de SQL
+19. Despliegue e infraestructura (Cloudflare Workers y GitHub Actions)
+20. Limitaciones actuales
+21. Documentación adicional
+22. Desarrollador
 
 ## 1. Descripción general
 
@@ -26,7 +54,7 @@ Este documento describe el estado verificable del repositorio al **2026-12-12** 
 | Tipo | SPA empresarial + Supabase (Auth, PostgREST, PostgreSQL y Edge Functions) |
 | Propósito | Centralizar la gestión administrativa de PRISMAR CONFECCIONES |
 | Rama de trabajo | `development` |
-| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios y módulo Productos con variantes implementados; Pedidos y Cuentas pendientes |
+| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios y módulo Productos con variantes implementados; Pedidos y Cuentas pendientes; hosting y despliegue automatizado configurados en código pero **no verificados en producción** |
 
 Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas y el módulo Productos (producto general + variantes por talla). Pedidos, clientes, cuentas y pagos todavía no existen.
 
@@ -56,7 +84,8 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - Recuperación de contraseña, cambio de contraseña por el propio usuario, MFA, auditoría funcional y notificaciones por correo.
 - Inventario, movimientos de stock e historial de precios.
 - Integración de Storage desde la aplicación.
-- Configuración de hosting y CI/CD.
+- Verificación del despliegue real en Cloudflare y del estado remoto de Supabase.
+- Validaciones automáticas de pruebas, dependencias y seguridad en el pipeline (el workflow actual solo ejecuta lint, build y despliegue).
 
 ## 3. Módulos y funcionalidades
 
@@ -168,6 +197,7 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `eslint-plugin-react-hooks` | 7.1.1 |
 | `eslint-plugin-react-refresh` | 0.5.8 |
 | `supabase` (CLI) | 3.6.0 |
+| `wrangler` | 4.173.1 (despliegue de assets en Cloudflare Workers) |
 | `@types/node` | 26.6.12 |
 | `@types/react` | 19.3.3 |
 | `@types/react-dom` | 19.3.0 |
@@ -175,7 +205,9 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `@eslint/js` | 10.0.1 |
 | `globals` | 17.15.0 |
 
-No hay framework de pruebas de frontend (Vitest, Jest, Testing Library o Playwright), no está instalado `@hookform/resolvers` y no existe configuración de CI/CD en el repositorio.
+No hay framework de pruebas de frontend (Vitest, Jest, Testing Library o Playwright) y no está instalado `@hookform/resolvers`. El CI/CD está implementado en `.github/workflows/deploy-cloudflare.yml` (ver sección 19); no ejecuta pruebas ni auditoría de dependencias, y el paso de TypeScript del workflow no tiene efecto porque `package.json` no define un script `typecheck`.
+
+`src/assets/hero.png`, `src/assets/react.svg`, `src/assets/vite.svg` y `public/icons.svg` no se referencian en el código actual: se publican o se empaquetan sin uso. `public/icons.svg` se copia a `dist/` en cada build.
 
 ## 6. Arquitectura general
 
@@ -183,7 +215,8 @@ La SPA habla directamente con Supabase para las lecturas y escrituras sujetas a 
 
 ```mermaid
 flowchart LR
-    U[Usuario] --> SPA[Prismar Suite<br/>React 19 + Vite 8]
+    U[Usuario] --> CF[Cloudflare Workers<br/>assets estáticos de dist/]
+    CF --> SPA[Prismar Suite<br/>React 19 + Vite 8]
     SPA -->|Auth| AUTH[Supabase Auth]
     SPA -->|PostgREST + JWT| REST[PostgREST]
     SPA -->|functions.invoke| FN[Edge Function<br/>admin-users]
@@ -191,6 +224,10 @@ flowchart LR
     FN -->|clave secreta solo en servidor| REST
     REST --> RLS[RLS + privilegios SQL]
     RLS --> PG[(PostgreSQL)]
+
+    DEV[GitHub · push a main] --> GA[GitHub Actions<br/>lint · build · deploy]
+    GA -->|wrangler deploy| CF
+    GA -->|VITE_SUPABASE_* en tiempo de build| SPA
 ```
 
 Puntos clave:
@@ -199,6 +236,8 @@ Puntos clave:
 - La clave `service_role`/`sb_secret_*` no existe en el frontend, en variables `VITE_*` ni en archivos versionados. Solo está disponible en el entorno de la Edge Function.
 - El rol se obtiene de `public.users`; nunca de `user_metadata`.
 - Los catálogos se leen y escriben directamente con RLS. La administración de cuentas pasa siempre por la Edge Function.
+- El hosting solo entrega archivos estáticos: no hay lógica de servidor propia en el Worker ni validaciones adicionales allí. **La seguridad de los datos depende de Supabase** (Auth, RLS, privilegios y la Edge Function), no de Cloudflare.
+- `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` se incorporan al bundle durante `npm run build`; cualquier cambio en esas variables requiere volver a desplegar.
 - El repositorio versiona migraciones, pero **el estado remoto no se puede reconstruir ni verificar solo con los archivos locales**.
 
 ## 7. Estructura de carpetas relevante
@@ -230,7 +269,16 @@ supabase/
 └── tests/
     ├── database/          9 archivos pgTAP (328 aserciones)
     └── edge/              integraciones locales (41 + 42 + 37 comprobaciones)
+
+.github/workflows/
+└── deploy-cloudflare.yml  lint + build + despliegue en Cloudflare Workers
+
+wrangler.jsonc             Worker prismar-suite y assets de ./dist/
+dist/                      salida del build (ignorada por Git)
+public/                    favicon.svg e icons.svg (copiados tal cual a dist/)
 ```
+
+No se versiona ningún `.env`, `.env.*` ni `supabase/.temp` (estado local del CLI). `memory-bank/` y `.clinerules/` están excluidos por `.gitignore`.
 
 ## 8. Autenticación, sesiones y recuperación
 
@@ -376,20 +424,36 @@ El rol `user` no tiene acceso al módulo (la ruta `/productos` exige Admin o Man
 
 Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privilegios de tabla, por lo que PostgREST responde `42501` antes de evaluar RLS.
 
-### Privilegios SQL (según migraciones y validación local documentada)
+### Privilegios SQL (verificados en el stack local el 2026-12-12)
+
+Consulta a `information_schema.role_table_grants` sobre `public` en `127.0.0.1:54322`:
 
 | Tabla | `anon` | `authenticated` | `service_role` |
 |---|---|---|---|
-| `public.users` | Sin privilegios | `SELECT` | Privilegios por defecto de Supabase en local, incluido `DELETE` |
+| `public.users` | Sin privilegios | `SELECT` | `SELECT, INSERT, UPDATE, DELETE` (+ `REFERENCES, TRIGGER, TRUNCATE`) |
 | `public.tallas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.empresas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.tipo_prenda` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
-| `public.productos` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
-| `public.producto_variantes` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
+| `public.productos` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+| `public.producto_variantes` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+
+RLS está habilitado en las seis tablas y `relforcerowsecurity = false` en todas (por diseño, ver la advertencia sobre `FORCE`). `pg_policies` devuelve 21 políticas, todas para `authenticated`, sin ninguna política `USING (true)` ni `WITH CHECK (true)`.
 
 En PostgreSQL, los privilegios de tabla y RLS son controles distintos. `authenticated` necesita privilegios para que PostgREST llegue a la tabla; RLS decide qué filas puede leer o modificar. `service_role` tiene `BYPASSRLS` en Supabase, por lo que sus privilegios SQL son el control efectivo.
 
 En Productos, `authenticated` conserva el privilegio SQL `DELETE` porque PostgREST necesita poder solicitar el borrado; **el control efectivo de la eliminación es la política RLS `*_delete_admin`**. La prueba HTTP confirma que Manager obtiene 0 filas al intentar borrar productos o variantes.
+
+### Privilegios de funciones (verificados en local)
+
+`pg_proc.proacl` en el stack local muestra dos excepciones al criterio de mínimo privilegio:
+
+| Función | EXECUTE | Riesgo real |
+|---|---|---|
+| `public.enforce_last_admin()` | `PUBLIC`, `anon`, `authenticated` | Es una función de trigger: una llamada directa falla. No permite elevar privilegios |
+| `public.set_users_updated_at()` | `PUBLIC`, `anon`, `authenticated` | Igual: solo se ejecuta como trigger |
+| `public.tipo_prenda_medidas_canonical(jsonb)` | `PUBLIC`, `anon`, `authenticated` | Función pura que valida un JSON; no lee tablas |
+
+El resto de funciones (triggers de catálogos y Productos, RPC de reordenamiento y RPC transaccionales) tiene EXECUTE restringido a `authenticated` y `service_role`, sin `PUBLIC` ni `anon`. Las excepciones están registradas como SEC-07 y SEC-08 en [`mejoras.md`](./mejoras.md).
 
 ### Privilegios manuales de `service_role` en remoto (no reproducidos en migraciones)
 
@@ -402,11 +466,11 @@ GRANT INSERT, UPDATE ON TABLE public.users TO service_role;
 
 No se concedió `DELETE`. La Edge Function no lo necesita: la eliminación se hace con `auth.admin.deleteUser()` y la FK `ON DELETE CASCADE` elimina el perfil.
 
-Estos permisos **no están versionados en una migración** y **no se verificaron desde este entorno**. Además, el entorno local conserva los privilegios por defecto de Supabase (incluido `DELETE`), por lo que local y remoto no son idénticos. El detalle y las recomendaciones están en [`mejoras.md`](./mejoras.md) (CFG-01 y DB-02).
+Estos permisos **no están versionados en una migración** y **no se verificaron desde este entorno**. Además, el entorno local conserva los privilegios por defecto de Supabase (incluido `DELETE`, confirmado en la consulta anterior), por lo que local y remoto no son idénticos. El detalle y las recomendaciones están en [`mejoras.md`](./mejoras.md) (CFG-01 y DB-01).
 
 ### Detalle relevante de `tipo_prenda_medidas_canonical`
 
-La migración concede EXECUTE a `authenticated`, pero **no revoca el privilegio por defecto de `PUBLIC`**. En consecuencia, `anon` podría invocar directamente esa función de validación (una función pura que solo evalúa el JSON recibido). No concede acceso a datos, pero rompe la coherencia con el resto de funciones, cuyos EXECUTE se revocan explícitamente. Se registra como hallazgo en `mejoras.md` (SEC-07).
+La migración concede EXECUTE a `authenticated`, pero **no revoca el privilegio por defecto de `PUBLIC`**; la consulta a `pg_proc` confirma que `anon` y `PUBLIC` conservan EXECUTE. Es una función pura que solo evalúa el JSON recibido: no concede acceso a datos, pero rompe la coherencia con el resto de funciones. Se registra como SEC-07 en `mejoras.md`.
 
 ## 10. Edge Function `admin-users`
 
@@ -539,56 +603,78 @@ En el formulario de administración existe **un único campo de contraseña**; n
 Fortalezas comprobadas en el repositorio y en local:
 
 - El rol se lee de `public.users`, no de `user_metadata`.
-- `public.users` no permite escrituras a `authenticated`; solo la Edge Function escribe con la clave de servidor.
-- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales.
-- `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido.
+- `public.users` no permite escrituras a `authenticated`; solo la Edge Function escribe con la clave de servidor. Verificado: `authenticated` solo tiene `SELECT` y existe una única política (`users_select_own_or_admin`).
+- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales. Verificado: 21 políticas, 0 políticas permisivas generales.
+- `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido a `authenticated` (sin `PUBLIC` ni `anon`).
 - La Edge Function valida el JWT, exige rol Admin y usa la clave secreta solo en el servidor.
 - Las claves nuevas `sb_secret_*` se envían solo en `apikey`, no en `Authorization: Bearer`.
-- No hay archivos de entorno versionados y `.env` está ignorado por Git. La auditoría anterior no encontró claves reales en el historial revisado; **no se repitió un escaneo completo del historial en esta revisión**.
+- No hay archivos de entorno versionados. `.env` está ignorado y no se versionó nunca (`git log --all -- .env` vacío). El escaneo del historial completo (35 commits) no encontró JWT, `sb_secret_*` ni `sbp_*`.
+- El bundle de producción no contiene `service_role`, `SUPABASE_SECRET` ni JWT. La única aparición de `sb_secret_` es el literal de 10 caracteres que usa `supabase-js` para detectar ese tipo de clave.
 - `npm audit` no reporta vulnerabilidades conocidas (269 dependencias).
 - El último Admin está protegido por la Edge Function y por un trigger transaccional.
-- React escapa el contenido por defecto; no se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function` ni `window.open`.
+- React escapa el contenido por defecto; no se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` ni enlaces `target="_blank"` en `src/`.
 - Los formularios y las RPC no concatenan SQL: PostgREST parametriza filtros y argumentos.
+- El despliegue usa `permissions: contents: read` y un grupo de `concurrency` que impide despliegues simultáneos.
 
 Debilidades y riesgos principales (detalle en [`mejoras.md`](./mejoras.md)):
 
 - El estado remoto de migraciones, RLS, privilegios y Edge Function **no se verificó**.
 - Los privilegios de `service_role` sobre `public.users` son manuales y no reproducibles con las migraciones.
 - CORS comodín en `admin-users` y ausencia de `Cache-Control: no-store`.
-- Sin CSP ni cabeceras de seguridad en el repositorio.
+- Sin CSP ni cabeceras de seguridad, ni en el repositorio ni en la configuración de Cloudflare (`public/_headers` no existe).
 - Sin manejo global de sesión expirada ni recuperación de contraseña.
 - Sin auditoría de acciones administrativas.
 - Posible acceso residual con un JWT vigente tras deshabilitar o banear una cuenta, hasta su expiración.
-- Sin pruebas de frontend, sin CI/CD y sin typecheck de las Edge Functions en `tsc -b`.
-- Bundle único superior a 500 kB y sin code splitting.
+- Sin pruebas de frontend ni E2E; el pipeline no ejecuta pruebas ni `npm audit`, y el paso de TypeScript del workflow es un no-op (`typecheck` no existe en `package.json`).
+- Las acciones del workflow usan etiquetas mayores mutables (`@v6`, `@v7`, `@v4`) en lugar de SHA fijos, incluida la acción que recibe `CLOUDFLARE_API_TOKEN`.
+- El workflow de despliegue todavía no está en `main`, por lo que el despliegue automático no está activo en la práctica.
+- Bundle único de 779,60 kB sin code splitting.
+- La sesión se persiste en el almacenamiento del navegador (comportamiento por defecto de `supabase-js`); sin una CSP estricta, un XSS podría leerla. No se encontró un XSS explotable.
+
+### Evidencia local de RLS y planificación
+
+`EXPLAIN` sobre `public.tallas` con `role = authenticated` muestra la política como `Filter: current_app_role() = ANY ('{admin,manager,user}')`, es decir, dentro del filtro de filas. En una consulta directa sin RLS la función se evalúa como `One-Time Filter`. Con catálogos pequeños el coste es irrelevante; si el volumen crece, conviene medirlo antes de cambiar el diseño (DB-09 y PERF-06).
 
 ## 14. Variables de entorno
 
 Solo se documentan nombres y finalidad. **No se incluyen valores reales.**
 
-### Frontend (archivo `.env.local`, ignorado por Git)
+### Frontend (archivo local `.env`, ignorado por Git)
+
+Vite carga `.env`, `.env.local` y variantes según el modo. En este repositorio solo se usa un archivo local (`*.local` y `.env` están ignorados); **no existe `.env.example`**.
 
 ```env
 VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-| Variable | Uso |
-|---|---|
-| `VITE_SUPABASE_URL` | URL del proyecto de Supabase |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable; es la única clave que puede llegar al navegador |
+| Variable | Uso | Pública | Momento |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | URL del proyecto de Supabase; el cliente la usa para Auth, PostgREST y Edge Functions | Sí | Build (se incrusta en el bundle) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable; es la única clave que puede llegar al navegador | Sí | Build (se incrusta en el bundle) |
 
-Nunca debe usarse `service_role`, `sb_secret_*` ni ninguna clave privilegiada en variables `VITE_*`.
+Nunca debe usarse `service_role`, `sb_secret_*` ni ninguna clave privilegiada en variables `VITE_*`. Cualquier variable `VITE_*` acaba en el bundle: tratarla siempre como pública.
 
 ### Edge Function `admin-users`
 
-| Variable | Uso |
-|---|---|
-| `SUPABASE_URL` | URL del proyecto |
-| `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Clave publicable para validar el JWT |
-| `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor |
+| Variable | Uso | Pública | Momento |
+|---|---|---|---|
+| `SUPABASE_URL` | URL del proyecto | No | Ejecución (servidor) |
+| `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Clave publicable para validar el JWT | Sí (pero solo en servidor) | Ejecución (servidor) |
+| `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor | **No** | Ejecución (servidor) |
 
 Las claves secretas solo existen en el entorno de la Edge Function. Si faltan, la función responde `misconfigured` sin exponer valores.
+
+### GitHub Actions (nombres de secretos)
+
+| Secreto | Uso |
+|---|---|
+| `VITE_SUPABASE_URL` | Se inyecta en el build |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Se inyecta en el build |
+| `CLOUDFLARE_API_TOKEN` | Autenticación de Wrangler para desplegar |
+| `CLOUDFLARE_ACCOUNT_ID` | Cuenta de Cloudflare de destino |
+
+Los dos primeros son valores publicables (acaban en el bundle); los dos últimos son credenciales privadas y deben permanecer como secretos. En el workflow actual los cuatro se leen de `secrets`, aunque el mensaje de error los denomine «repository variable».
 
 ### Scripts de integración local
 
@@ -606,7 +692,8 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 - No versionar `.env`, `.env.local` ni archivos equivalentes.
 - No copiar credenciales de producción al entorno local.
 - No imprimir claves en logs, capturas o documentación.
-- Ampliar `.gitignore` para cubrir `.env.*` genéricos, no solo `.env` y `*.local`.
+- Ampliar `.gitignore` para cubrir `.env.*` genéricos (hoy solo cubre `.env` y `*.local`).
+- Rotar cualquier credencial que se haya compartido fuera de su almacén previsto, aunque se elimine del archivo.
 
 ## 15. Instalación y ejecución local
 
@@ -614,7 +701,7 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 
 - Node.js 22.x (verificado en esta auditoría con v22.22.3); `package.json` no declara `engines`.
 - npm 10.x (verificado con 10.9.8).
-- Docker para el stack local de Supabase (no se re-verificó su versión en esta auditoría).
+- Docker para el stack local de Supabase (stack activo verificado el 2026-12-12).
 - Supabase CLI 3.6.0 (declarada como devDependency).
 - Un proyecto de Supabase con Email habilitado y registro público deshabilitado para el entorno remoto.
 
@@ -622,11 +709,13 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 
 1. Clonar el repositorio y entrar en la carpeta del proyecto.
 2. Instalar dependencias con `npm ci` (el repositorio incluye `package-lock.json`).
-3. Crear un `.env.local` con los nombres de la sección 14 y los valores del stack local. No versionar ese archivo.
+3. Crear un `.env` con los nombres de la sección 14 y los valores del stack local. No versionar ese archivo.
 4. Arrancar Supabase local: `npx supabase start`.
 5. Aplicar las migraciones en local: `npx supabase db reset --local`. **Este comando borra y recrea la base de datos local**, no la remota.
 6. Arrancar la SPA: `npm run dev`.
-7. Ejecutar las pruebas: `npm run test:db`, `npm run test:functions:local` y `npm run test:catalogs:local`.
+7. Ejecutar las validaciones: `npm run lint`, `npx tsc -b`, `npm run build` y los scripts de la sección 16.
+
+No existe un script `typecheck` ni `test`. Las pruebas HTTP se niegan a ejecutarse contra un host remoto.
 
 ### Entorno local actual
 
@@ -662,12 +751,16 @@ Este archivo **no modifica** el proyecto remoto.
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 2540 módulos; JS 779,49 kB (gzip 220,15 kB); CSS 31,10 kB; aviso de chunk >500 kB |
+| Build | `npm run build` | **Correcto**; 2541 módulos; JS 779,60 kB (gzip 220,21 kB); CSS 30,96 kB (gzip 6,37 kB); aviso de chunk >500 kB; **sin sourcemaps** |
 | pgTAP | `npm run test:db` | `Files=9, Tests=328`, **328/328 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
 | Integración Tallas/Empresas/Tipos de prenda | `npm run test:catalogs:local` | **42/42 PASS** |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
-| Dependencias | `npm audit --json` | **0 vulnerabilidades** (269 dependencias) |
+| Dependencias | `npm audit --json`, `npm audit --omit=dev` | **0 vulnerabilidades** (269 dependencias) |
+| RLS y privilegios locales | `pg_policies`, `information_schema.role_table_grants`, `pg_proc`, `pg_class` | 21 políticas; RLS en 6 tablas sin `FORCE`; `anon` sin privilegios; `service_role` con CRUD local (incluido `DELETE`); 3 funciones con EXECUTE para `PUBLIC`/`anon` |
+| Plan RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` sobre la tabla; `current_app_role()` no se relee fuera del plan |
+| Contenido del bundle | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin claves; `sb_secret_` aparece solo como literal de detección de `supabase-js` |
+| Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits |
 | Prueba visual de la interfaz | — | **No realizada** |
 | Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
 
@@ -678,7 +771,7 @@ Los scripts de integración crean cuentas temporales y las eliminan al final. Co
 ### Entorno local
 
 - `npx supabase start`.
-- `npx supabase db reset --local` aplica las cuatro migraciones en orden.
+- `npx supabase db reset --local` aplica las seis migraciones en orden.
 - Las pruebas pgTAP y las integraciones HTTP se ejecutan contra `127.0.0.1:54321/54322`.
 
 ### Proyecto remoto
@@ -688,7 +781,7 @@ Requisitos que deben confirmarse **en el panel del proyecto remoto**, no en el r
 1. Email habilitado en Auth.
 2. Registro público deshabilitado (`disable_signup: true`).
 3. Migraciones aplicadas o scripts manuales ejecutados con autorización.
-4. `public.users`, `public.tallas`, `public.empresas` y `public.tipo_prenda` con sus políticas, triggers y RPC.
+4. `public.users`, `public.tallas`, `public.empresas`, `public.tipo_prenda`, `public.productos` y `public.producto_variantes` con sus políticas, triggers y RPC.
 5. Privilegios de `service_role` sobre `public.users` documentados y verificados.
 6. Edge Function `admin-users` desplegada con la versión revisada y `verify_jwt` activo.
 7. Bootstrap manual del primer Admin.
@@ -721,23 +814,78 @@ Procedimiento recomendado (manual y autorizado):
 
 **No se afirma que la base de datos remota esté actualizada.** La existencia de un archivo SQL en el repositorio no demuestra su ejecución remota.
 
-## 19. Despliegue e infraestructura
+## 19. Despliegue e infraestructura (Cloudflare Workers y GitHub Actions)
 
-- El repositorio **no incluye configuración de hosting** (`vercel.json`, `netlify.toml`, `_redirects`, `Dockerfile` ni workflows).
-- La SPA usa `BrowserRouter`, por lo que el hosting debe reescribir las rutas a `/index.html`. Sin esa regla, los enlaces profundos y las recargas pueden devolver 404.
-- No hay cabeceras de seguridad ni CSP definidas en el repositorio.
-- No hay CI/CD. Las verificaciones se ejecutan manualmente.
-- No hay una separación formal de entornos (desarrollo, pruebas, producción) documentada en el repositorio.
-- **No se ejecutó ningún despliegue** en esta auditoría. El procedimiento de despliegue de la SPA y de la Edge Function no está documentado en el repositorio; solo se conoce el uso de Supabase CLI como herramienta disponible.
+### Hosting: Cloudflare Workers (assets estáticos)
 
-Recomendaciones de despliegue (no ejecutadas):
+Configuración versionada en `wrangler.jsonc`:
 
-1. Verificar en modo lectura el estado remoto de migraciones, RLS, privilegios y Edge Functions.
-2. Aplicar las migraciones o snippets pendientes con autorización explícita.
-3. Desplegar `admin-users` con la versión revisada y `verify_jwt` activo.
-4. Definir hosting, rewrite SPA y cabeceras de seguridad.
-5. Añadir un workflow de CI que ejecute lint, typecheck, build, pruebas y `npm audit`.
-6. Documentar la separación de entornos y el bootstrap del primer Admin.
+```jsonc
+{
+  "name": "prismar-suite",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": "./dist/",
+    "not_found_handling": "single-page-application"
+  }
+}
+```
+
+Hechos verificados:
+
+- El Worker se llama `prismar-suite` y **solo sirve assets**: no hay script de Worker, bindings, KV, R2 ni Durable Objects.
+- `assets.directory` coincide con la salida real de Vite (`dist/`, comprobado tras `npm run build`).
+- `not_found_handling: "single-page-application"` resuelve el requisito de `BrowserRouter` (recarga y enlaces profundos devuelven la SPA).
+- El contenido publicado son `index.html`, `assets/index-*.js`, `assets/index-*.css`, `favicon.svg` e `icons.svg`. **No incluye** `.env`, `supabase/`, `node_modules/`, documentación ni sourcemaps.
+- `wrangler.jsonc` no contiene secretos ni variables de entorno.
+- No hay ningún dominio personalizado declarado en el repositorio. Si existe, se configuró desde el panel de Cloudflare y **no se verificó**.
+
+Según la documentación oficial de Cloudflare (Static Assets · Headers, actualizada el 2026-11-12), los assets se sirven con `Cache-Control: public, max-age=0, must-revalidate` y `ETag` por defecto, y es posible sobrescribir o añadir cabeceras con un archivo `_headers` en el directorio de assets.
+
+- **No existe `public/_headers`**, por lo que no se aplica ninguna cabecera de seguridad (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`).
+- Al publicarse desde `public/`, un archivo `_headers` se copiaría a `dist/` en cada build. Conviene verificar en el entorno desplegado que las cabeceras se aplican también a la respuesta del fallback SPA.
+- Los archivos de `/assets/` llevan hash de contenido, por lo que pueden cachearse de forma agresiva con `_headers`; hoy se revalidan en cada carga.
+
+### Despliegue automatizado: GitHub Actions
+
+Archivo `.github/workflows/deploy-cloudflare.yml`:
+
+| Elemento | Valor |
+|---|---|
+| Nombre | `Deploy PRISMAR SUITE to Cloudflare Workers` |
+| Eventos | `push` a `main` y `workflow_dispatch` |
+| Permisos | `contents: read` |
+| Concurrencia | `prismar-suite-production`, `cancel-in-progress: false` |
+| Runner y timeout | `ubuntu-latest`, 20 minutos |
+| Pasos | `actions/checkout@v6` → `actions/setup-node@v7` (Node 22, caché npm) → `npm ci` → `npm run lint` → `npm run typecheck --if-present` → verificación de `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` → `npm run build` → `cloudflare/wrangler-action@v4` con `wranglerVersion: 4.173.1` y `command: deploy` |
+| Secretos usados | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+
+Estado real y limitaciones del pipeline (verificado el 2026-12-12):
+
+1. **El workflow no está en `main`.** `git ls-tree main .github/workflows/` está vacío y `main` está 15 commits por detrás de `development`. Mientras no se fusione, **ningún push a `main` ejecuta este workflow**.
+2. **El paso de TypeScript no hace nada:** `package.json` no define `typecheck`, y `--if-present` convierte el paso en un no-op. La comprobación real ocurre en `npm run build` (`tsc -b && vite build`), que sí bloquea el despliegue si falla.
+3. **No se ejecutan pruebas ni `npm audit`.** Un error de lint o de compilación impide desplegar; un fallo funcional cubierto por pgTAP o por las integraciones locales, no.
+4. **No hay validación previa en pull requests** ni workflow de CI independiente: el único workflow es el de despliegue y solo reacciona a `main`.
+5. **Acciones fijadas por etiqueta mayor mutable** (`@v6`, `@v7`, `@v4`) en lugar de SHA completo. La acción que recibe `CLOUDFLARE_API_TOKEN` es de terceros, por lo que es la de mayor riesgo de cadena de suministro.
+6. **Sin GitHub Environment ni aprobación manual:** cualquier push a `main` o ejecución manual despliega a producción.
+7. **Sin trazabilidad explícita del despliegue:** el workflow no registra el SHA desplegado ni una versión del Worker (`wrangler versions`). El historial queda en los logs del run y en el panel de Cloudflare, que **no se verificó**.
+8. **La Edge Function `admin-users` no se despliega desde el pipeline.** Su publicación sigue siendo manual con Supabase CLI (`supabase functions deploy`), fuera del alcance de este repositorio.
+
+### Requisitos para el primer despliegue automatizado
+
+1. Fusionar `development` en `main` (15 commits) para que el workflow y `wrangler.jsonc` lleguen a la rama que dispara el despliegue.
+2. Configurar los cuatro secretos indicados en la sección 14.
+3. Confirmar que `VITE_SUPABASE_*` apuntan al proyecto de Supabase correcto: **se incrustan en el bundle**.
+4. Revisar el nombre del Worker (`prismar-suite`) para no sobrescribir otro Worker existente.
+5. Ejecutar el workflow y revisar el resultado del paso `wrangler deploy`.
+6. Validar la URL publicada: `curl -I` para cabeceras, recarga de una ruta interna (`/tallas`) y login.
+7. Definir el procedimiento de rollback (Cloudflare permite gestionar versiones del Worker, pero la estrategia no está documentada en el repositorio).
+
+Otros puntos de infraestructura:
+
+- No hay separación formal de entornos (desarrollo, pruebas, producción): un único Worker y un único proyecto de Supabase configurado a mano.
+- `.wrangler/tmp` es estado local del CLI, vacío y no versionado.
+- **No se ejecutó ningún despliegue en esta auditoría.** No se usó `wrangler deploy` ni se modificó la cuenta de Cloudflare.
 
 ## 20. Limitaciones actuales
 
@@ -761,12 +909,15 @@ Recomendaciones de despliegue (no ejecutadas):
 ### Seguridad y operación
 
 - CORS comodín en `admin-users`.
-- Sin CSP ni cabeceras de seguridad en el repositorio.
-- Los privilegios por defecto de `PUBLIC` no se revocan para `tipo_prenda_medidas_canonical`.
-- Las funciones trigger `enforce_last_admin` y `set_users_updated_at` conservan EXECUTE por defecto para roles de API; se recomienda revisarlo.
-- Sin CI/CD, sin pruebas de frontend y sin typecheck de las Edge Functions dentro de `tsc -b`.
+- Sin CSP ni cabeceras de seguridad: no existen en el repositorio y no se configuró `public/_headers` en Cloudflare.
+- Los privilegios por defecto de `PUBLIC` no se revocan para `tipo_prenda_medidas_canonical` (verificado en `pg_proc`).
+- Las funciones trigger `enforce_last_admin` y `set_users_updated_at` conservan EXECUTE por defecto para `PUBLIC`/`anon` (verificado en `pg_proc`); se recomienda revocarlo.
+- Sin pruebas de frontend ni E2E. El pipeline no ejecuta pruebas ni `npm audit`, y el paso `typecheck` es un no-op.
+- El workflow de despliegue no está en `main`, no valida pull requests y no usa GitHub Environments ni aprobación manual.
+- Acciones del workflow referenciadas por etiqueta mayor mutable, incluida la que recibe `CLOUDFLARE_API_TOKEN`.
 - Sin rate limiting propio ni WAF verificados.
 - Sin política de backups, retención o respuesta a incidentes documentada en el repositorio.
+- Sin estrategia de rollback documentada para el Worker.
 
 ### Funcionalidad
 
@@ -781,7 +932,8 @@ Recomendaciones de despliegue (no ejecutadas):
 
 - `"order"` puede quedar desordenado o con huecos si un Admin/Manager autorizado actualiza la columna directamente por API; no hay trigger de protección en UPDATE (DB-10).
 - No existe `.env.example` y, si faltan variables, `supabase.ts` lanza un error genérico que deja la aplicación en blanco.
-- Bundle único de 744,39 kB; sin división por rutas.
+- Bundle único de 779,60 kB (gzip 220,21 kB); sin división por rutas ni `React.lazy`.
+- Los archivos de `/assets/` se sirven con `Cache-Control: public, max-age=0, must-revalidate`; no se aprovecha el hash del nombre para cachearlos a largo plazo.
 - Catálogos y usuarios se cargan completos, sin paginación; la búsqueda es local.
 - Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico; `public.users` sí mantiene `updated_at`.
 - El adaptador Zod–React Hook Form es propio y solo interpreta el primer segmento de la ruta de error; los arrays anidados se manejan de forma específica en Tipos de prenda.
@@ -807,6 +959,8 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 | `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS, orden, protecciones y Productos |
 | `supabase/tests/edge/*` | Integraciones locales de `admin-users`, catálogos y Productos |
 | `supabase/config.toml` | Configuración local de Supabase |
+| `wrangler.jsonc` | Configuración del Worker de Cloudflare (assets de `dist/` y fallback SPA) |
+| `.github/workflows/deploy-cloudflare.yml` | Pipeline de lint, build y despliegue |
 | `src/features/auth/*` | Sesión, perfil, roles y guardias |
 | `src/features/users/*` | Módulo Gestionar usuarios |
 | `src/features/tallas/*` | Módulo Tallas |
@@ -822,4 +976,4 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
 
-Última revisión documental: **2026-12-12**. Rama `development`, base `5b2090c`; módulo Productos implementado en el árbol de trabajo sin commit y validado solo en local.
+Última revisión documental: **2026-12-12**. Rama `development`, HEAD `602de92`, árbol de trabajo sin cambios pendientes. La auditoría abarcó código, migraciones y RLS locales, Edge Function, dependencias, `wrangler.jsonc`, workflow de GitHub Actions, `.gitignore`, historial de secretos, bundle de producción y validaciones locales (lint, TypeScript, build, 328 pgTAP y las tres integraciones HTTP). No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.
