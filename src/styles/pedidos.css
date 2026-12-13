@@ -1,0 +1,672 @@
+/* ---------------------------------------------------------
+   Módulo Pedidos · listado, filtros y formulario
+   Reutiliza tokens, botones, tarjetas, campos y modales existentes.
+   --------------------------------------------------------- */
+
+.pedidos-panel {
+    min-width: 0;
+}
+
+.pedidos-toolbar {
+    row-gap: var(--sp-2);
+}
+
+.pedidos-toolbar .toolbar__search {
+    flex: 1 1 300px;
+}
+
+/* Filtros segmentados ------------------------------------------------------ */
+.pedidos-filtros {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface-2);
+}
+
+.pedidos-filtro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pedidos-filtro:hover:not(.is-active) {
+    color: var(--ink);
+}
+
+.pedidos-filtro.is-active {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
+}
+
+.pedidos-filtro:focus-visible {
+    outline-offset: 1px;
+}
+
+.pedidos-filtro__count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background-color: var(--surface-2);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.pedidos-filtro.is-active .pedidos-filtro__count {
+    background-color: var(--surface-2);
+    color: var(--ink-2);
+}
+
+/* Listado ----------------------------------------------------------------- */
+.pedidos-table {
+    min-width: 0;
+}
+
+.pedidos-table__head,
+.pedido-row {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.35fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(72px, 0.55fr)
+        92px
+        128px;
+    align-items: center;
+    gap: var(--sp-3);
+}
+
+.pedidos-table__head {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--surface);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.pedidos-table__head .is-num {
+    text-align: right;
+}
+
+.pedidos-table__head .is-actions {
+    text-align: right;
+}
+
+.pedidos-list {
+    list-style: none;
+}
+
+.pedido-row {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.pedido-row:last-child {
+    border-bottom: none;
+}
+
+.pedido-row:hover {
+    background-color: #fafafa;
+}
+
+.pedido-row__cliente {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.pedido-row__nombre {
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.pedido-row__telefono {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.pedido-row__entrega {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.pedido-row__fecha {
+    color: var(--ink-2);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.pedido-tiempo {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+
+.pedido-tiempo--neutral {
+    color: var(--ink-4);
+}
+
+.pedido-tiempo--soon {
+    color: var(--success-ink);
+}
+
+.pedido-tiempo--urgent {
+    color: var(--danger);
+}
+
+.pedido-row__empresa {
+    min-width: 0;
+}
+
+.pedido-row__empresa-nombre {
+    color: var(--ink-2);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.pedido-row__vacio {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.pedido-row__total {
+    color: var(--ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.pedido-row__estado {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.pedido-row__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    min-width: 0;
+}
+
+/* Requisito: 8 px inmediatamente a la izquierda del menú en escritorio. */
+.pedido-row__numero {
+    color: var(--ink-4);
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Paginación -------------------------------------------------------------- */
+.pedidos-paginacion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+    padding: 9px 14px;
+    border-top: 1px solid var(--line);
+    background-color: var(--surface);
+}
+
+.pedidos-paginacion__meta {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.pedidos-paginacion__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+}
+
+.pedidos-paginacion__page {
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Estados de carga y error ------------------------------------------------ */
+.pedidos-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--sp-3);
+}
+
+.pedidos-skeleton__row {
+    display: block;
+    height: 44px;
+}
+
+.pedidos-feedback {
+    padding: var(--sp-4);
+}
+
+/* Formulario de pedido ---------------------------------------------------- */
+.pedido-form-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: var(--sp-4);
+}
+
+.pedido-form-skeleton__row {
+    display: block;
+    height: 38px;
+}
+
+.pedido-form-skeleton__block {
+    display: block;
+    height: 140px;
+}
+
+.pedido-items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.pedido-items__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+}
+
+.pedido-items__head > div {
+    flex: 1 1 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.pedido-items__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pedido-items__empty {
+    padding: 9px 10px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-sm);
+    color: var(--ink-4);
+    font-size: 11.5px;
+}
+
+.pedido-item {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface);
+}
+
+.pedido-item.has-error {
+    border-color: var(--danger);
+}
+
+.pedido-item__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-3);
+}
+
+.pedido-item__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.pedido-item__name {
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.pedido-item__meta {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+
+.pedido-item__remove {
+    flex-shrink: 0;
+    color: var(--ink-4);
+}
+
+.pedido-item__remove:hover:not(:disabled) {
+    background-color: var(--danger-surface);
+    color: var(--danger);
+}
+
+.pedido-item__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
+    align-items: end;
+    gap: 10px var(--sp-4);
+}
+
+.pedido-item__field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pedido-item__label {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.pedido-item__hint {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.pedido-item__check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 38px;
+    padding-bottom: 1px;
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+}
+
+.pedido-item__check input,
+.pedido-entregado__control input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.pedido-item__medidas {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+}
+
+.pedido-medidas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px var(--sp-3);
+}
+
+.pedido-medida {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pedido-medida__name {
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+}
+
+.pedido-item__sin-medidas {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+}
+
+.pedido-resumen {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.pedido-entregado {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pedido-entregado__control {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--ink-2);
+    font-weight: 500;
+}
+
+.pedido-total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    margin-left: auto;
+}
+
+.pedido-total__label {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.pedido-total__value {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Adaptación a pantallas pequeñas ----------------------------------------- */
+@media (max-width: 900px) {
+    .pedidos-table__head,
+    .pedido-row {
+        grid-template-columns:
+            minmax(0, 1.3fr)
+            minmax(0, 1fr)
+            minmax(0, 1fr)
+            minmax(64px, 0.5fr)
+            84px
+            112px;
+    }
+}
+
+@media (max-width: 767px) {
+    .pedidos-toolbar {
+        padding: 10px 12px;
+    }
+
+    .pedidos-filtros {
+        flex: 1 1 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .pedidos-filtro {
+        justify-content: center;
+        padding: 0 6px;
+        font-size: var(--fs-xs);
+    }
+
+    .pedidos-filtro__count {
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+    }
+
+    .pedidos-table__head {
+        display: none;
+    }
+
+    .pedido-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            'cliente actions'
+            'entrega actions'
+            'empresa empresa'
+            'total estado';
+        align-items: start;
+        gap: 3px var(--sp-3);
+        padding: 11px 12px;
+    }
+
+    .pedido-row__cliente {
+        grid-area: cliente;
+    }
+
+    .pedido-row__entrega {
+        grid-area: entrega;
+        flex-direction: row;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 2px 8px;
+    }
+
+    .pedido-row__empresa {
+        grid-area: empresa;
+        margin-top: 3px;
+    }
+
+    .pedido-row__total {
+        grid-area: total;
+        align-self: center;
+        text-align: left;
+    }
+
+    .pedido-row__estado {
+        grid-area: estado;
+        justify-content: flex-end;
+        align-self: center;
+    }
+
+    .pedido-row__actions {
+        grid-area: actions;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+    }
+
+    /* El número queda justo debajo del botón de tres puntos, alineado a la derecha. */
+    .pedido-row__actions .row-actions {
+        order: 1;
+    }
+
+    .pedido-row__numero {
+        order: 2;
+        font-size: 8px;
+    }
+
+    .pedidos-paginacion {
+        padding: 10px 12px;
+    }
+
+    .pedidos-paginacion__meta {
+        order: 2;
+    }
+
+    .pedidos-paginacion__controls {
+        flex: 1 1 100%;
+        justify-content: space-between;
+        order: 1;
+    }
+
+    .pedidos-feedback {
+        padding: var(--sp-3);
+    }
+
+    .pedido-item__fields {
+        grid-template-columns: 1fr;
+        align-items: start;
+    }
+
+    .pedido-item__check {
+        min-height: 28px;
+    }
+
+    .pedido-resumen {
+        gap: var(--sp-3);
+    }
+
+    .pedido-total {
+        width: 100%;
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-left: 0;
+        padding-top: 8px;
+        border-top: 1px dashed var(--line);
+    }
+}
+
+@media (max-width: 420px) {
+    .pedidos-filtro {
+        gap: 4px;
+        padding: 0 4px;
+    }
+
+    .pedidos-filtro__count {
+        display: none;
+    }
+
+    .pedido-item {
+        padding: 9px 10px;
+    }
+}

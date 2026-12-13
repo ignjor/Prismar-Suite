@@ -921,6 +921,57 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 1. Revisar visualmente los modales largos (Tipos de prenda con 10 medidas y Productos con muchas variantes) en escritorio, tablet y móvil.
 2. Revisar y aplicar `20261213000400_limit_tipo_prenda_medidas.sql` en el SQL Editor remoto con autorización explícita, después de comprobar los datos existentes.
 
+## 26.5 Modulo Pedidos (implementacion local, 2026-12-13)
+
+### 26.5.1 Alcance implementado
+
+- Tablas `public.pedidos` y `public.pedido_items` en `supabase/migrations/20261213000500_create_pedidos_secure.sql`, aplicadas **solo en local**.
+- `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START 100001, INCREMENT 1, MINVALUE 100001, NO CYCLE)`, unico, no nulo e inmutable. Sin `MAX()+1`, sin `setval` y sin reinicios.
+- Copias historicas independientes del catalogo (sin FK a productos, variantes, tallas, tipo de prenda ni empresas) y `ON DELETE CASCADE` desde el pedido.
+- RPC `create_pedido_with_items`, `update_pedido_with_items`, `set_pedido_activo` y `delete_pedido` (`SECURITY DEFINER`, `search_path = ''`, rol explicito). `authenticated` solo conserva `SELECT`; las escrituras directas devuelven `42501`.
+- RPC de lectura `list_pedidos` (busqueda, categoria, orden, paginacion y `SUM` agregado) y `pedidos_resumen`.
+- Triggers de normalizacion, fechas, proteccion del numero, bloqueo de pedidos entregados e invariantes diferidos.
+- UI `/pedidos`: listado responsive, busqueda con debounce, cuatro filtros con contadores, paginacion de 25, modal de alta/edicion, selector de productos/variantes, medidas dinamicas, total, entrega, desactivar/reactivar y eliminar solo Admin. «Ver pedido» aparece deshabilitado.
+- Fecha de Santiago con `Intl.DateTimeFormat` + `date-fns`; telefono E.164 con `libphonenumber-js`.
+
+### 26.5.2 Hallazgos y pendientes
+
+| ID | Prioridad | Estado | Descripcion |
+|---|---|---|---|
+| PED-01 | Alta | Pendiente | La migracion de Pedidos **no se aplico en remoto**. Debe revisarse y aplicarse con autorizacion expresa antes de usar el modulo en produccion. |
+| PED-02 | Media | Por verificar | El listado `/pedidos` se reviso visualmente en 1440, 768 y 390 px con una sesion local temporal. El modal de alta/edicion no se capturo y no hay pruebas E2E ni de frontend. |
+| PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. |
+| PED-04 | Baja | Implementado | La busqueda textual usa `ILIKE` con comodines escapados y sin indice trigram. Es aceptable para el volumen actual; medir antes de anadir `pg_trgm`. |
+| PED-05 | Informativa | Esperado | La secuencia avanza aunque una transaccion falle o un pedido se elimine. Los huecos son intencionales y no se corrigen. |
+| PED-06 | Media | Fuera del alcance | No existe vista de detalle del pedido; «Ver pedido» queda visible y deshabilitado, sin aparentar funcionar. |
+| PED-07 | Informativa | Implementado | `SECURITY DEFINER` se uso unicamente para que las lineas se gestionen por operaciones controladas; las funciones validan rol, usan `search_path = ''` y no conceden EXECUTE a `anon` ni a `PUBLIC`. |
+| PED-08 | Baja | Fuera del alcance | No hay tabla de clientes independiente ni historial de clientes; el nombre y el telefono viven en el pedido. |
+| PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(pedido_items.precio)`. |
+
+### 26.5.3 Verificaciones ejecutadas (2026-12-13)
+
+| Verificacion | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (3492 modulos; JS 997,75 kB; CSS 39,80 kB) |
+| `npm run test:db` | **479/479 PASS** (10 archivos) |
+| `npm run test:pedidos:local` | **62/62 PASS** |
+| `npm run test:productos:local` | 37/37 PASS |
+| `npm run test:catalogs:local` | 42/42 PASS |
+| `npm run test:functions:local` | 41/41 PASS |
+| `npm audit` | 0 vulnerabilidades (398 dependencias) |
+| `supabase db reset --local` | Aplico las 7 migraciones; solo local |
+| Revision visual | Login y listado `/pedidos` en 1440, 768 y 390 px; modal no capturado |
+| Operaciones remotas | **Ninguna** |
+
+### 26.5.4 Pruebas recomendadas antes de produccion
+
+1. Aplicar la migracion en el proyecto remoto con autorizacion y verificar RLS/privilegios con cuentas Admin, Manager y User reales.
+2. Probar el modal de alta/edicion en escritorio y movil, incluida la captura del telefono, las medidas y la entrega.
+3. Validar la busqueda y la paginacion con un volumen realista de pedidos.
+4. Medir el impacto del bundle antes de decidir code splitting.
+
 ## 26. Historial de auditorías y cambios
 
 ### 26.1 Registro

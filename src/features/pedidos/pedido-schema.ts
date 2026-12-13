@@ -1,0 +1,237 @@
+import { isValid, parseISO } from 'date-fns'
+import { z } from 'zod'
+
+import { isPhoneValid } from './pedido-utils'
+
+export const PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH = 120
+export const PEDIDO_MEDIDA_MAX_LENGTH = 60
+export const PEDIDO_MEDIDAS_MAX = 10
+export const PEDIDO_PRECIO_MAX = 999_999_999_999
+export const PEDIDOS_PAGE_SIZE = 25
+
+export type MedidaFormValue = {
+  nombre: string
+  valor: string
+}
+
+export type PedidoItemFormValue = {
+  /** Presente solo en líneas ya guardadas. */
+  itemId?: string
+  /** Presentes solo en líneas nuevas. */
+  productoId: string
+  varianteId: string
+  nombre: string
+  tipoPrenda: string
+  empresa: string
+  talla: string
+  precio: string
+  completo: boolean
+  medidas: MedidaFormValue[]
+}
+
+const fechaCalendarioValida = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+
+  return isValid(parseISO(value))
+}
+
+const itemSchema = z.object({
+  itemId: z.string().optional(),
+  productoId: z.string(),
+  varianteId: z.string(),
+  nombre: z.string(),
+  tipoPrenda: z.string(),
+  empresa: z.string(),
+  talla: z.string(),
+  precio: z
+    .string()
+    .trim()
+    .min(1, 'Ingresa el precio de esta prenda.')
+    .regex(/^\d+$/, 'Ingresa solo números enteros, sin puntos ni decimales.')
+    .refine((value) => Number(value) <= PEDIDO_PRECIO_MAX, 'El precio supera el máximo permitido.'),
+  completo: z.boolean(),
+  medidas: z.array(
+    z.object({
+      nombre: z.string(),
+      valor: z.string(),
+    }),
+  ),
+})
+
+export const pedidoSchema = z
+  .object({
+    nombreCliente: z
+      .string()
+      .trim()
+      .min(1, 'Ingresa el nombre del cliente.')
+      .max(
+        PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH,
+        `Usa como máximo ${PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH} caracteres.`,
+      ),
+    telefonoCliente: z
+      .string()
+      .trim()
+      .min(1, 'Ingresa el teléfono del cliente.')
+      .refine(isPhoneValid, 'Ingresa un teléfono válido; puedes escribir un número de Chile o uno internacional.'),
+    fechaEntrega: z
+      .string()
+      .trim()
+      .min(1, 'Selecciona la fecha de entrega.')
+      .refine(fechaCalendarioValida, 'Selecciona una fecha de entrega válida.'),
+    empresaId: z.string(),
+    entregado: z.boolean(),
+    items: z.array(itemSchema).min(1, 'Agrega al menos un producto al pedido.'),
+  })
+  .superRefine((values, ctx) => {
+    values.items.forEach((item, index) => {
+      if (!item.itemId && (!item.productoId || !item.varianteId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'productoId'],
+          message: 'Selecciona un producto y su talla.',
+        })
+      }
+
+      if (item.medidas.length > PEDIDO_MEDIDAS_MAX) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'medidas'],
+          message: `Un producto admite como máximo ${PEDIDO_MEDIDAS_MAX} medidas.`,
+        })
+      }
+
+      const nombres = new Set<string>()
+
+      item.medidas.forEach((medida, medidaIndex) => {
+        const nombre = medida.nombre.trim().toUpperCase()
+        const valor = medida.valor.trim()
+
+        if (!nombre) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', index, 'medidas', medidaIndex, 'nombre'],
+            message: 'La medida necesita un nombre.',
+          })
+          return
+        }
+
+        if (nombre.length > PEDIDO_MEDIDA_MAX_LENGTH) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', index, 'medidas', medidaIndex, 'nombre'],
+            message: `El nombre de la medida admite como máximo ${PEDIDO_MEDIDA_MAX_LENGTH} caracteres.`,
+          })
+          return
+        }
+
+        if (nombres.has(nombre)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', index, 'medidas', medidaIndex, 'nombre'],
+            message: 'Esta medida está repetida.',
+          })
+          return
+        }
+
+        nombres.add(nombre)
+
+        if (!valor) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', index, 'medidas', medidaIndex, 'valor'],
+            message: 'Ingresa el valor de la medida o quita la medida.',
+          })
+          return
+        }
+
+        if (valor.length > PEDIDO_MEDIDA_MAX_LENGTH) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', index, 'medidas', medidaIndex, 'valor'],
+            message: `El valor admite como máximo ${PEDIDO_MEDIDA_MAX_LENGTH} caracteres.`,
+          })
+        }
+      })
+
+      if (!/^\d+$/.test(item.precio.trim())) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'precio'],
+          message: 'El precio debe ser un entero mayor o igual a 0.',
+        })
+      }
+    })
+
+    if (values.entregado && values.items.some((item) => !item.completo)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['entregado'],
+        message: 'No puedes entregar el pedido mientras haya productos incompletos.',
+      })
+    }
+  })
+
+export type PedidoFormValues = z.infer<typeof pedidoSchema>
+export type PedidoItemFormValues = PedidoFormValues['items'][number]
+
+/** Índices de líneas inválidas para resaltarlas cuando falla la validación. */
+export function findItemErrorIndexes(items: PedidoItemFormValue[]): Set<number> {
+  const invalidas = new Set<number>()
+
+  items.forEach((item, index) => {
+    if (!item.itemId && (!item.productoId || !item.varianteId)) {
+      invalidas.add(index)
+      return
+    }
+
+    if (!/^\d+$/.test(item.precio.trim()) || Number(item.precio) > PEDIDO_PRECIO_MAX) {
+      invalidas.add(index)
+      return
+    }
+
+    const nombres = new Set<string>()
+    const medidasInvalidas =
+      item.medidas.length > PEDIDO_MEDIDAS_MAX ||
+      item.medidas.some((medida) => {
+        const nombre = medida.nombre.trim().toUpperCase()
+
+        if (!nombre || nombre.length > PEDIDO_MEDIDA_MAX_LENGTH) return true
+        if (nombres.has(nombre)) return true
+
+        nombres.add(nombre)
+
+        const valor = medida.valor.trim()
+
+        return !valor || valor.length > PEDIDO_MEDIDA_MAX_LENGTH
+      })
+
+    if (medidasInvalidas) invalidas.add(index)
+  })
+
+  return invalidas
+}
+
+export function toPrecio(value: string): number {
+  return Number(value.trim())
+}
+
+export function toPrecioTotal(items: PedidoItemFormValue[]): number {
+  return items.reduce((total, item) => {
+    const precio = Number(item.precio.trim())
+
+    return Number.isFinite(precio) ? total + precio : total
+  }, 0)
+}
+
+export function toMedidasRecord(medidas: MedidaFormValue[]): Record<string, string> {
+  const resultado: Record<string, string> = {}
+
+  for (const medida of medidas) {
+    const nombre = medida.nombre.trim().toUpperCase()
+    const valor = medida.valor.trim()
+
+    if (nombre && valor) resultado[nombre] = valor
+  }
+
+  return resultado
+}

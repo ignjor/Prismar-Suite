@@ -1,0 +1,345 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+
+import { supabase } from '../../lib/supabase'
+import type { Json } from '../../types/database'
+
+export type PedidoCategoria = 'activos' | 'atrasados' | 'entregados' | 'inactivos'
+
+export type PedidoResumen = {
+  activos: number
+  atrasados: number
+  entregados: number
+  inactivos: number
+}
+
+/** Fila mínima del listado: no incluye productos ni medidas. */
+export type PedidoListado = {
+  id: string
+  numeroPedido: number
+  nombreCliente: string
+  telefonoCliente: string
+  fechaEntrega: string
+  entregado: boolean
+  activo: boolean
+  empresaNombre: string | null
+  total: number
+}
+
+export type PedidosPagina = {
+  pedidos: PedidoListado[]
+  total: number
+}
+
+/** Copia histórica de un producto dentro del pedido. */
+export type PedidoItem = {
+  id: string
+  nombre: string
+  tipoPrenda: string | null
+  medidas: Record<string, string>
+  empresa: string | null
+  talla: string
+  precio: number
+  completo: boolean
+}
+
+export type PedidoDetalle = {
+  id: string
+  numeroPedido: number
+  nombreCliente: string
+  telefonoCliente: string
+  fechaEntrega: string
+  entregado: boolean
+  activo: boolean
+  empresaId: string | null
+  items: PedidoItem[]
+}
+
+export type PedidoItemInput = {
+  /** Presente solo en líneas ya guardadas. */
+  id?: string
+  /** Presentes solo en líneas nuevas agregadas desde el catálogo. */
+  productoId?: string
+  varianteId?: string
+  medidas: Record<string, string>
+  precio: number
+  completo: boolean
+}
+
+export type PedidoInput = {
+  nombreCliente: string
+  telefonoCliente: string
+  fechaEntrega: string
+  empresaId: string | null
+  entregado: boolean
+  items: PedidoItemInput[]
+}
+
+export type PedidosQueryParams = {
+  categoria: PedidoCategoria
+  busqueda: string
+  fechaReferencia: string
+  page: number
+  pageSize: number
+}
+
+const PEDIDO_COLUMNS =
+  'id, numero_pedido, nombre_cliente, telefono_cliente, fecha_entrega, entregado, activo, empresa_id'
+
+const ITEM_COLUMNS = 'id, nombre, tipo_prenda, medidas, empresa, talla, precio, completo'
+
+type ErrorScope = 'load' | 'create' | 'update' | 'status' | 'delete' | 'list'
+
+const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
+  load: 'No se pudo cargar el pedido.',
+  create: 'No se pudo crear el pedido.',
+  update: 'No se pudo actualizar el pedido.',
+  status: 'No se pudo cambiar el estado del pedido.',
+  delete: 'No se pudo eliminar el pedido.',
+  list: 'No se pudieron cargar los pedidos.',
+}
+
+function describePedidosError(error: PostgrestError, scope: ErrorScope): string {
+  if (error.code === '23514') {
+    if (/entregar.*incomplet|incomplet/i.test(error.message)) {
+      return 'No puedes entregar un pedido con productos incompletos. Marca todos los productos como completos.'
+    }
+
+    if (/al menos un producto|conservar al menos/i.test(error.message)) {
+      return 'El pedido debe tener al menos un producto.'
+    }
+
+    if (/tel[eé]fono/i.test(error.message)) {
+      return 'El teléfono debe ser un número válido en formato internacional.'
+    }
+
+    if (/medida/i.test(error.message)) {
+      return 'Revisa las medidas: no pueden superar 10, estar vacías ni repetirse.'
+    }
+
+    if (/precio/i.test(error.message)) {
+      return 'El precio de cada producto debe ser un entero mayor o igual a 0.'
+    }
+
+    if (/ya no puede modificarse|no puede reabrirse/i.test(error.message)) {
+      return 'El pedido ya fue entregado y no puede modificarse.'
+    }
+
+    if (/producto o la talla/i.test(error.message)) {
+      return 'El producto o la talla seleccionada ya no está disponible. Actualiza la página.'
+    }
+
+    return 'Revisa los datos del pedido antes de guardarlo.'
+  }
+
+  if (error.code === '23505') {
+    if (/medida/i.test(error.message)) {
+      return 'No puedes repetir la misma medida después de normalizarla.'
+    }
+
+    return 'Ya existe un registro con esos datos.'
+  }
+
+  if (error.code === '23503') {
+    return 'La empresa seleccionada ya no existe. Actualiza la página e inténtalo de nuevo.'
+  }
+
+  if (error.code === '42501') {
+    if (/eliminar pedidos/i.test(error.message)) {
+      return 'Solo un administrador puede eliminar pedidos.'
+    }
+
+    return 'No tienes permisos para realizar esta operación.'
+  }
+
+  if (error.code === '22023') {
+    if (/no pertenece a este pedido/i.test(error.message)) {
+      return 'Una de las líneas ya no pertenece a este pedido. Actualiza la página.'
+    }
+
+    return 'Los datos enviados no son válidos.'
+  }
+
+  if (error.code === 'P0002') {
+    return 'El pedido ya no existe. Actualiza la lista.'
+  }
+
+  if (error.code === 'PGRST202') {
+    return 'La función de pedidos no está disponible. Aplica la migración pendiente.'
+  }
+
+  if (error.code === 'PGRST205' || error.code === '42P01') {
+    return 'La tabla de pedidos no está disponible en la base de datos.'
+  }
+
+  if (error.code === 'PGRST301') {
+    return 'Tu sesión expiró. Vuelve a iniciar sesión.'
+  }
+
+  if (/failed to fetch|networkerror|fetch failed/i.test(error.message)) {
+    return 'No se pudo conectar con la base de datos.'
+  }
+
+  return FALLBACK_MESSAGES[scope]
+}
+
+function medidasToRecord(value: Json): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+
+  const medidas: Record<string, string> = {}
+
+  for (const [clave, valor] of Object.entries(value)) {
+    if (typeof valor === 'string') medidas[clave] = valor
+  }
+
+  return medidas
+}
+
+function toItemsPayload(items: PedidoItemInput[]): Json {
+  return items.map((item) => {
+    const payload: Record<string, Json> = {
+      medidas: item.medidas,
+      precio: item.precio,
+      completo: item.completo,
+    }
+
+    if (item.id) {
+      payload.id = item.id
+    } else {
+      payload.producto_id = item.productoId ?? null
+      payload.variante_id = item.varianteId ?? null
+    }
+
+    return payload
+  })
+}
+
+export async function fetchPedidos(params: PedidosQueryParams): Promise<PedidosPagina> {
+  const { data, error } = await supabase.rpc('list_pedidos', {
+    p_categoria: params.categoria,
+    p_busqueda: params.busqueda,
+    p_fecha_referencia: params.fechaReferencia,
+    p_page: params.page,
+    p_page_size: params.pageSize,
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'list'))
+
+  const rows = data ?? []
+
+  return {
+    pedidos: rows.map((row) => ({
+      id: row.id,
+      numeroPedido: Number(row.numero_pedido),
+      nombreCliente: row.nombre_cliente,
+      telefonoCliente: row.telefono_cliente,
+      fechaEntrega: row.fecha_entrega,
+      entregado: row.entregado,
+      activo: row.activo,
+      empresaNombre: row.empresa_nombre,
+      total: Number(row.total),
+    })),
+    total: rows.length > 0 ? Number(rows[0].total_count) : 0,
+  }
+}
+
+export async function fetchPedidosResumen(fechaReferencia: string): Promise<PedidoResumen> {
+  const { data, error } = await supabase.rpc('pedidos_resumen', {
+    p_fecha_referencia: fechaReferencia,
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'list'))
+
+  const row = data?.[0]
+
+  return {
+    activos: Number(row?.activos ?? 0),
+    atrasados: Number(row?.atrasados ?? 0),
+    entregados: Number(row?.entregados ?? 0),
+    inactivos: Number(row?.inactivos ?? 0),
+  }
+}
+
+export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetalle> {
+  const [pedidoResult, itemsResult] = await Promise.all([
+    supabase.from('pedidos').select(PEDIDO_COLUMNS).eq('id', pedidoId).maybeSingle(),
+    supabase
+      .from('pedido_items')
+      .select(ITEM_COLUMNS)
+      .eq('pedido_id', pedidoId)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true }),
+  ])
+
+  if (pedidoResult.error) throw new Error(describePedidosError(pedidoResult.error, 'load'))
+  if (itemsResult.error) throw new Error(describePedidosError(itemsResult.error, 'load'))
+  if (!pedidoResult.data) throw new Error('El pedido ya no existe. Actualiza la lista.')
+
+  const pedido = pedidoResult.data
+
+  return {
+    id: pedido.id,
+    numeroPedido: Number(pedido.numero_pedido),
+    nombreCliente: pedido.nombre_cliente,
+    telefonoCliente: pedido.telefono_cliente,
+    fechaEntrega: pedido.fecha_entrega,
+    entregado: pedido.entregado,
+    activo: pedido.activo,
+    empresaId: pedido.empresa_id,
+    items: (itemsResult.data ?? []).map((item) => ({
+      id: item.id,
+      nombre: item.nombre,
+      tipoPrenda: item.tipo_prenda,
+      medidas: medidasToRecord(item.medidas),
+      empresa: item.empresa,
+      talla: item.talla,
+      precio: Number(item.precio),
+      completo: item.completo,
+    })),
+  }
+}
+
+export async function createPedido(input: PedidoInput): Promise<string> {
+  const { data, error } = await supabase.rpc('create_pedido_with_items', {
+    p_nombre_cliente: input.nombreCliente,
+    p_telefono_cliente: input.telefonoCliente,
+    p_fecha_entrega: input.fechaEntrega,
+    p_empresa_id: input.empresaId,
+    p_entregado: input.entregado,
+    p_items: toItemsPayload(input.items),
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'create'))
+
+  if (!data) throw new Error('No se pudo crear el pedido. Inténtalo nuevamente.')
+
+  return data
+}
+
+export async function updatePedido(pedidoId: string, input: PedidoInput): Promise<void> {
+  const { error } = await supabase.rpc('update_pedido_with_items', {
+    p_pedido_id: pedidoId,
+    p_nombre_cliente: input.nombreCliente,
+    p_telefono_cliente: input.telefonoCliente,
+    p_fecha_entrega: input.fechaEntrega,
+    p_empresa_id: input.empresaId,
+    p_entregado: input.entregado,
+    p_items: toItemsPayload(input.items),
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'update'))
+}
+
+export async function setPedidoActivo(pedidoId: string, activo: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_pedido_activo', {
+    p_pedido_id: pedidoId,
+    p_activo: activo,
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'status'))
+}
+
+export async function deletePedido(pedidoId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_pedido', { p_pedido_id: pedidoId })
+
+  if (error) throw new Error(describePedidosError(error, 'delete'))
+}
