@@ -135,9 +135,15 @@
 }
 
 .shell__container {
+    flex: 1;
     width: 100%;
     padding-top: 26px;
     padding-bottom: 40px;
+}
+
+.shell__footer {
+    padding: 16px var(--content-gutter) 22px;
+    border-top: 1px solid var(--line);
 }
 
 .shell__topbar,
@@ -267,5 +273,9 @@
     .shell__container {
         padding-top: 20px;
         padding-bottom: 32px;
+    }
+
+    .shell__footer {
+        padding: 14px var(--content-gutter) 18px;
     }
 }
