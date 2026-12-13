@@ -47,7 +47,7 @@ export function LoginPage() {
   return (
     <main className="login">
       <section className="login__card">
-        <DressIcon size={40} strokeWidth={1.3} className="login__brand-icon" />
+        <DressIcon size={40} strokeWidth={1.2} className="login__brand-icon" />
         <p className="login__brand">Prismar Suite </p>
         <p className="field__label">de Prismar Confecciones</p>
 
@@ -112,6 +112,8 @@ export function LoginPage() {
           </button>
         </form>
       </section>
+      <p className="field__label">Herramienta de uso interno exclusivo, Propiedad de Prismar Confecciones</p>
+      <p className="field__label">Desarrollado por Ignacio Jorquera | Correo de contacto :  </p>
     </main>
   )
 }
