@@ -15,7 +15,6 @@ import {
   useCreatePedido,
   useDeletePedido,
   usePedidosQuery,
-  usePedidosResumenQuery,
   useSetPedidoActivo,
   useUpdatePedido,
 } from './use-pedidos'
@@ -72,7 +71,6 @@ export function PedidosPage() {
     page,
     pageSize: PEDIDOS_PAGE_SIZE,
   })
-  const resumenQuery = usePedidosResumenQuery(userId, hoy)
 
   const createMutation = useCreatePedido(userId)
   const updateMutation = useUpdatePedido(userId)
@@ -83,14 +81,6 @@ export function PedidosPage() {
   const pedidos = snapshot?.pedidos ?? []
   const total = snapshot?.total ?? 0
   const totalPaginas = Math.max(1, Math.ceil(total / PEDIDOS_PAGE_SIZE))
-  const resumen = resumenQuery.data
-
-  const contadores: Record<PedidoCategoria, number | null> = {
-    activos: resumen?.activos ?? null,
-    atrasados: resumen?.atrasados ?? null,
-    entregados: resumen?.entregados ?? null,
-    inactivos: resumen?.inactivos ?? null,
-  }
 
   const isSaving = createMutation.isPending || updateMutation.isPending
   const isBusy =
@@ -333,12 +323,11 @@ export function PedidosPage() {
               }
             >
               {CATEGORIAS.map((item) => {
-                const contador = contadores[item.value]
 
                 return (
                   <option key={item.value} value={item.value}>
                     {item.label}
-                    {contador !== null ? ` (${contador})` : ''}
+  
                   </option>
                 )
               })}
