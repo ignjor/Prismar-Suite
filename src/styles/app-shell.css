@@ -19,6 +19,9 @@
 }
 
 .shell__brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     padding: 20px 10px 40px;
     color: var(--ink);
     font-size: 15px;
@@ -224,6 +227,9 @@
     }
 
     .shell__topbar-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         color: var(--ink);
         font-size: var(--fs-body);
         font-weight: 600;

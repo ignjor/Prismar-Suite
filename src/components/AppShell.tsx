@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router'
 import { LogOut, Menu, X } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { DressIcon } from './DressIcon'
 import { getNavItemsForRole } from './navigation'
 import { useAuth } from '../features/auth/auth-context'
 import { ROLE_LABELS } from '../features/auth/roles'
@@ -63,7 +64,10 @@ export function AppShell() {
       )}
 
       <aside className="shell__sidebar" id="app-sidebar" aria-label="Navegación principal">
-        <p className="shell__brand">Prismar Suite</p>
+        <p className="shell__brand">
+          <DressIcon size={17} strokeWidth={2} className="shell__brand-icon" />
+          <span>Prismar Suite</span>
+        </p>
 
         <nav className="shell__nav">
           {navItems.map((item) => (
@@ -125,7 +129,10 @@ export function AppShell() {
             )}
           </button>
 
-          <span className="shell__topbar-brand">Prismar Suite</span>
+          <span className="shell__topbar-brand">
+            <DressIcon size={15} strokeWidth={2} className="shell__topbar-brand-icon" />
+            <span>Prismar Suite</span>
+          </span>
         </header>
 
         <main className="shell__container">
