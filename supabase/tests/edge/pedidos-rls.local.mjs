@@ -396,7 +396,7 @@ async function main() {
   )
   check(
     'El nombre del cliente se normaliza y el teléfono queda en E.164',
-    pedidoRow?.nombre_cliente === 'Camila Rojas' &&
+    pedidoRow?.nombre_cliente === 'CAMILA ROJAS' &&
       pedidoRow?.telefono_cliente === TELEFONO,
     errorDetail(pedidoGet),
   )
@@ -432,6 +432,121 @@ async function main() {
       itemA?.medidas?.LARGO === '40CM' &&
       Number(itemA?.precio) + Number(itemB?.precio) === 22500,
     errorDetail(itemsGet),
+  )
+
+  // Medidas vacías y nombre en MAYÚSCULAS -------------------------------------
+
+  const crearMedidasVacias = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: '  Cliente medidas vacías  ',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: addDays(fechaHoy, 4),
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [
+        {
+          producto_id: productoId,
+          variante_id: varianteA.id,
+          medidas: { LARGO: '', CADERAS: '   ' },
+          precio: 5000,
+        },
+      ],
+    },
+    adminToken,
+  )
+  const pedidoMedidasId =
+    typeof crearMedidasVacias.json === 'string' ? crearMedidasVacias.json : null
+  if (pedidoMedidasId) createdPedidos.push(pedidoMedidasId)
+
+  check(
+    'La RPC acepta medidas con valores vacíos',
+    crearMedidasVacias.status === 200 && Boolean(pedidoMedidasId),
+    errorDetail(crearMedidasVacias),
+  )
+
+  const medidasVaciasGet = pedidoMedidasId
+    ? await request(
+        `/rest/v1/pedido_items?pedido_id=eq.${pedidoMedidasId}&select=id,medidas,precio`,
+        { token: adminToken },
+      )
+    : null
+  const itemMedidasVacias = medidasVaciasGet?.json?.[0] ?? null
+
+  check(
+    'Las medidas vacías se conservan con claves UPPERCASE',
+    itemMedidasVacias?.medidas?.LARGO === '' &&
+      itemMedidasVacias?.medidas?.CADERAS === '',
+    errorDetail(medidasVaciasGet),
+  )
+
+  const actualizarMedidasVacias = itemMedidasVacias
+    ? await rpc(
+        'update_pedido_with_items',
+        {
+          p_pedido_id: pedidoMedidasId,
+          p_nombre_cliente: 'Cliente medidas vacías',
+          p_telefono_cliente: TELEFONO,
+          p_fecha_entrega: addDays(fechaHoy, 4),
+          p_empresa_id: null,
+          p_entregado: false,
+          p_items: [
+            { id: itemMedidasVacias.id, medidas: { largo: '' }, precio: 6000 },
+          ],
+        },
+        adminToken,
+      )
+    : null
+
+  const medidasVaciasActualizadas = pedidoMedidasId
+    ? await request(
+        `/rest/v1/pedido_items?pedido_id=eq.${pedidoMedidasId}&select=medidas`,
+        { token: adminToken },
+      )
+    : null
+
+  check(
+    'La actualización conserva las medidas con valor vacío',
+    actualizarMedidasVacias !== null &&
+      [200, 204].includes(actualizarMedidasVacias.status) &&
+      medidasVaciasActualizadas?.json?.[0]?.medidas?.LARGO === '',
+    errorDetail(actualizarMedidasVacias),
+  )
+
+  const nombreVacio = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: '   ',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: fechaHoy,
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [{ producto_id: productoId, variante_id: varianteA.id, precio: 1000 }],
+    },
+    adminToken,
+  )
+  check(
+    'La RPC rechaza un nombre de cliente vacío (23514)',
+    [400, 422].includes(nombreVacio.status) && nombreVacio.json?.code === '23514',
+    errorDetail(nombreVacio),
+  )
+
+  const nombreLargo = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: 'A'.repeat(121),
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: fechaHoy,
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [{ producto_id: productoId, variante_id: varianteA.id, precio: 1000 }],
+    },
+    adminToken,
+  )
+  check(
+    'La RPC rechaza nombres de más de 120 caracteres (23514)',
+    [400, 422].includes(nombreLargo.status) && nombreLargo.json?.code === '23514',
+    errorDetail(nombreLargo),
   )
 
   const insertNumero = await request('/rest/v1/pedidos', {
@@ -904,7 +1019,7 @@ async function main() {
 
   check(
     'La actualización cambia cliente, teléfono y fecha',
-    pedidoActualizadoRow?.nombre_cliente === 'Camila Rojas Actualizada' &&
+    pedidoActualizadoRow?.nombre_cliente === 'CAMILA ROJAS ACTUALIZADA' &&
       pedidoActualizadoRow?.telefono_cliente === '+56987654321' &&
       pedidoActualizadoRow?.fecha_entrega === addDays(fechaHoy, 6),
     errorDetail(getActualizado),

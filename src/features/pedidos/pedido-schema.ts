@@ -1,7 +1,7 @@
 import { isValid, parseISO } from 'date-fns'
 import { z } from 'zod'
 
-import { isPhoneValid } from './pedido-utils'
+import { isPhoneValid, normalizeNombreCliente } from './pedido-utils'
 
 export const PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH = 120
 export const PEDIDO_MEDIDA_MAX_LENGTH = 60
@@ -67,7 +67,8 @@ export const pedidoSchema = z
       .max(
         PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH,
         `Usa como máximo ${PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH} caracteres.`,
-      ),
+      )
+      .transform(normalizeNombreCliente),
     telefonoCliente: z
       .string()
       .trim()
@@ -135,15 +136,6 @@ export const pedidoSchema = z
 
         nombres.add(nombre)
 
-        if (!valor) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['items', index, 'medidas', medidaIndex, 'valor'],
-            message: 'Ingresa el valor de la medida o quita la medida.',
-          })
-          return
-        }
-
         if (valor.length > PEDIDO_MEDIDA_MAX_LENGTH) {
           ctx.addIssue({
             code: 'custom',
@@ -161,14 +153,6 @@ export const pedidoSchema = z
         })
       }
     })
-
-    if (values.entregado && values.items.some((item) => !item.completo)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['entregado'],
-        message: 'No puedes entregar el pedido mientras haya productos incompletos.',
-      })
-    }
   })
 
 export type PedidoFormValues = z.infer<typeof pedidoSchema>
@@ -202,7 +186,7 @@ export function findItemErrorIndexes(items: PedidoItemFormValue[]): Set<number> 
 
         const valor = medida.valor.trim()
 
-        return !valor || valor.length > PEDIDO_MEDIDA_MAX_LENGTH
+        return valor.length > PEDIDO_MEDIDA_MAX_LENGTH
       })
 
     if (medidasInvalidas) invalidas.add(index)
@@ -230,7 +214,7 @@ export function toMedidasRecord(medidas: MedidaFormValue[]): Record<string, stri
     const nombre = medida.nombre.trim().toUpperCase()
     const valor = medida.valor.trim()
 
-    if (nombre && valor) resultado[nombre] = valor
+    if (nombre) resultado[nombre] = valor
   }
 
   return resultado

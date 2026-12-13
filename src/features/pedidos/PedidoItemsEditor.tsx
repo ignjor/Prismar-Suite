@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import type { FieldArrayWithId, UseFormRegister } from 'react-hook-form'
-import { Plus, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 
 import { formatCLP } from '../../lib/currency'
-import type { PedidoFormValues } from './pedido-schema'
+import type { MedidaFormValue, PedidoFormValues } from './pedido-schema'
 
 type PedidoItemsEditorProps = {
   register: UseFormRegister<PedidoFormValues>
@@ -14,10 +15,76 @@ type PedidoItemsEditorProps = {
   onRemove: (index: number) => void
 }
 
+type PedidoItemMedidasProps = {
+  panelId: string
+  medidas: MedidaFormValue[]
+  index: number
+  register: UseFormRegister<PedidoFormValues>
+  disabled: boolean
+}
+
+/**
+ * Sección plegable de medidas por línea. Empieza contraída y conserva los
+ * valores ingresados porque los inputs permanecen montados aunque esté cerrada.
+ * El encabezado es un botón real con `type="button"` para no enviar el formulario.
+ */
+function PedidoItemMedidas({
+  panelId,
+  medidas,
+  index,
+  register,
+  disabled,
+}: PedidoItemMedidasProps) {
+  const [abierta, setAbierta] = useState(false)
+
+  return (
+    <div className="pedido-item__medidas">
+      <button
+        type="button"
+        className="pedido-item__medidas-toggle"
+        aria-expanded={abierta}
+        aria-controls={panelId}
+        onClick={() => setAbierta((actual) => !actual)}
+      >
+        <ChevronDown
+          size={13}
+          strokeWidth={2}
+          className={
+            abierta
+              ? 'pedido-item__medidas-chevron is-open'
+              : 'pedido-item__medidas-chevron'
+          }
+          aria-hidden="true"
+        />
+
+        <span className="pedido-item__label">Medidas personalizadas</span>
+      </button>
+
+      <div className="pedido-medidas" id={panelId} hidden={!abierta}>
+        {medidas.map((medida, medidaIndex) => (
+          <label className="pedido-medida" key={`${panelId}-${medida.nombre}`}>
+            <span className="pedido-medida__name">{medida.nombre}</span>
+
+            <input
+              className="input"
+              type="text"
+              maxLength={60}
+              placeholder="Ej: 40CM"
+              aria-label={`Valor de ${medida.nombre}`}
+              disabled={disabled}
+              {...register(`items.${index}.medidas.${medidaIndex}.valor`)}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /**
  * Editor de líneas del pedido. Las líneas existentes conservan sus textos
- * históricos; solo se pueden editar medidas, precio y estado completo. Las
- * nuevas muestran la información del catálogo seleccionada al agregarlas.
+ * históricos; solo se pueden editar medidas y precio. Las nuevas muestran la
+ * información del catálogo seleccionada al agregarlas.
  */
 export function PedidoItemsEditor({
   register,
@@ -132,35 +199,16 @@ export function PedidoItemsEditor({
                       Original: {formatCLP(field.precio ? Number(field.precio) : 0)}
                     </span>
                   </label>
-
-                  <label className="pedido-item__check">
-                    <input type="checkbox" disabled={disabled} {...register(`items.${index}.completo`)} />
-                    <span>Prenda completa</span>
-                  </label>
                 </div>
 
                 {medidas.length > 0 && (
-                  <div className="pedido-item__medidas">
-                    <span className="pedido-item__label">Medidas personalizadas</span>
-
-                    <div className="pedido-medidas">
-                      {medidas.map((medida, medidaIndex) => (
-                        <label className="pedido-medida" key={`${field.id}-${medida.nombre}`}>
-                          <span className="pedido-medida__name">{medida.nombre}</span>
-
-                          <input
-                            className="input"
-                            type="text"
-                            maxLength={60}
-                            placeholder="Ej: 40CM"
-                            aria-label={`Valor de ${medida.nombre}`}
-                            disabled={disabled}
-                            {...register(`items.${index}.medidas.${medidaIndex}.valor`)}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  </div>
+                  <PedidoItemMedidas
+                    panelId={`pedido-medidas-${field.id}`}
+                    medidas={medidas}
+                    index={index}
+                    register={register}
+                    disabled={disabled}
+                  />
                 )}
 
                 {medidas.length === 0 && (

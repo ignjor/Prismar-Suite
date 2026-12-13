@@ -5,6 +5,14 @@ import { AsYouType, parsePhoneNumberFromString } from 'libphonenumber-js'
 /** Zona horaria de referencia de Prismar Suite. */
 export const ZONA_SANTIAGO = 'America/Santiago'
 
+/**
+ * Forma canónica del nombre del cliente: sin espacios externos, espacios
+ * internos colapsados a uno y en MAYÚSCULAS, igual que PostgreSQL.
+ */
+export function normalizeNombreCliente(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toUpperCase()
+}
+
 export type TonoTiempo = 'neutral' | 'soon' | 'urgent'
 
 export type TiempoRestante = {

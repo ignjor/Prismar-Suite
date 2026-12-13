@@ -2,6 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js'
 
 import { supabase } from '../../lib/supabase'
 import type { Json } from '../../types/database'
+import { normalizeNombreCliente } from './pedido-utils'
 
 export type PedidoCategoria = 'activos' | 'atrasados' | 'entregados' | 'inactivos'
 
@@ -113,7 +114,7 @@ function describePedidosError(error: PostgrestError, scope: ErrorScope): string 
     }
 
     if (/medida/i.test(error.message)) {
-      return 'Revisa las medidas: no pueden superar 10, estar vacías ni repetirse.'
+      return 'Revisa las medidas: no pueden superar 10 ni repetirse, y sus claves deben ser válidas.'
     }
 
     if (/precio/i.test(error.message)) {
@@ -300,7 +301,7 @@ export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetall
 
 export async function createPedido(input: PedidoInput): Promise<string> {
   const { data, error } = await supabase.rpc('create_pedido_with_items', {
-    p_nombre_cliente: input.nombreCliente,
+    p_nombre_cliente: normalizeNombreCliente(input.nombreCliente),
     p_telefono_cliente: input.telefonoCliente,
     p_fecha_entrega: input.fechaEntrega,
     p_empresa_id: input.empresaId,
@@ -318,7 +319,7 @@ export async function createPedido(input: PedidoInput): Promise<string> {
 export async function updatePedido(pedidoId: string, input: PedidoInput): Promise<void> {
   const { error } = await supabase.rpc('update_pedido_with_items', {
     p_pedido_id: pedidoId,
-    p_nombre_cliente: input.nombreCliente,
+    p_nombre_cliente: normalizeNombreCliente(input.nombreCliente),
     p_telefono_cliente: input.telefonoCliente,
     p_fecha_entrega: input.fechaEntrega,
     p_empresa_id: input.empresaId,

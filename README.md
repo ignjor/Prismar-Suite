@@ -8,18 +8,18 @@ Este documento describe el estado verificable del repositorio al **2026-12-13**,
 |---|---|
 | Código y documentación | Revisados en `development`; Pedidos implementado en el árbol de trabajo (sin commit) |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Bundle de producción | JS 997,75 kB (gzip 272,56 kB) y CSS 39,80 kB (gzip 7,52 kB), en un único chunk; sin sourcemaps |
-| Pruebas pgTAP locales | **479/479 PASS** (10 archivos), ejecutadas el 2026-12-13 |
+| Bundle de producción | JS 998,20 kB (gzip 272,62 kB) y CSS 38,94 kB (gzip 7,42 kB), en un único chunk; sin sourcemaps |
+| Pruebas pgTAP locales | **494/494 PASS** (10 archivos), ejecutadas el 2026-12-13 |
 | Integración local `admin-users` | **41/41 PASS** |
 | Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** |
 | Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
-| Integración local Pedidos (RPC, RLS, numeración, concurrencia, historial) | **62/62 PASS** |
+| Integración local Pedidos (RPC, RLS, numeración, concurrencia, historial, medidas vacías) | **67/67 PASS** |
 | Dependencias | `npm audit`: **0 vulnerabilidades** (398 dependencias) |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y snippets en remoto | **No verificados**; Productos, el límite de medidas y Pedidos solo se aplicaron en local |
+| Migraciones y snippets en remoto | **No verificados**; Productos, el límite de medidas, Pedidos y el incremento `20261213000600` solo se aplicaron en local |
 | Hosting | `wrangler.jsonc` y workflow revisados; **el despliegue real y la cuenta de Cloudflare no se verificaron** |
 | CI/CD | Workflow `deploy-cloudflare.yml` existe en `development`; **no está en `main`**, por lo que aún no se ejecuta |
-| Prueba visual en navegador | Listado `/pedidos` verificado en 1440, 768 y 390 px; modal de alta **no capturado** (sin flujo de login automatizado completo) |
+| Prueba visual en navegador | Fixture con el CSS real del módulo capturado a 1440, 768 y 390 px (skeleton, selector y contenido del modal); la app autenticada no se capturó por no existir un flujo E2E |
 | Secretos | No hay archivos de entorno versionados. El bundle no contiene claves (`sb_secret_` aparece solo como literal de detección de `supabase-js`) |
 
 ### Índice
@@ -146,8 +146,12 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - `public.pedidos`: `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START WITH 100001 INCREMENT BY 1 NO CYCLE)`, `UNIQUE` y `NOT NULL`. PostgreSQL asigna el número; el frontend nunca lo envía ni lo calcula y no puede modificarse. Los saltos por rollback o eliminación son esperados y la secuencia no retrocede.
 - `public.pedido_items` guarda **copias históricas** e independientes: `nombre`, `tipo_prenda`, `empresa`, `talla` y `precio`. No tiene claves foráneas hacia `productos`, `producto_variantes`, `tallas`, `tipo_prenda` ni `empresas`; los cambios o la baja del catálogo no alteran un pedido existente.
 - Crear o editar un pedido se realiza con las RPC `create_pedido_with_items` y `update_pedido_with_items`, en una sola transacción. Al agregar una línea nueva, PostgreSQL valida producto activo, variante del producto y talla, y construye las copias desde el catálogo. En líneas existentes solo se pueden cambiar `medidas`, `precio` y `completo`.
-- `medidas` es un objeto JSONB (`{"CADERA":"20CM"}`): claves en MAYÚSCULAS sin espacios externos, sin duplicados tras normalizar, valores de texto y máximo 10 medidas. Se admite `{}`.
+- El listado reutiliza el patrón visual de Productos: skeleton de carga con grupos, títulos y filas de 34 px; selector de filtros nativo (`select.select.toolbar__filter`) con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página a 1; la búsqueda mantiene el debounce de 300 ms y TanStack Query evita solicitudes duplicadas.
+- `medidas` es un objeto JSONB (`{"CADERA":"20CM"}`): claves en MAYÚSCULAS sin espacios externos, sin duplicados tras normalizar, valores de texto de hasta 60 caracteres y máximo 10 medidas. Se admiten `{}` y valores vacíos (`{"LARGO":"","CADERAS":""}`), de modo que las medidas pueden completarse después de registrar el pedido. El frontend conserva esas claves al enviar el formulario.
+- El nombre del cliente se almacena y muestra en **MAYÚSCULAS**, sin espacios externos y con los espacios internos consecutivos normalizados. La normalización se aplica al escribir, en Zod, en la capa API y en PostgreSQL (función + trigger + `CHECK`). La migración `20261213000600` también normaliza los registros históricos.
 - Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. La clasificación del listado es derivada y excluyente: Inactivos (`activo = false`), Entregados (`activo` y `entregado`), Atrasados (`activo`, pendiente y `fecha_entrega` anterior a la fecha de Santiago) y Activos (resto). Prioridad: Inactivos > Entregados > Atrasados > Activos.
+- En los modales Nuevo Pedido y Editar Pedido se eliminó el control individual «Prenda completa». «Pedido entregado» sigue disponible: si está desmarcado se conservan los estados actuales de las líneas; si está marcado, el formulario transforma todas las líneas a `completo: true` antes de enviar el payload. La transformación pertenece solo a los formularios; las RPC no completan líneas automáticamente. PostgreSQL mantiene la regla de no entregar un pedido con líneas incompletas y la de no reabrir ni editar un pedido ya entregado.
+- La sección «Medidas personalizadas» de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, se opera con teclado y conserva los valores al cerrarla porque los inputs permanecen montados. Su contenido, dimensiones, estilos y distribución no cambiaron.
 - No se puede marcar `entregado` si alguna línea está incompleta ni dejar un pedido sin productos; ambas reglas se aplican con triggers diferidos en PostgreSQL. Un pedido entregado no se reabre ni se edita: solo puede desactivarse o reactivarse.
 - La fecha se guarda como `DATE` sin hora. El frontend calcula la fecha calendario de `America/Santiago` con `Intl.DateTimeFormat` y compara por días con `date-fns`; la RPC recibe esa fecha de referencia para clasificar y buscar.
 - El teléfono se captura con `libphonenumber-js` (Chile por defecto, internacionales con `+`), se valida realmente y se guarda en E.164 (`+56912345678`). PostgreSQL comprueba la estructura E.164.
@@ -155,7 +159,9 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Los contadores por categoría se obtienen con `pedidos_resumen`, una sola consulta agregada.
 - Desactivar/reactivar y eliminar usan las RPC `set_pedido_activo` y `delete_pedido`. La eliminación usa `ON DELETE CASCADE` para las líneas y no reutiliza el número.
 - Las tablas revocan INSERT/UPDATE/DELETE directos a `authenticated`: las escrituras pasan por las RPC. Las RPC transaccionales son `SECURITY DEFINER` con `search_path = ''`, rol explícito con `current_app_role()` y EXECUTE solo para `authenticated`; `anon` no tiene acceso.
-- Pruebas: 151 aserciones pgTAP y 62 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
+- Migración incremental: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Para bases existentes: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` (idempotente, transaccional y sin tocar tablas, datos, secuencias ni RLS). Ambos se aplicaron **solo en local**; el snippet se ejecutó dos veces con éxito.
+- Aplicación manual del incremento en una base existente: (1) revisar el estado de las migraciones y hacer copia de seguridad; (2) abrir el SQL Editor y ejecutar completo el snippet dentro de su `BEGIN`/`COMMIT`; (3) comprobar `select public.validate_pedido_nombre_cliente('  juan   pérez  ')` → `JUAN PÉREZ`, `select public.pedido_item_medidas_normalize('{"LARGO":""}'::jsonb)` → `{"LARGO": ""}` y que `pedidos_nombre_cliente_check` incluya `upper(...)`; (4) no reiniciar secuencias, no borrar políticas RLS ni volver a ejecutar migraciones históricas.
+- Pruebas: 166 aserciones en `supabase/tests/database/10_pedidos.test.sql` (494/494 en la suite pgTAP) y 67 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
 
 ## 4. Roles y permisos reales
 
@@ -421,7 +427,7 @@ Ambas RPC validan `public.current_app_role()` y solo admiten Admin/Manager. La a
 
 ### Pedidos: columnas, RPC, triggers e índices
 
-Resumen del DDL versionado en `supabase/migrations/20261213000500_create_pedidos_secure.sql`:
+Resumen del DDL versionado en `supabase/migrations/20261213000500_create_pedidos_secure.sql` y el incremento `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`:
 
 ```sql
 create table public.pedidos (
@@ -441,7 +447,7 @@ create table public.pedidos (
   constraint pedidos_empresa_id_fkey
     foreign key (empresa_id) references public.empresas (id) on delete restrict,
   constraint pedidos_nombre_cliente_check check (
-    nombre_cliente = regexp_replace(btrim(nombre_cliente), '\s+', ' ', 'g')
+    nombre_cliente = upper(regexp_replace(btrim(nombre_cliente), '\s+', ' ', 'g'))
     and char_length(nombre_cliente) between 1 and 120
   ),
   constraint pedidos_telefono_cliente_check check (
@@ -451,12 +457,12 @@ create table public.pedidos (
 );
 ```
 
-`pedido_items` referencia `pedido_id` con `ON DELETE CASCADE`, no tiene FK al catálogo, exige `medidas` JSONB con forma canónica y `precio >= 0`.
+`pedido_items` referencia `pedido_id` con `ON DELETE CASCADE`, no tiene FK al catálogo, exige `medidas` JSONB con forma canónica y `precio >= 0`. Las medidas admiten valores vacíos (`""`) sin perder sus claves normalizadas.
 
 | Objeto | Tipo | Responsabilidad |
 |---|---|---|
-| `validate_pedido_nombre_cliente(text)` / `validate_pedido_telefono(text)` | Funciones `IMMUTABLE` | Normalizan el nombre y validan la estructura E.164 |
-| `pedido_item_medidas_normalize(jsonb)` / `pedido_item_medidas_valid(jsonb)` | Funciones `IMMUTABLE` | Normalizan y validan las medidas personalizadas |
+| `validate_pedido_nombre_cliente(text)` / `validate_pedido_telefono(text)` | Funciones `IMMUTABLE` | Normalizan el nombre a MAYÚSCULAS sin espacios sobrantes y validan la estructura E.164 |
+| `pedido_item_medidas_normalize(jsonb)` / `pedido_item_medidas_valid(jsonb)` | Funciones `IMMUTABLE` | Normalizan y validan las medidas personalizadas; permiten valores vacíos |
 | `pedidos_set_timestamps()` | Trigger `BEFORE` | `created_at`/`updated_at` con `clock_timestamp()` |
 | `normalize_pedidos_datos()` / `normalize_pedido_items_medidas()` | Triggers `BEFORE` | Normalizan nombre, teléfono y medidas |
 | `prevent_pedido_numero_update()` | Trigger `BEFORE UPDATE OF numero_pedido` | Protege la inmutabilidad del número |
@@ -641,7 +647,7 @@ La validación se aplica en varias capas de forma intencional (defensa en profun
 
 | Capa | Implementación | Ejemplos |
 |---|---|---|
-| Formulario (Zod + RHF) | Esquemas por módulo en `src/features/*/*-schema.ts` | Correo válido, longitudes, rol admitido, medidas sin vacíos ni duplicados |
+| Formulario (Zod + RHF) | Esquemas por módulo en `src/features/*/*-schema.ts` | Correo válido, longitudes, rol admitido, medidas sin claves vacías ni duplicadas (los valores de pedido sí pueden estar vacíos) |
 | API del frontend | Normalización con `normalizeUppercaseText` y comprobación de filas afectadas | `tallas`, `empresas` y `tipos-prenda` verifican `select('id')` en update/delete para detectar RLS |
 | PostgreSQL | CHECK, UNIQUE, FK, NOT NULL, triggers de normalización y RPC | Nombre canónico, `"order" >= 1`, medidas JSON canónicas, último Admin |
 | Edge Function | Zod `.strict()` y validación explícita de identidad/rol | Acciones permitidas, UUID, correo, contraseña 8–72, rol |
@@ -658,16 +664,16 @@ Límites alineados entre interfaz y base de datos:
 | Nombre de producto | 120 | 120 |
 | Precio de variante | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
 | Stock de variante | entero ≥ 0 o vacío (NULL) | `integer` con CHECK `stock IS NULL OR stock >= 0` |
-| Nombre de cliente | 1–120, espacios internos simples | `CHECK` canónico y trigger |
+| Nombre de cliente | 1–120, espacios internos simples, MAYÚSCULAS | `CHECK` canónico y trigger |
 | Teléfono de pedido | válido con `libphonenumber-js` (CL por defecto) | estructura E.164 `^\+[1-9][0-9]{6,14}$` |
 | Fecha de entrega | `YYYY-MM-DD` válida (Santiago) | `date NOT NULL` |
-| Medidas de una línea | objeto, 1–60 por clave/valor, máximo 10, sin duplicados | trigger + `CHECK` con `pedido_item_medidas_valid` |
+| Medidas de una línea | objeto, claves 1–60, valores 0–60, máximo 10, sin duplicados | trigger + `CHECK` con `pedido_item_medidas_valid` |
 | Precio de línea | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
 | Nombre/apellido de usuario | 80 | 80 |
 | Correo de usuario | 254 | 254 |
 | Contraseña de usuario | 8–72 | Validada por Supabase Auth; Zod aplica 8–72 |
 
-El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse, se normaliza a MAYÚSCULAS y se admiten hasta 10 medidas: al llegar al máximo se deshabilita «Agregar medida» y se muestra un aviso, sin recortar nunca el array. Las medidas son solo nombres: **no se almacenan valores de medidas de clientes** en esta etapa.
+El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse, se normaliza a MAYÚSCULAS y se admiten hasta 10 medidas: al llegar al máximo se deshabilita «Agregar medida» y se muestra un aviso, sin recortar nunca el array. En Tipos de prenda las medidas son solo nombres. Los **valores** de medidas de clientes se almacenan en `pedido_items.medidas` desde el módulo Pedidos y pueden estar vacíos.
 
 ## 12. Visibilidad de contraseñas
 
@@ -840,26 +846,26 @@ Este archivo **no modifica** el proyecto remoto.
 | `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` |
 | `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS, orden y normalización de Tallas/Empresas y límite de medidas de Tipos de prenda |
 | `npm run test:productos:local` | `node supabase/tests/edge/productos-rls.local.mjs` | RPC, RLS, invariantes y triggers de Productos |
-| `npm run test:pedidos:local` | `node supabase/tests/edge/pedidos-rls.local.mjs` | RPC, RLS, numeración, concurrencia, búsqueda e independencia histórica de Pedidos |
+| `npm run test:pedidos:local` | `node supabase/tests/edge/pedidos-rls.local.mjs` | RPC, RLS, numeración, concurrencia, búsqueda, independencia histórica, medidas vacías y nombre en MAYÚSCULAS de Pedidos |
 
-### Resultados de esta auditoría (2026-12-12)
+### Resultados verificados (actualizado 2026-12-13)
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 3492 módulos; JS 997,75 kB (gzip 272,56 kB); CSS 39,80 kB (gzip 7,52 kB); aviso de chunk >500 kB; **sin sourcemaps** |
-| pgTAP | `npm run test:db` | `Files=10, Tests=479`, **479/479 PASS** |
+| Build | `npm run build` | **Correcto**; 3492 módulos; JS 998,20 kB (gzip 272,62 kB); CSS 38,94 kB (gzip 7,42 kB); aviso de chunk >500 kB; **sin sourcemaps** |
+| pgTAP | `npm run test:db` | `Files=10, Tests=494`, **494/494 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
 | Integración Tallas/Empresas/Tipos de prenda | `npm run test:catalogs:local` | **42/42 PASS** |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
-| Integración Pedidos | `npm run test:pedidos:local` | **62/62 PASS** |
-| Dependencias | `npm audit --json` | **0 vulnerabilidades** (398 dependencias) |
+| Integración Pedidos | `npm run test:pedidos:local` | **67/67 PASS** |
+| Dependencias | `npm audit` | **0 vulnerabilidades** (398 dependencias) |
 | RLS y privilegios locales | `pg_policies`, `information_schema.role_table_grants`, `pg_proc`, `pg_class` | 29 políticas; RLS en 8 tablas sin `FORCE`; `anon` sin privilegios; Pedidos solo `SELECT` para `authenticated` |
 | Plan RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` sobre la tabla; `current_app_role()` no se relee fuera del plan |
 | Contenido del bundle | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin claves; `sb_secret_` aparece solo como literal de detección de `supabase-js` |
 | Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits |
-| Prueba visual de la interfaz | `impeccable shot` | Login y listado `/pedidos` renderizados en 1440, 768 y 390 px; modal no capturado |
+| Prueba visual de la interfaz | `impeccable shot` | Fixture con el CSS real de Pedidos en 1440, 768 y 390 px (skeleton, selector y contenido del modal); app autenticada no capturada |
 | Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto.
@@ -1045,7 +1051,7 @@ Otros puntos de infraestructura:
 - Recursos estáticos sin uso en `src/assets/` y `public/`.
 - `index.html` declara `lang="en"` y no incluye metadatos descriptivos.
 - `memory-bank/` y `.clinerules/` no se versionan.
-- `date-fns` y `libphonenumber-js` se usan en Pedidos; el bundle creció a 997,75 kB por el validador telefónico y no hay code splitting.
+- `date-fns` y `libphonenumber-js` se usan en Pedidos; el bundle creció a 998,20 kB por el validador telefónico y no hay code splitting.
 
 ### Pérdida de foco en Tipos de prenda (reporte)
 

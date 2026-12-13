@@ -36,8 +36,14 @@ function PedidosSkeleton() {
     <div className="pedidos-skeleton" role="status" aria-live="polite">
       <span className="visually-hidden">Cargando pedidos…</span>
 
-      {[0, 1, 2, 3, 4, 5].map((row) => (
-        <span className="skeleton pedidos-skeleton__row" key={row} aria-hidden="true" />
+      {[0, 1, 2].map((group) => (
+        <div className="pedidos-skeleton__group" key={group} aria-hidden="true">
+          <span className="skeleton pedidos-skeleton__title" />
+
+          {[0, 1].map((row) => (
+            <span className="skeleton pedidos-skeleton__row" key={row} />
+          ))}
+        </div>
       ))}
     </div>
   )
@@ -316,28 +322,28 @@ export function PedidosPage() {
             />
           </div>
 
-          <div className="pedidos-filtros" role="group" aria-label="Filtrar pedidos por estado">
-            {CATEGORIAS.map((item) => {
-              const activo = item.value === categoria
-              const contador = contadores[item.value]
+          <label className="pedidos-filtro">
+            <span className="visually-hidden">Filtrar pedidos por estado</span>
 
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={activo ? 'pedidos-filtro is-active' : 'pedidos-filtro'}
-                  aria-pressed={activo}
-                  onClick={() => cambiarCategoria(item.value)}
-                >
-                  {item.label}
+            <select
+              className="select toolbar__filter"
+              value={categoria}
+              onChange={(event) =>
+                cambiarCategoria(event.target.value as PedidoCategoria)
+              }
+            >
+              {CATEGORIAS.map((item) => {
+                const contador = contadores[item.value]
 
-                  {contador !== null && (
-                    <span className="pedidos-filtro__count">{contador}</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
+                return (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                    {contador !== null ? ` (${contador})` : ''}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
 
           <span className="toolbar__meta">
             {total} {total === 1 ? 'pedido' : 'pedidos'}

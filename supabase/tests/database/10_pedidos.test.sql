@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(151);
+select plan(166);
 
 -- Aislamiento: la transacción termina en rollback. La identidad de numero_pedido
 -- no se reinicia: los saltos son esperados y no se usan setval ni TRUNCATE.
@@ -353,7 +353,7 @@ select throws_ok(
   'Un fallo de catálogo aborta la creación del pedido'
 );
 select is_empty(
-  $$ select 1 from public.pedidos where nombre_cliente = 'Cliente rollback' $$,
+  $$ select 1 from public.pedidos where nombre_cliente = 'CLIENTE ROLLBACK' $$,
   'El rollback no deja un pedido parcial'
 );
 
@@ -392,8 +392,8 @@ select public.create_pedido_with_items(
 
 select is(
   (select p.nombre_cliente from public.pedidos p where p.id = (select id from pedido_creado)),
-  'Camila Rojas',
-  'El nombre del cliente se normaliza sin espacios sobrantes'
+  'CAMILA ROJAS',
+  'El nombre del cliente se normaliza sin espacios sobrantes y en MAYÚSCULAS'
 );
 select is(
   (select p.telefono_cliente from public.pedidos p where p.id = (select id from pedido_creado)),
@@ -435,6 +435,127 @@ select is(
   (select sum(i.precio)::numeric from public.pedido_items i where i.pedido_id = (select id from pedido_creado)),
   22500::numeric,
   'El total del pedido es la suma de los precios de sus líneas'
+);
+
+-- Medidas vacías (20261213000600) ---------------------------------------------
+
+select is(
+  public.pedido_item_medidas_normalize('{}'::jsonb),
+  '{}'::jsonb,
+  'Las medidas admiten un objeto vacío'
+);
+select is(
+  public.pedido_item_medidas_normalize(jsonb_build_object(' largo ', '', 'CADERAS', '   ')),
+  jsonb_build_object('LARGO', '', 'CADERAS', ''),
+  'Las medidas admiten valores vacíos y normalizan sus claves'
+);
+select throws_ok(
+  $$ select public.pedido_item_medidas_normalize(jsonb_build_object('largo', '', ' LARGO ', '30')) $$,
+  '23505',
+  null,
+  'Las medidas siguen rechazando claves duplicadas después de normalizar'
+);
+select throws_ok(
+  $$ select public.pedido_item_medidas_normalize(jsonb_build_object('   ', '')) $$,
+  '23514',
+  null,
+  'Las medidas siguen rechazando claves vacías'
+);
+select throws_ok(
+  $$ select public.pedido_item_medidas_normalize(jsonb_build_object('LARGO', 10)) $$,
+  '22023',
+  null,
+  'Las medidas siguen rechazando valores que no son texto'
+);
+select throws_ok(
+  $$ select public.pedido_item_medidas_normalize((
+       select jsonb_object_agg('M' || n, '')
+       from generate_series(1, 11) as g(n)
+     )) $$,
+  '23514',
+  null,
+  'Las medidas siguen limitadas a 10'
+);
+select throws_ok(
+  $$ select public.pedido_item_medidas_normalize(jsonb_build_object('LARGO', repeat('X', 61))) $$,
+  '23514',
+  null,
+  'Los valores de medida siguen limitados a 60 caracteres'
+);
+
+create temp table pedido_medidas_vacias as
+select public.create_pedido_with_items(
+  '  Cliente medidas vacías  ',
+  '+56912345678',
+  current_date + 3,
+  null,
+  false,
+  jsonb_build_array(
+    jsonb_build_object(
+      'producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
+      'variante_id', (
+        select v.id from public.producto_variantes v
+        join public.productos p on p.id = v.producto_id
+        join public.tallas t on t.id = v.talla_id
+        where p.nombre = 'FALDA TEST' and t.nombre = 'S'
+      ),
+      'medidas', jsonb_build_object('LARGO', '', 'CADERAS', ''),
+      'precio', 1000
+    )
+  )
+) as id;
+
+select is(
+  (select i.medidas from public.pedido_items i
+   where i.pedido_id = (select id from pedido_medidas_vacias)),
+  jsonb_build_object('LARGO', '', 'CADERAS', ''),
+  'La RPC guarda medidas con valores vacíos sin descartarlas'
+);
+
+select lives_ok(
+  $$
+  select public.update_pedido_with_items(
+    (select id from pedido_medidas_vacias),
+    'Cliente medidas vacías',
+    '+56912345678',
+    current_date + 3,
+    null,
+    false,
+    jsonb_build_array(jsonb_build_object(
+      'id', (select i.id from public.pedido_items i
+             where i.pedido_id = (select id from pedido_medidas_vacias)),
+      'medidas', jsonb_build_object('largo', ''),
+      'precio', 1000
+    ))
+  )
+  $$,
+  'La actualización acepta medidas con valores vacíos'
+);
+select is(
+  (select i.medidas from public.pedido_items i
+   where i.pedido_id = (select id from pedido_medidas_vacias)),
+  '{"LARGO": ""}'::jsonb,
+  'La actualización conserva la medida con valor vacío'
+);
+
+-- Nombre del cliente en MAYÚSCULAS (20261213000600) ---------------------------
+
+select is(
+  public.validate_pedido_nombre_cliente('  juan   pérez  '),
+  'JUAN PÉREZ',
+  'El nombre del cliente se normaliza en MAYÚSCULAS'
+);
+select throws_ok(
+  $$ select public.validate_pedido_nombre_cliente('   ') $$,
+  '23514',
+  null,
+  'El nombre del cliente no puede quedar vacío'
+);
+select throws_ok(
+  $$ select public.validate_pedido_nombre_cliente(repeat('A', 121)) $$,
+  '23514',
+  null,
+  'El nombre del cliente se limita a 120 caracteres'
 );
 
 select throws_ok(
@@ -515,7 +636,7 @@ select is(
   'Se puede crear un pedido sin empresa'
 );
 select is(
-  (select count(*)::integer from public.pedidos where nombre_cliente = 'Cliente sin empresa' and empresa_id is null),
+  (select count(*)::integer from public.pedidos where nombre_cliente = 'CLIENTE SIN EMPRESA' and empresa_id is null),
   1,
   'La empresa opcional se guarda como NULL'
 );
@@ -631,7 +752,7 @@ select is(
    from public.pedidos p
    left join public.empresas e on e.id = p.empresa_id
    where p.id = (select id from pedido_creado)),
-  'Camila Rojas Actualizada|+56987654321|COLEGIO B',
+  'CAMILA ROJAS ACTUALIZADA|+56987654321|COLEGIO B',
   'La actualización cambia cliente, teléfono y empresa del pedido'
 );
 select is(
@@ -775,6 +896,18 @@ select throws_ok(
 );
 
 reset role;
+
+select lives_ok(
+  $$ update public.pedidos set nombre_cliente = '  juan   pérez  '
+     where id = (select id from pedido_medidas_vacias) $$,
+  'La escritura directa del nombre pasa por la normalización'
+);
+select is(
+  (select p.nombre_cliente from public.pedidos p
+   where p.id = (select id from pedido_medidas_vacias)),
+  'JUAN PÉREZ',
+  'La escritura directa deja el nombre en MAYÚSCULAS'
+);
 
 select throws_ok(
   $$ update public.pedido_items set completo = false where pedido_id = (select id from pedido_creado) $$,

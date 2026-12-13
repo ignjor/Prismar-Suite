@@ -15,65 +15,13 @@
     flex: 1 1 300px;
 }
 
-/* Filtros segmentados ------------------------------------------------------ */
-.pedidos-filtros {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background-color: var(--surface-2);
-}
-
+/* Filtros ---------------------------------------------------------------- */
 .pedidos-filtro {
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background-color: transparent;
-    color: var(--ink-3);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    white-space: nowrap;
-    transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.pedidos-filtro:hover:not(.is-active) {
-    color: var(--ink);
-}
-
-.pedidos-filtro.is-active {
-    background-color: var(--surface);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
-}
-
-.pedidos-filtro:focus-visible {
-    outline-offset: 1px;
-}
-
-.pedidos-filtro__count {
-    display: inline-grid;
-    place-items: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background-color: var(--surface-2);
-    color: var(--ink-4);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
-.pedidos-filtro.is-active .pedidos-filtro__count {
-    background-color: var(--surface-2);
-    color: var(--ink-2);
+.pedidos-filtro .select {
+    min-width: 132px;
 }
 
 /* Listado ----------------------------------------------------------------- */
@@ -262,16 +210,29 @@
 }
 
 /* Estados de carga y error ------------------------------------------------ */
+/* Mismas proporciones y dimensiones que el skeleton de Productos. */
 .pedidos-skeleton {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: var(--sp-3);
+    gap: var(--sp-4);
+    padding: var(--sp-4);
+}
+
+.pedidos-skeleton__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+}
+
+.pedidos-skeleton__title {
+    display: block;
+    width: 26%;
+    height: 12px;
 }
 
 .pedidos-skeleton__row {
     display: block;
-    height: 44px;
+    height: 34px;
 }
 
 .pedidos-feedback {
@@ -390,7 +351,7 @@
 
 .pedido-item__fields {
     display: grid;
-    grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 180px);
     align-items: end;
     gap: 10px var(--sp-4);
 }
@@ -416,17 +377,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.pedido-item__check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: 38px;
-    padding-bottom: 1px;
-    color: var(--ink-2);
-    font-size: var(--fs-body);
-}
-
-.pedido-item__check input,
 .pedido-entregado__control input {
     width: 16px;
     height: 16px;
@@ -442,10 +392,42 @@
     border-top: 1px dashed var(--line);
 }
 
+.pedido-item__medidas-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 24px;
+    padding: 2px 0;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    text-align: left;
+}
+
+.pedido-item__medidas-toggle:focus-visible {
+    outline-offset: 2px;
+}
+
+.pedido-item__medidas-chevron {
+    flex-shrink: 0;
+    color: var(--ink-4);
+    transition: transform 0.16s ease;
+}
+
+.pedido-item__medidas-chevron.is-open {
+    transform: rotate(180deg);
+    color: var(--ink-3);
+}
+
 .pedido-medidas {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 8px var(--sp-3);
+}
+
+.pedido-medidas[hidden] {
+    display: none;
 }
 
 .pedido-medida {
@@ -534,24 +516,6 @@
         padding: 10px 12px;
     }
 
-    .pedidos-filtros {
-        flex: 1 1 100%;
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .pedidos-filtro {
-        justify-content: center;
-        padding: 0 6px;
-        font-size: var(--fs-xs);
-    }
-
-    .pedidos-filtro__count {
-        min-width: 16px;
-        height: 16px;
-        padding: 0 4px;
-    }
-
     .pedidos-table__head {
         display: none;
     }
@@ -637,10 +601,6 @@
         align-items: start;
     }
 
-    .pedido-item__check {
-        min-height: 28px;
-    }
-
     .pedido-resumen {
         gap: var(--sp-3);
     }
@@ -657,15 +617,6 @@
 }
 
 @media (max-width: 420px) {
-    .pedidos-filtro {
-        gap: 4px;
-        padding: 0 4px;
-    }
-
-    .pedidos-filtro__count {
-        display: none;
-    }
-
     .pedido-item {
         padding: 9px 10px;
     }

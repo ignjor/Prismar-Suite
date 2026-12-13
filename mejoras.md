@@ -940,7 +940,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 |---|---|---|---|
 | PED-01 | Alta | Pendiente | La migracion de Pedidos **no se aplico en remoto**. Debe revisarse y aplicarse con autorizacion expresa antes de usar el modulo en produccion. |
 | PED-02 | Media | Por verificar | El listado `/pedidos` se reviso visualmente en 1440, 768 y 390 px con una sesion local temporal. El modal de alta/edicion no se capturo y no hay pruebas E2E ni de frontend. |
-| PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. |
+| PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. Tras los ajustes de 26.6 quedó en 998,20 kB (gzip 272,62 kB). |
 | PED-04 | Baja | Implementado | La busqueda textual usa `ILIKE` con comodines escapados y sin indice trigram. Es aceptable para el volumen actual; medir antes de anadir `pg_trgm`. |
 | PED-05 | Informativa | Esperado | La secuencia avanza aunque una transaccion falle o un pedido se elimine. Los huecos son intencionales y no se corrigen. |
 | PED-06 | Media | Fuera del alcance | No existe vista de detalle del pedido; «Ver pedido» queda visible y deshabilitado, sin aparentar funcionar. |
@@ -949,6 +949,8 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(pedido_items.precio)`. |
 
 ### 26.5.3 Verificaciones ejecutadas (2026-12-13)
+
+Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. Tras los ajustes de la sección 26.6, la suite quedó en **494/494 pgTAP** y **67/67** comprobaciones HTTP (ver 26.6.3).
 
 | Verificacion | Resultado |
 |---|---|
@@ -971,6 +973,46 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 2. Probar el modal de alta/edicion en escritorio y movil, incluida la captura del telefono, las medidas y la entrega.
 3. Validar la busqueda y la paginacion con un volumen realista de pedidos.
 4. Medir el impacto del bundle antes de decidir code splitting.
+
+## 26.6 Ajustes de Pedidos: skeleton, filtros, medidas y nombre (2026-12-13)
+
+### 26.6.1 Cambios aplicados
+
+- El skeleton del listado de Pedidos replica el patrón de Productos (grupos con título de 26% × 12 px y filas de 34 px, `gap` y `padding` de `var(--sp-4)`). El skeleton interno del modal no se tocó.
+- El selector de filtros segmentado se sustituyó por el mismo patrón de Productos: `label` + `select.select.toolbar__filter`, con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página; la búsqueda mantiene el debounce de 300 ms.
+- Se eliminó el control «Prenda completa» de los modales Nuevo Pedido y Editar Pedido. «Pedido entregado» permanece habilitado y, al guardar con la casilla marcada, el formulario transforma todas las líneas a `completo: true` antes del payload. La RPC no cambia y sigue rechazando entregas con líneas incompletas.
+- La sección de medidas personalizadas de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, funciona con teclado y conserva los valores porque los inputs permanecen montados.
+- Se permiten valores vacíos en medidas (`{}` y `{"LARGO":"","CADERAS":""}`) en Zod, en el payload y en PostgreSQL, manteniendo claves UPPERCASE, unicidad, máximo 10 y límites de longitud.
+- El nombre del cliente se normaliza a MAYÚSCULAS en la interfaz mientras se escribe, en Zod, en la API y en PostgreSQL. La migración también rellena los históricos en minúsculas.
+- Migración nueva: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Snippet manual: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql`.
+
+### 26.6.2 Decisiones
+
+- La transformación de líneas a `completo: true` vive exclusivamente en el envío de los formularios; no se añadió a las RPC ni a PostgreSQL para no alterar otras operaciones y dejar la futura vista «Ver pedido» con su propia lógica.
+- La normalización del nombre usa una única función compartida en `pedido-utils.ts` y se aplica también en la capa API, además del trigger y el `CHECK` de PostgreSQL.
+- No se modificó `/productos`, ni RLS, ni privilegios, ni numeración, ni la zona `America/Santiago`, ni las reglas de desactivación/eliminación.
+
+### 26.6.3 Verificaciones ejecutadas (2026-12-13, solo local)
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (JS 998,20 kB, gzip 272,62 kB; CSS 38,94 kB, gzip 7,42 kB) |
+| `npm run test:db` | **494/494 PASS** (10 archivos); `10_pedidos.test.sql`: 166 aserciones |
+| `npm run test:pedidos:local` | **67/67 PASS** |
+| `npx supabase migration up` | Aplicó `20261213000600` en local |
+| Snippet manual | Ejecutado **dos veces** con `ON_ERROR_STOP=1`: OK e idempotente |
+| `supabase db reset --local` | **No ejecutado**: el seed está deshabilitado y el reset borraría los usuarios locales de prueba |
+| Revisión visual | Fixture con el CSS real capturado a 1440, 768 y 390 px (skeleton, selector, medidas y resumen); app autenticada pendiente |
+| Operaciones remotas | **Ninguna** |
+
+### 26.6.4 Pendientes
+
+1. Capturar la app autenticada en navegador en 1440, 768 y 390 px; el fixture ya validó el CSS de skeleton, selector y contenido del modal, incluidas las medidas contraídas/desplegadas y el nombre en mayúsculas.
+2. Revisar y aplicar la migración `20261213000600` o el snippet en el proyecto remoto con autorización expresa.
+3. Volver a ejecutar `npx supabase db reset --local` en un entorno desechable para validar el arranque desde cero sin perder las cuentas locales actuales.
+4. Implementar la futura vista «Ver pedido» con su propia gestión de estados por línea.
 
 ## 26. Historial de auditorías y cambios
 

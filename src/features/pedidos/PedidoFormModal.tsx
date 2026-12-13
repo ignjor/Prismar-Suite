@@ -28,6 +28,7 @@ import {
   formatPhoneForDisplay,
   formatPhoneInput,
   getSantiagoToday,
+  normalizeNombreCliente,
   toE164,
 } from './pedido-utils'
 import type { PedidoDetalle, PedidoInput, PedidoItem } from './pedidos-api'
@@ -151,7 +152,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
 
   const defaultValues = useMemo<PedidoFormValues>(
     () => ({
-      nombreCliente: detalle?.nombreCliente ?? '',
+      nombreCliente: detalle ? normalizeNombreCliente(detalle.nombreCliente) : '',
       telefonoCliente: detalle ? formatPhoneForDisplay(detalle.telefonoCliente) : '',
       fechaEntrega: detalle?.fechaEntrega ?? getSantiagoToday(),
       empresaId: detalle?.empresaId ?? '',
@@ -179,7 +180,6 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   const watchedItems = useWatch({ control, name: 'items' })
   const itemsValues = watchedItems ?? []
   const total = toPrecioTotal(itemsValues)
-  const algunIncompleto = itemsValues.some((item) => !item.completo)
   const empresaSeleccionada =
     (empresasQuery.data ?? []).find((empresa) => empresa.id === empresaId) ?? null
 
@@ -286,16 +286,28 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   }
 
   const handleNombreChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setValue('nombreCliente', event.target.value, { shouldDirty: true })
+    const input = event.target
+    const antes = input.value
+    const mayusculas = antes.toUpperCase()
+
+    if (antes !== mayusculas) {
+      const caret = input.selectionStart ?? mayusculas.length
+      const delta = mayusculas.length - antes.length
+      input.value = mayusculas
+      const posicion = Math.min(Math.max(caret + delta, 0), mayusculas.length)
+      input.setSelectionRange(posicion, posicion)
+    }
+
+    setValue('nombreCliente', mayusculas, { shouldDirty: true })
   }
 
   const handleNombreBlur = (event: FocusEvent<HTMLInputElement>) => {
     const input = event.target
-    const trimmed = input.value.trim()
+    const normalizado = normalizeNombreCliente(input.value)
 
-    if (input.value !== trimmed) {
-      input.value = trimmed
-      setValue('nombreCliente', trimmed, { shouldDirty: true })
+    if (input.value !== normalizado) {
+      input.value = normalizado
+      setValue('nombreCliente', normalizado, { shouldDirty: true })
     }
   }
 
@@ -338,7 +350,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
     if (!telefono) return
 
     onSave({
-      nombreCliente: values.nombreCliente.trim(),
+      nombreCliente: normalizeNombreCliente(values.nombreCliente),
       telefonoCliente: telefono,
       fechaEntrega: values.fechaEntrega,
       empresaId: values.empresaId || null,
@@ -349,7 +361,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         varianteId: item.varianteId || undefined,
         medidas: toMedidasRecord(item.medidas),
         precio: toPrecio(item.precio),
-        completo: item.completo,
+        completo: values.entregado ? true : item.completo,
       })),
     })
   }
@@ -419,7 +431,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
                 className="input"
                 type="text"
                 data-autofocus
-                placeholder="Ej: Camila Rojas"
+                placeholder="Ej: CAMILA ROJAS"
                 autoComplete="off"
                 maxLength={PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH}
                 aria-required="true"
@@ -557,15 +569,16 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
               <label className="pedido-entregado__control">
                 <input
                   type="checkbox"
-                  disabled={isSaving || readOnly || (algunIncompleto && !entregado)}
+                  disabled={isSaving || readOnly}
+                  aria-describedby={entregado ? 'pedido-entregado-hint' : undefined}
                   {...register('entregado')}
                 />
                 <span>Pedido entregado</span>
               </label>
 
-              {algunIncompleto && !entregado && !readOnly && (
-                <p className="field__hint">
-                  Marca todos los productos como completos para poder entregar el pedido.
+              {entregado && !readOnly && (
+                <p className="field__hint" id="pedido-entregado-hint">
+                  Al guardar, todos los productos del pedido quedarán completos.
                 </p>
               )}
 
