@@ -6,19 +6,20 @@ Documento de trabajo para priorizar correcciones. Registra hallazgos verificados
 
 | Dato | Valor |
 |---|---|
-| Fecha | 2026-12-12 |
-| Rama | `development` |
-| Último commit | `8c0f6dd` — `feat: agrega todo el flujo de tipo prenda` |
-| Cambios locales previos | `src/features/tipos-prenda/TipoPrendaFormModal.tsx` tenía ajustes de textos del usuario; se conservaron |
-| Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, stack local en Docker |
-| Stack verificado | Vite 8.4.2, React 19.3.1, TypeScript 6.0.3, TanStack Query 5.108.7, React Router 8.5.4, Supabase JS 2.120.0, Zod 4.6.7 |
-| Alcance | `src/`, `supabase/`, configuración, dependencias, `.gitignore`, documentación, migraciones, RLS, Edge Function y pruebas |
-| Acceso al proyecto remoto | **No disponible**. No se usaron credenciales remotas ni se ejecutó SQL remoto |
-| Operaciones realizadas | Lecturas locales, lint, typecheck, build, `npm audit`, pgTAP e integraciones HTTP locales |
-| Archivos funcionales modificados | `src/components/PasswordInput.tsx` (nuevo), `LoginPage.tsx`, `UserFormModal.tsx`, `styles/base.css` |
+| Fecha | 2026-12-12 (auditoría integral de seguridad, arquitectura, calidad y despliegue) |
+| Rama | `development` (HEAD `602de92`). `main` = `848e82e` (2026-12-11), **15 commits por detrás** |
+| Remoto | `origin` → `https://github.com/ignjor/Prismar-Org..git`; ramas `main` y `development` |
+| Árbol de trabajo | Limpio (`git status` sin cambios) |
+| Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, stack local en Docker activo (`127.0.0.1:54321/54322`) |
+| Stack verificado | Vite 8.4.2, React 19.3.1, TypeScript 6.0.3, TanStack Query 5.108.7, React Router 8.5.4, Supabase JS 2.120.0, Zod 4.6.7, Wrangler 4.173.1 |
+| Alcance | `src/`, `supabase/` (migraciones, snippets, Edge Function, pruebas), dependencias y lockfile, `.gitignore`, `index.html`, `vite.config.ts`, `wrangler.jsonc`, `.github/workflows/`, historial Git (35 commits), bundle de `dist/`, documentación |
+| Acceso al proyecto remoto | **No disponible**. No se usaron credenciales remotas, no se ejecutó SQL remoto y no se accedió al panel de Cloudflare |
+| Operaciones realizadas | `git status/log/ls-tree/diff`, `npm run lint`, `npx tsc -b`, `npm run typecheck --if-present`, `npm run build`, `npm audit`, `npm audit --omit=dev`, `npm ls --depth=0`, `npm outdated`, `npm run test:db`, `npm run test:functions:local`, `npm run test:catalogs:local`, `npm run test:productos:local`, consultas **de solo lectura** a PostgreSQL local, `EXPLAIN` local, escaneo del historial Git y del bundle |
+| Archivos funcionales modificados | **Ninguno** (auditoría documental) |
 | Documentación modificada | `README.md` y `mejoras.md` |
-| Operaciones remotas | **Ninguna**. No se ejecutó `db push`, `migration up --linked`, `functions deploy` ni SQL remoto |
-| Adición posterior | **Módulo Productos** implementado y validado solo en local el 2026-12-12 (ver sección 23) |
+| Operaciones remotas o destructivas | **Ninguna**. Sin `db push`, `migration up --linked`, `functions deploy`, `wrangler deploy`, `db reset` ni cambios de datos remotos |
+| Auditorías previas | 2026-12-12 (primera y segunda revisión, base `8c0f6dd`/`5b2090c`). Ver sección 26 |
+| Adición posterior | **Módulo Productos** (solo local) y **hosting + workflow de despliegue** (en repositorio, no verificados en producción) |
 
 ## 2. Cómo leer este documento
 
@@ -39,19 +40,29 @@ Estados:
 
 ## 3. Resumen ejecutivo
 
-Distribución de hallazgos abiertos: **0 críticas, 1 alta, 14 medias, 47 bajas, 18 informativas y 1 cambio de configuración**. Además, se marcan **9 elementos resueltos** desde la auditoría anterior.
+Esta revisión conserva los hallazgos de las auditorías anteriores y añade **11 hallazgos nuevos**: **4 de prioridad media** (CI-02, CI-03, CI-07 y CF-01), **5 de prioridad baja** (CI-01, CI-04, CI-06, CF-02 y FE-01) y **2 informativos** (CI-05 y CF-03). No se identificó ninguna vulnerabilidad crítica ni alta nueva.
 
-El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica ni alta explotable en local.** La única severidad alta es condicional al proyecto remoto, que no pudo verificarse.
+Distribución de hallazgos abiertos: **0 críticas, 1 alta (SEC-01, condicionada al proyecto remoto), 18 medias, 52 bajas, 20 informativas y 1 cambio de configuración**. Se mantienen los **9 elementos resueltos** y se actualizan los estados de TEST-02, TEST-04, EVO-03 y SEC-03.
+
+El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica ni alta explotable en local.** La única severidad alta sigue siendo condicional al proyecto remoto, que no pudo verificarse.
+
+Novedades de esta auditoría:
+
+- El repositorio ya incluye `wrangler.jsonc` y un workflow de despliegue a Cloudflare Workers. La configuración de assets es coherente con Vite y el fallback SPA está resuelto.
+- **El workflow no está en `main`**, por lo que el despliegue automático no se ejecuta todavía. Además, su paso de TypeScript es un no-op y no ejecuta pruebas ni `npm audit`.
+- Se verificó con consultas de solo lectura que las 21 políticas RLS, los privilegios de tabla y el estado de `pg_proc` coinciden con lo documentado en local. Se confirmó que `PUBLIC`/`anon` conservan EXECUTE en tres funciones (SEC-07/SEC-08).
+- El bundle de producción no contiene credenciales y el historial completo (35 commits) no contiene patrones de claves.
 
 Resumen de riesgos principales:
 
 1. El estado remoto de migraciones, RLS, privilegios, Auth y Edge Function no está verificado.
 2. Los privilegios de `service_role` sobre `public.users` son manuales y no reproducibles.
-3. CORS comodín y ausencia de cabeceras de seguridad.
+3. CORS comodín y ausencia de cabeceras de seguridad (no existe `public/_headers`).
 4. Sin manejo global de sesión expirada ni recuperación de contraseña.
 5. Sin auditoría de acciones administrativas.
-6. Sin pruebas de frontend, sin E2E y sin CI/CD.
-7. Posible acceso residual con un JWT vigente tras banear una cuenta.
+6. Sin pruebas de frontend, sin E2E y sin validaciones de seguridad en el pipeline.
+7. El pipeline no está activo en `main`, no valida pull requests y referencia acciones por etiqueta mutable.
+8. Posible acceso residual con un JWT vigente tras banear una cuenta.
 
 ## 4. Elementos resueltos desde la auditoría anterior
 
@@ -79,7 +90,7 @@ Resumen de riesgos principales:
 | Prioridad | **Alta** |
 | Estado | Por verificar |
 | Descripción | Las migraciones, políticas RLS, privilegios, configuración de Auth y versión desplegada de `admin-users` no se comprobaron en el proyecto remoto. |
-| Evidencia | El repositorio contiene 4 migraciones y 2 snippets; la memoria local registra que se validaron en local y que **no se aplicaron en remoto**. No hubo acceso remoto en esta auditoría. Las migraciones crean tablas desde cero y advierten de que, si ya existen, debe revisarse el estado antes de aplicarlas. |
+| Evidencia | El repositorio contiene 6 migraciones y 2 snippets; la memoria local registra que se validaron en local y que **no se aplicaron en remoto**. No hubo acceso remoto en esta auditoría. Las migraciones crean tablas desde cero y advierten de que, si ya existen, debe revisarse el estado antes de aplicarlas. |
 | Impacto | Si el remoto solo tiene parte del esquema o una versión antigua de la función: (a) usuarios con perfil podrían quedar bloqueados; (b) políticas más permisivas de lo esperado podrían permitir escrituras no autorizadas; (c) la función podría devolver `403` a un Admin válido o ejecutar lógica distinta de la revisada. |
 | Recomendación | Verificar en modo lectura: historial de migraciones, columnas de `public.users`, `pg_policies`, `pg_class.relrowsecurity`, `pg_proc`, `pg_trigger`, privilegios y versión desplegada de `admin-users`. Después, aplicar lo pendiente y redesplegar con autorización explícita. |
 | Verificación | `supabase migration list --linked`; consultas a `information_schema`, `pg_policies`, `pg_proc` y `pg_trigger`; invocación de `admin-users` con Admin, Manager y User; comprobar `current_app_role()` con los tres roles. |
@@ -105,9 +116,9 @@ Resumen de riesgos principales:
 | Prioridad | Media |
 | Estado | Pendiente |
 | Descripción | No hay `Content-Security-Policy`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` ni `frame-ancestors` en el repositorio. |
-| Evidencia | `index.html` no incluye cabeceras ni meta de CSP; no existen `vercel.json`, `netlify.toml`, `_headers` ni equivalente. |
+| Evidencia | `index.html` no incluye cabeceras ni meta de CSP; no existe `public/_headers` ni un Worker con código que las añada. El hosting real es de assets estáticos en Cloudflare Workers (`wrangler.jsonc`). |
 | Impacto | Si el hosting no las añade, la aplicación se sirve sin restricciones de origen. La sesión se guarda en el almacenamiento del navegador (por defecto, `localStorage`), por lo que un XSS podría exfiltrar el token. No se encontró un XSS explotable en el código actual. |
-| Recomendación | Definir una CSP estricta, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy` y `frame-ancestors 'none'`. Documentar la configuración por entorno. |
+| Recomendación | Añadir `public/_headers` (Cloudflare procesa ese archivo desde el directorio de assets y no lo sirve) con CSP, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `Permissions-Policy` y `frame-ancestors 'none'`. Empezar en `Content-Security-Policy-Report-Only` para detectar orígenes necesarios (Supabase) antes de aplicar la política. |
 | Verificación | `curl -I` al entorno desplegado; una prueba de script inline debe ser bloqueada por la CSP. |
 
 ### SEC-04 · Sin manejo global de sesión expirada
@@ -194,10 +205,10 @@ Resumen de riesgos principales:
 | DB-03 | Baja | Pendiente | Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico | Migraciones de Tallas, Empresas y Tipos de prenda | No se puede auditar quién modificó un catálogo ni recuperar un borrado accidental | Añadir `updated_at` con trigger y, si se referencian en pedidos, evaluar borrado lógico y autor |
 | DB-04 | Baja | Pendiente | El listado de usuarios no pagina y PostgREST limita a 1000 filas | `listUsers` en `operations.ts`; `max_rows = 1000` en `config.toml` | Con más de 1000 perfiles el listado se trunca sin aviso; la búsqueda es local | Añadir paginación o búsqueda server-side y límites explícitos |
 | DB-05 | Baja | Pendiente | Los tipos de la base de datos están escritos a mano | `src/types/database.ts`; no hay script `supabase gen types` | Una columna nueva o renombrada no rompe la compilación; el tipado puede dar falsa seguridad | Generar tipos desde el proyecto enlazado y regenerarlos tras cada migración |
-| DB-06 | Informativa | Descartado como fallo | El `"order"` puede dejar huecos tras eliminar filas y no hay FK desde los catálogos a otros módulos | RPC y triggers de catálogos; migraciones | Los huecos no afectan al orden relativo. La ausencia de FK es deliberada porque aún no existen productos ni pedidos | No corregir ahora. Al crear pedidos/productos, definir FKs y política de borrado |
+| DB-06 | Informativa | Descartado como fallo | El `"order"` puede dejar huecos tras eliminar filas; los catálogos no tienen FK salientes | RPC y triggers de catálogos; migraciones | Los huecos no afectan al orden relativo. Productos ya declara FKs hacia `empresa`, `tipo_prenda` y `tallas` con `ON DELETE RESTRICT`, lo que protege la integridad sin FK inversa en los catálogos | No añadir FK inversas. Al crear Pedidos, definir FKs y política de borrado |
 | DB-07 | Informativa | Descartado como fallo | `public.users` no usa `FORCE ROW LEVEL SECURITY` | Migración de `users` | Es necesario para que `current_app_role()` (`SECURITY DEFINER`) pueda leer la tabla sin recursión | Mantener la advertencia documentada y no activar `FORCE` sin rediseñar la función |
 | DB-08 | Baja | Pendiente | Las migraciones crean tablas desde cero y no son idempotentes sobre bases existentes | Cabeceras de `20261213000*`; los snippets existen para bases ya creadas | Aplicar una migración sobre una tabla existente falla y obliga a intervención manual | Documentar y usar los snippets para bases existentes; reservar las migraciones para instalaciones nuevas |
-| DB-09 | Baja | Pendiente | Las políticas RLS invocan `current_app_role()` por fila | Políticas de `tallas`, `empresas` y `tipo_prenda` | Con catálogos pequeños no es un problema; al crecer, añade una lectura por fila | Medir con volumen; si es necesario, evaluar `STABLE`/caché por consulta o funciones auxiliares sin cambiar la semántica |
+| DB-09 | Baja | Pendiente | Las políticas RLS invocan `current_app_role()` en el filtro de filas | Políticas de `tallas`, `empresas` y `tipo_prenda`; `EXPLAIN` local con `role = authenticated` muestra `Filter: current_app_role() = ANY (...)` | Con catálogos pequeños no es un problema; con volumen añade una evaluación por fila | Medir con volumen; si es necesario, evaluar caché por consulta o políticas con subconsultas `INITPLAN` sin cambiar la semántica |
 | DB-10 | Baja | Pendiente | `"order"` puede actualizarse directamente por API; el trigger de asignación solo cubre INSERT | Migraciones de catálogos (`assign_*_order` es `BEFORE INSERT`); `tallas_update_roles`/`empresas_update_roles`/`tipo_prenda_update_roles` permiten UPDATE | Un Admin/Manager autorizado puede saltarse la RPC y dejar el orden inconsistente o provocar conflictos de unicidad. No hay escalamiento de privilegios | Proteger la columna con un trigger `BEFORE UPDATE` que rechace cambios de `"order"` salvo desde la RPC (por ejemplo, con un flag transaccional) o con privilegios de columna; ajustar los comentarios que afirman que solo cambia por RPC |
 | DB-11 | Baja | Pendiente | `authenticated` conserva CRUD de tabla en los catálogos; RLS es la única barrera por operación | Migraciones de catálogos | Si una política se vuelve permisiva por error, todos los usuarios autenticados recuperan CRUD; no hay defensa en profundidad por privilegios | Mantener RLS estricta y las pruebas pgTAP que detectan políticas `true`; evaluar privilegios mínimos por operación o escrituras mediante RPC |
 
@@ -281,8 +292,8 @@ Resumen de riesgos principales:
 |---|---|---|---|---|---|---|
 | ARCH-02 | Baja | Pendiente | El adaptador Zod–RHF solo interpreta el primer segmento de la ruta de error | `src/lib/zod-resolver.ts` | Los errores de arrays anidados se manejan de forma específica; un formulario futuro puede mostrar el error en el campo equivocado | Evaluar `@hookform/resolvers/zod` con autorización o ampliar el adaptador con rutas anidadas |
 | ARCH-03 | Baja | Pendiente | `index.css` y `base.css` duplican reset y estilos de `body` | `src/index.css`, `src/styles/base.css`, orden de importación en `main.tsx` | Cambios en `index.css` pueden no tener efecto | Consolidar el reset en un único archivo |
-| ARCH-04 | Baja | Pendiente | Dependencias y recursos sin uso | `date-fns`, `libphonenumber-js`, `src/assets/hero.png`, `react.svg`, `vite.svg`, `public/icons.svg` | Instalación y artefacto más grandes; confusión sobre el stack real | Retirarlos en una tarea específica tras comprobar que no se referencian |
-| ARCH-05 | Baja | Pendiente | Bundle único de 744,39 kB sin code splitting | `src/App.tsx`; build de Vite | El tiempo de carga inicial crece con cada módulo | Convertir páginas en `lazy()` con `Suspense` y separar vendors |
+| ARCH-04 | Baja | Pendiente | Dependencias y recursos sin uso | `date-fns`, `libphonenumber-js`, `src/assets/hero.png`, `react.svg`, `vite.svg`, `public/icons.svg`. Verificado el 2026-12-12: ninguna referencia en `src/`; `icons.svg` se copia a `dist/` | Instalación y artefacto más grandes; confusión sobre el stack real | Retirarlos en una tarea específica tras comprobar que no se referencian |
+| ARCH-05 | Baja | Pendiente | Bundle único de 779,60 kB (gzip 220,21 kB) sin code splitting | `src/App.tsx`; build del 2026-12-12 (2541 módulos, CSS 30,96 kB) | El tiempo de carga inicial crece con cada módulo | Convertir páginas en `lazy()` con `Suspense` y separar vendors |
 | ARCH-06 | Baja | Pendiente | No hay Error Boundary global | `src/main.tsx` | Un error de render deja la aplicación en blanco | Añadir un Error Boundary superior con pantalla de recuperación |
 | ARCH-07 | Baja | Pendiente | TypeScript no habilita `strict` ni `noUncheckedIndexedAccess` | `tsconfig.app.json`, `tsconfig.node.json` | Errores de `null`/`undefined` pueden pasar el typecheck | Habilitar `strict` y corregir los hallazgos |
 | ARCH-08 | Baja | Pendiente | No hay `engines` ni `.nvmrc` | `package.json`, raíz | Un entorno con Node incompatible falla sin mensaje claro | Añadir `"engines": { "node": ">=22.12.0" }` y `.nvmrc` |
@@ -293,6 +304,7 @@ Resumen de riesgos principales:
 | ARCH-13 | Baja | Pendiente | No existe `.env.example` | Raíz del repositorio | Cada entorno requiere adivinar la configuración; aumenta el riesgo de compartir valores por canales inseguros | Añadir `.env.example` con nombres y descripciones, sin valores |
 | ARCH-14 | Baja | Pendiente | El tipo de icono se deriva de `typeof Ruler` | `src/components/navigation.ts` | Si el icono de referencia cambia, el tipo deja de representar el contrato | Importar `LucideIcon` o definir `ComponentType<LucideProps>` |
 | ARCH-15 | Baja | Pendiente | El comentario de `--content-gutter` no coincide con el máximo del `clamp` | `src/styles/content-gutters.css`: comentario «≥2000px → 48px», valor máximo 70px | Un desarrollador puede maquetar con una medida incorrecta | Corregir el comentario o alinear el `clamp` con la intención |
+| FE-01 | Baja | Pendiente | La caché de administración de usuarios no está aislada por usuario | `src/features/users/use-users.ts`: `usersKeys.all = ['admin-users']` sin `userId`, a diferencia de catálogos y Productos | Si en el futuro se elimina el `queryClient.clear()` global, los datos de usuarios podrían reutilizarse entre cuentas. Hoy está mitigado por la limpieza en `signOut` y al cambiar de usuario | Incluir el `userId` en la clave, como en `tallasKeys`, `empresasKeys` y `productosKeys` |
 
 ## 10. Validaciones e integridad de datos
 
@@ -314,7 +326,7 @@ Resumen de riesgos principales:
 | PERF-03 | Baja | Pendiente | Catálogos y usuarios se cargan completos y la búsqueda es local | APIs de catálogos, `UsersPage` | Más lecturas y transferencia al crecer el volumen | Añadir paginación/búsqueda server-side cuando el volumen lo justifique |
 | PERF-04 | Baja | Pendiente | El perfil se refresca al recuperar el foco y cada 30 s de `staleTime` | `use-profile.ts` | Consultas repetidas al cambiar de pestaña; es intencional para detectar cambios de rol | Mantener si el coste es bajo; medir con usuarios reales |
 | PERF-05 | Baja | Pendiente | Cada mutación invalida toda la consulta del catálogo | `use-tallas.ts`, `use-empresas.ts`, `use-tipos-prenda.ts` | Refetch completo tras crear, editar, borrar o reordenar | Optimizar la caché local si el catálogo crece; no introducir complejidad antes de medir |
-| PERF-06 | Informativa | Pendiente | `current_app_role()` se evalúa por fila en RLS | Políticas de catálogos | Coste adicional con tablas grandes; `STABLE` ayuda dentro de una consulta | Medir con volumen antes de cambiar el diseño |
+| PERF-06 | Informativa | Verificado en local | `current_app_role()` se evalúa dentro del filtro de la política | `EXPLAIN` con `role = authenticated` (2026-12-12); en consulta directa sin RLS aparece como `One-Time Filter` | Coste adicional solo con tablas grandes | Medir con volumen antes de cambiar el diseño |
 
 ## 12. Interfaz y experiencia de usuario
 
@@ -351,7 +363,7 @@ Resumen de riesgos principales:
 | UX-03 | Baja | Pendiente | El login no ofrece enlace de recuperación de contraseña | `LoginPage.tsx` | El usuario no puede autogestionar el acceso | Implementar con AUTH-02 |
 | UX-04 | Baja | Pendiente | La búsqueda de usuarios y catálogos es local | `UsersPage`, páginas de catálogo | Con muchos registros, el filtrado no escala | Paginación/búsqueda server-side (DB-04/PERF-03) |
 | UX-05 | Baja | Pendiente | El formulario de usuario no tiene confirmación de contraseña | `UserFormModal.tsx` | Un error de tecleo en la contraseña inicial solo se detecta al iniciar sesión | Valorar un campo de confirmación con su propio `PasswordInput`; no es obligatorio |
-| UX-06 | Baja | Pendiente | Pedidos, Cuentas y Productos son placeholders | `App.tsx`, `ModulePlaceholder` | No hay funcionalidad de negocio | Mantener el estado informativo hasta definir el modelo de datos |
+| UX-06 | Baja | Pendiente | Pedidos y Cuentas son placeholders; Productos ya está implementado | `App.tsx`, `ModulePlaceholder` | No hay funcionalidad de negocio en Pedidos ni Cuentas | Mantener el estado informativo hasta definir el modelo de datos |
 | UX-07 | Baja | Pendiente | Los inputs de Talla y Empresa no tienen `maxLength`, a diferencia de Tipos de prenda | `TallaFormModal.tsx`, `EmpresaFormModal.tsx` | El usuario puede escribir de más y solo descubre el límite al enviar | Añadir `maxLength` con las constantes `TALLA_NOMBRE_MAX_LENGTH` y `EMPRESA_NOMBRE_MAX_LENGTH` |
 
 ## 13. Accesibilidad
@@ -391,25 +403,25 @@ Resumen de riesgos principales:
 | Recomendación | Adoptar Vitest + React Testing Library para componentes/hooks y Playwright para los flujos críticos (login, visibilidad de contraseña, menú por rol, catálogos). |
 | Verificación | `npm test` y un flujo E2E deben ejecutarse en local y CI; un fallo en el formulario de medidas o en la visibilidad de contraseña debe romper el pipeline. |
 
-### TEST-02 · Sin CI/CD
+### TEST-02 · CI/CD incompleto: solo despliegue, sin validaciones
 
 | Campo | Contenido |
 |---|---|
 | ID | TEST-02 |
 | Prioridad | Media |
-| Estado | Pendiente |
-| Descripción | No existe `.github/` ni workflows de GitLab/CircleCI. |
-| Evidencia | Repositorio sin configuración de CI; lint, typecheck, build y pruebas se ejecutan manualmente. |
-| Impacto | Se puede integrar código que no compila, no pasa lint o rompe una prueba; las comprobaciones de seguridad no son continuas. |
-| Recomendación | Añadir un workflow que ejecute `npm ci`, `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit`, pgTAP y las integraciones locales en un entorno controlado. |
-| Verificación | Un pull request con un error de tipos o una vulnerabilidad conocida debe fallar el workflow. |
+| Estado | **Parcialmente resuelto** (2026-12-12) |
+| Descripción | Existe un workflow de despliegue (`.github/workflows/deploy-cloudflare.yml`), pero no un CI de validación: no hay workflow para pull requests, no se ejecutan pruebas ni `npm audit` y el paso de TypeScript no tiene efecto. |
+| Evidencia | Workflow con `push` a `main` y `workflow_dispatch`; pasos `npm ci`, `npm run lint`, `npm run typecheck --if-present`, build y `wrangler deploy`. `package.json` no define `typecheck`, por lo que `--if-present` lo omiten sin error. No hay pasos de pgTAP, integraciones HTTP, `npm audit`, Dependabot ni CodeQL. El workflow no existe en `main` (`git ls-tree main .github/workflows/` vacío). |
+| Impacto | Lint y compilación bloquean el despliegue, pero una regresión funcional cubierta por pgTAP o por las integraciones locales, o una dependencia vulnerable, no. Al no existir validación en PR, el error se descubre al fusionar a `main`. |
+| Recomendación | (1) Añadir un workflow `ci.yml` para `pull_request` y `push` a `development` con `npm ci`, `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit --omit=dev` y, con Supabase local en el runner, `supabase test db` e integraciones. (2) Definir `"typecheck": "tsc -b"` o eliminar el paso del workflow. (3) Separar el despliegue en un job posterior con `needs` y GitHub Environment. Ver CI-01 a CI-07. |
+| Verificación | Un PR con un error de tipos, un test pgTAP roto o una dependencia vulnerable debe fallar el workflow; un PR correcto debe pasar sin desplegar. |
 
 ### TEST-03 a TEST-06 · Otras mejoras de pruebas
 
 | ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
 |---|---|---|---|---|---|---|
 | TEST-03 | Baja | Pendiente | Las Edge Functions no se comprueban con `tsc -b` | `tsconfig.app.json` incluye solo `src`; `tsconfig.node.json` solo `vite.config.ts` | Un error de tipos en `admin-users` solo se descubre al ejecutarla | Añadir `deno check` o un `tsconfig` específico para las funciones |
-| TEST-04 | Baja | Pendiente | No hay prueba HTTP con tokens por rol para Tipos de prenda | `supabase/tests/edge/` solo cubre `admin-users` y catálogos Tallas/Empresas | La matriz de permisos de Tipos de prenda depende de pgTAP y una prueba de humo `anon` | Ampliar `catalogs-rls.local.mjs` para incluir `tipo_prenda` y su RPC |
+| TEST-04 | Baja | Pendiente | No hay prueba HTTP con tokens por rol para Tipos de prenda | `supabase/tests/edge/` cubre `admin-users`, Tallas/Empresas y Productos. Verificado el 2026-12-12: `catalogs-rls.local.mjs` usa `tipo_prenda` solo para el límite de 10 medidas, no para la matriz Admin/Manager/User | La matriz de permisos de Tipos de prenda depende de pgTAP y de una prueba de humo `anon` | Ampliar `catalogs-rls.local.mjs` para incluir el ciclo CRUD de `tipo_prenda` y su RPC |
 | TEST-05 | Baja | Pendiente | No se probó la interfaz visualmente ni con los tres roles | — | Riesgos de usabilidad, foco y accesibilidad no detectados | Ejecutar una sesión manual guiada o Playwright |
 | TEST-06 | Informativa | Pendiente | No se hicieron pruebas de carga, fuzzing ni inyección de fallos | — | Se desconocen límites y comportamientos bajo estrés | Planificar pruebas controladas antes de producción |
 
@@ -418,8 +430,8 @@ Resumen de riesgos principales:
 | ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
 |---|---|---|---|---|---|---|
 | EVO-01 | Informativa | Pendiente | El modelo de datos del negocio no existe | Migraciones; `src/types/database.ts` | Bloquea pedidos, precios, cuentas y análisis financiero; los módulos actuales son placeholders | Diseñar el modelo completo con claves, restricciones e índices antes de implementar; versionarlo y generar tipos |
-| EVO-02 | Informativa | Descartado como fallo | No hay relaciones entre Tallas, Empresas, Tipos de prenda y Productos/Pedidos | Migraciones | Es coherente con el estado actual: esos módulos no existen | Al crearlos, definir FKs, política de borrado y pruebas de integridad |
-| EVO-03 | Informativa | Pendiente | No hay configuración de hosting ni procedimiento de despliegue documentado | Repositorio | No se puede reproducir un despliegue ni garantizar el rewrite SPA | Documentar hosting, entornos, rewrite y cabeceras |
+| EVO-02 | Informativa | **Parcialmente resuelto** | Relaciones entre catálogos y Productos | `20261213000300_create_productos_secure.sql`: `productos.empresa_id`, `productos.tipo_prenda_id` y `producto_variantes.talla_id` con `ON DELETE RESTRICT`; `producto_variantes.producto_id` con `ON DELETE CASCADE` | Los catálogos siguen sin FK inversa ni hacia Pedidos, que no existe | Al crear Pedidos, definir FKs, política de borrado y pruebas de integridad |
+| EVO-03 | Informativa | **Resuelto en repositorio; verificación en producción pendiente** | Hosting y despliegue configurados, pero no verificados | `wrangler.jsonc` y `.github/workflows/deploy-cloudflare.yml`; el workflow no está en `main` | El despliegue no se ha ejecutado nunca desde el pipeline | Fusionar a `main` con autorización, ejecutar el workflow y validar URL, rutas y cabeceras |
 | EVO-04 | Informativa | Por verificar | Storage no se usa y sus buckets remotos no se verificaron | `config.toml` (`storage.enabled = false`), código | Si se habilitan buckets privados sin políticas, podrían exponerse archivos | Revisar buckets y políticas antes de usar Storage; denegar por defecto |
 | EVO-05 | Informativa | Pendiente | No hay política de backups, retención o recuperación documentada | Repositorio | Riesgo operativo ante pérdida de datos | Documentar la política de Supabase y probar una restauración |
 | EVO-06 | Informativa | Pendiente | No hay separación formal de entornos | Repositorio | Cambios de prueba podrían afectar producción | Definir proyectos/variables por entorno y un procedimiento de promoción |
@@ -477,22 +489,41 @@ Estos controles se comprobaron en código y/o en el entorno local. No constituye
 | Orden de catálogos | `"order"` + `MAX+1` + RPC atómica; `order` del cliente ignorado | Correcto en local |
 | Medidas de Tipos de prenda | JSONB validado y normalizado; `[]` permitido; sin duplicados | Correcto en local |
 | Visibilidad de contraseña | Input estable, `type` alternado, estado local, `type="button"`, ARIA | Correcto por inspección; falta prueba visual |
+| Políticas RLS efectivas | `pg_policies` en local (2026-12-12) | 21 políticas, todas para `authenticated`; ninguna `USING (true)`/`WITH CHECK (true)` |
+| Privilegios de tabla | `information_schema.role_table_grants` en local | `anon` sin privilegios; `authenticated` solo `SELECT` en `users`; `service_role` con CRUD local |
+| RLS habilitado | `pg_class.relrowsecurity` | `true` en las 6 tablas; `relforcerowsecurity = false` en todas |
+| EXECUTE de funciones | `pg_proc.proacl` | `current_app_role` restringido; 3 funciones con `PUBLIC`/`anon` (SEC-07/SEC-08) |
+| Bundle sin secretos | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin coincidencias; `sb_secret_` solo como literal de 10 caracteres |
+| Historial Git sin secretos | `git log --all` con patrones de JWT, `sb_secret_*`, `sbp_*` | Sin coincidencias en 35 commits |
+| Archivos de entorno | `.gitignore` y `git log --all -- .env` | `.env` ignorado y nunca versionado; `supabase/.temp` excluido |
+| Contenido publicado | `dist/` tras build | Solo `index.html`, JS, CSS y SVG; sin sourcemaps, `.env` ni `supabase/` |
+| Permisos del workflow | `permissions: contents: read`; `concurrency` | Correctos para el propósito; sin `write-all` |
+| Configuración del Worker | `wrangler.jsonc` | Solo assets y fallback SPA; sin bindings ni secretos |
 
 ## 18. Verificaciones ejecutadas
 
 | Comprobación | Comando o método | Resultado |
 |---|---|---|
-| Estado de Git | `git status`, `git log` | Rama `development`; commit `8c0f6dd`; cambios locales de la tarea |
-| Dependencias instaladas | `npm ls --depth=0` | 28 dependencias directas resueltas |
-| Vulnerabilidades | `npm audit --json` | 0 low, 0 moderate, 0 high, 0 critical; 269 dependencias |
-| Lint | `npm run lint` | Correcto |
-| Typecheck | `npx tsc -b` | Correcto |
-| Build | `npm run build` | Correcto; 2527 módulos; JS 744,39 kB (gzip 212,25 kB); CSS 21,33 kB; aviso de chunk >500 kB |
-| pgTAP | `npm run test:db` | `Files=7, Tests=238`, **238/238 PASS** |
+| Estado de Git | `git status`, `git log`, `git ls-tree`, `git rev-list --left-right` | Rama `development` (HEAD `602de92`), árbol limpio; `main` = `848e82e`, 15 commits por detrás y sin workflow |
+| Dependencias instaladas | `npm ls --depth=0` | 28 dependencias directas resueltas; 2 paquetes `extraneous` (`@emnapi/runtime`, `@img/sharp-wasm32`) |
+| Dependencias desactualizadas | `npm outdated` | `@vitejs/devtools*` 0.8.3 → 0.9.2; `lucide-react` 1.90.0 → 1.91.0; `typescript` 6.0.3 (7.0.2 disponible). Sin acción urgente |
+| Vulnerabilidades | `npm audit`, `npm audit --omit=dev` | 0 vulnerabilidades; 269 dependencias |
+| Lint | `npm run lint` | Correcto (código 0) |
+| Typecheck | `npx tsc -b` | Correcto (código 0) |
+| Script inexistente | `npm run typecheck --if-present` | Código 0 **sin ejecutar nada** (no existe el script) |
+| Build | `npm run build` | Correcto; 2541 módulos; JS 779,60 kB (gzip 220,21 kB); CSS 30,96 kB (gzip 6,37 kB); aviso de chunk >500 kB; `dist/` = 5 archivos, 806,2 kB; sin sourcemaps |
+| pgTAP | `npm run test:db` | `Files=9, Tests=328`, **328/328 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
-| Integración Tallas/Empresas | `npm run test:catalogs:local` | **37/37 PASS** |
-| Supabase local | `npx supabase status` | Stack local activo |
-| Proyecto remoto | — | **No verificado** |
+| Integración catálogos | `npm run test:catalogs:local` | **42/42 PASS** |
+| Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
+| RLS y privilegios | `pg_policies`, `role_table_grants`, `pg_proc`, `pg_class` (solo lectura) | 21 políticas; `anon` sin privilegios; 3 funciones con EXECUTE para `PUBLIC`/`anon` |
+| Plan de RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` de la tabla |
+| Secretos en el bundle | búsqueda en `dist/assets/*.js` | Sin claves; solo el literal `sb_secret_` de `supabase-js` |
+| Secretos en historial | `git log --all` con patrones | Sin coincidencias (35 commits) |
+| Supabase local | `npx supabase status` | Stack activo; «Not linked» a remoto |
+| Proyecto remoto de Supabase | — | **No verificado** |
+| Cuenta de Cloudflare | — | **No verificada** |
+| Despliegue | — | **No ejecutado** |
 | Interfaz visual | — | **No realizada** |
 | Storage remoto | — | **No verificado** |
 
@@ -516,26 +547,221 @@ Estos controles se comprobaron en código y/o en el entorno local. No constituye
 | Rate limiting | Confirmar límites | Ráfagas de login y de `admin-users` | 429 o bloqueo según política |
 | Fallos parciales | Confirmar compensaciones | Fallo simulado de perfil tras crear cuenta y tras cambiar correo | Reversión o estado parcial informado |
 | E2E de interfaz | Confirmar flujos y permisos | Playwright o sesión manual con los tres roles | Login, menú, catálogos y usuarios según la matriz |
+| Pipeline en pull request | Confirmar que un PR no puede fusionarse roto | Abrir un PR con un error de tipos y con un test pgTAP roto | Ambos deben fallar un check obligatorio |
+| Paso `typecheck` | Confirmar que valida tipos | Añadir el script y ejecutarlo; introducir un error de tipos | El paso debe fallar (hoy es un no-op) |
+| Despliegue real | Confirmar el flujo completo | `workflow_dispatch` en `main` tras la fusión | Worker publicado; URL accesible; logs sin secretos |
+| Fallback SPA | Confirmar recarga de rutas internas | Abrir `/tallas` por URL directa y recargar | Sirve `index.html` y la sesión continúa |
+| Cabeceras de seguridad | Confirmar CSP y cabeceras | `curl -I` a `/` y a `/tallas` tras crear `public/_headers` | Cabeceras presentes también en el fallback |
+| Cache de assets | Confirmar la política de caché | `curl -I` a `/assets/index-*.js` | `Cache-Control` de larga duración solo en `/assets/*` |
+| Rollback del Worker | Confirmar la recuperación | Desplegar una versión y volver a la anterior según el procedimiento | Versión anterior activa sin cambios manuales improvisados |
+| Permisos del token de Cloudflare | Confirmar el alcance mínimo | Panel de Cloudflare → API Tokens | Token limitado a la cuenta y al Worker necesarios |
+| Protección de rama y environment | Confirmar la revisión obligatoria | Intentar push directo a `main` y observar el workflow | Push rechazado; despliegue pendiente de aprobación |
 
-## 20. Prioridades recomendadas
+## 20. CI/CD, Cloudflare Workers y despliegue
 
-1. **Verificar el estado remoto en modo lectura.** Historial de migraciones, `public.users`, `pg_policies`, privilegios, funciones, triggers, configuración de Auth y versión de `admin-users`. No asumir que el remoto coincide con el repositorio.
-2. **Aplicar lo pendiente con autorización explícita.** Migraciones o snippets, bootstrap del primer Admin y redespliegue de la Edge Function.
-3. **Cerrar la superficie de `admin-users`.** CORS por origen, `Cache-Control: no-store` y `Vary: Origin`.
-4. **Definir cabeceras de seguridad en el hosting.** CSP, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy` y `frame-ancestors`.
-5. **Endurecer la autenticación.** Inicialización determinista de sesión, manejo global de `401`/`PGRST301`, recuperación de contraseña y evaluación de MFA para Admin/Manager.
-6. **Añadir auditoría administrativa.** Tabla inmutable con actor, acción, objetivo, fecha y resultado.
-7. **Reproducir los privilegios SQL.** Migración o bootstrap documentado para los `GRANT` de `service_role`; alinear local y remoto.
-8. **Completar la verificación visual.** Visibilidad de contraseña, foco en medidas de Tipos de prenda y flujos con los tres roles.
-9. **Añadir pruebas y CI.** Vitest + React Testing Library, Playwright, `deno check` para Edge Functions, pgTAP, integraciones y `npm audit` en el pipeline.
-10. **Reducir duplicación con criterio.** Extraer el mapeo de errores y, si aporta claridad, un patrón común de catálogo.
-11. **Mejorar la calidad del frontend.** Error Boundary, `strict` de TypeScript, tipos generados y limpieza de dependencias/recursos.
-12. **Optimizar consultas y bundle.** Paginación/búsqueda server-side cuando el volumen lo justifique; `React.lazy`/`Suspense` y chunks de vendors.
-13. **Diseñar el modelo de datos del negocio.** Pedidos, clientes, productos, precios, cuentas y pagos; versionar el DDL y generar tipos.
-14. **Revisar Storage, backups y retención.** Antes de incorporar archivos o datos financieros.
-15. **Actualizar la memoria del proyecto.** `memory-bank/active-context.md` y `progress.md` deben reflejar esta auditoría y el cambio de visibilidad.
+Esta sección es nueva en la auditoría del 2026-12-12. Se revisaron `wrangler.jsonc`, `.github/workflows/deploy-cloudflare.yml`, el contenido de `dist/` tras un build real y el estado de las ramas.
 
-## 21. Archivos y áreas revisadas
+### CI-01 · El paso de TypeScript del workflow no verifica nada
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-01 |
+| Prioridad | Baja |
+| Categoría | CI/CD |
+| Estado | Confirmado |
+| Archivo | `.github/workflows/deploy-cloudflare.yml` (línea 41); `package.json` |
+| Evidencia | El workflow ejecuta `npm run typecheck --if-present`, pero `package.json` solo define `dev`, `build`, `lint`, `preview` y los `test:*`. Ejecutado en local, el comando termina con código 0 sin ejecutar nada. |
+| Descripción | `--if-present` convierte el paso en un no-op silencioso. |
+| Riesgo | Falsa sensación de que el pipeline valida tipos de forma independiente. El typecheck real ocurre en `npm run build` (`tsc -b && vite build`), que sí bloquea el despliegue. |
+| Impacto | Bajo: no hay hueco de compilación, pero el workflow es engañoso y no cubre las Edge Functions. |
+| Recomendación | Añadir `"typecheck": "tsc -b"` a `package.json` y quitar `--if-present`, o eliminar el paso y documentar que `build` ya lo cubre. |
+| Verificación | `npm run typecheck` debe existir y fallar con un error de tipos introducido a propósito. |
+| Dependencias | Ninguna. Complementa TEST-03 (Edge Functions fuera de `tsc -b`). |
+
+### CI-02 · Sin CI de validación para pull requests ni para `development`
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-02 |
+| Prioridad | Media |
+| Categoría | CI/CD |
+| Estado | Confirmado |
+| Archivo | `.github/workflows/` (único workflow) |
+| Evidencia | El único workflow se dispara con `push` a `main` y `workflow_dispatch`. No hay eventos `pull_request` ni `push` a `development`. No se ejecutan pgTAP, integraciones HTTP ni `npm audit`. |
+| Descripción | Solo existe el pipeline de despliegue; no hay pipeline de validación. |
+| Riesgo | Una regresión funcional cubierta por las 328 aserciones pgTAP o por las 120 comprobaciones HTTP locales puede llegar a `main` sin ser detectada. Una dependencia vulnerable tampoco bloquea el despliegue. |
+| Impacto | Medio: la calidad se apoya en verificaciones manuales antes de fusionar, sin garantía. |
+| Recomendación | Crear un workflow `ci.yml` para `pull_request` y `push` a `development` con `npm ci`, lint, `tsc -b`, `npm run build` y `npm audit --omit=dev`. Evaluar un job opcional con Supabase local (Docker disponible en `ubuntu-latest`) para pgTAP e integraciones. |
+| Verificación | Un PR con un test roto o un `audit` con severidad alta debe fallar el check obligatorio. |
+| Dependencias | Protección de rama (CI-04) para que el check sea exigible. |
+
+### CI-03 · Acciones por etiqueta mayor mutable, incluida la que recibe el token de Cloudflare
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-03 |
+| Prioridad | Media |
+| Categoría | Cadena de suministro |
+| Estado | Confirmado (riesgo de configuración; no hay indicio de compromiso) |
+| Archivo | `.github/workflows/deploy-cloudflare.yml`: `actions/checkout@v6`, `actions/setup-node@v7`, `cloudflare/wrangler-action@v4` |
+| Evidencia | Las tres referencias usan etiquetas mayores. `wrangler-action` recibe `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. `permissions: contents: read` limita el `GITHUB_TOKEN`. |
+| Descripción | Una etiqueta mayor puede moverse a un commit distinto sin cambios en el repositorio. |
+| Riesgo | Si la acción de terceros se compromete o publica una versión maliciosa, el workflow ejecutaría código con el token de despliegue de Cloudflare. No se ha verificado que `@v6`, `@v7` y `@v4` correspondan a versiones publicadas por los mantenedores. |
+| Impacto | Alto en caso de compromiso (control del Worker), con probabilidad baja. Se clasifica Media por no existir evidencia de incidente. |
+| Recomendación | Fijar las tres acciones a SHA completo (con comentario de versión), activar Dependabot para actualizarlas y restringir el token de Cloudflare al mínimo necesario (permiso de despliegue del Worker concreto). Verificar los permisos reales del token en el panel de Cloudflare. |
+| Verificación | El workflow debe mostrar SHA fijos; Dependabot debe abrir PR al cambiar de versión. |
+| Dependencias | Acceso al panel de Cloudflare para revisar el alcance del token (no verificable desde el repositorio). |
+
+### CI-04 · Despliegue sin entorno protegido, sin aprobación y sin validación previa en PR
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-04 |
+| Prioridad | Baja |
+| Categoría | CI/CD |
+| Estado | Confirmado en el repositorio; la configuración de protección de rama y de environments **no es verificable desde el repositorio** |
+| Archivo | `.github/workflows/deploy-cloudflare.yml` |
+| Evidencia | No se declara `environment:`. El evento es `push` a `main` y `workflow_dispatch`. `concurrency` evita despliegues simultáneos, pero no exige revisión. |
+| Descripción | Cualquier push a `main` (directo o por fusión) despliega a producción. |
+| Riesgo | Un cambio no revisado o accidental en `main` se publica automáticamente. No hay ventana de aprobación ni registro de quién autorizó el despliegue. |
+| Impacto | Operativo: disponibilidad y exposición de una versión no validada. |
+| Recomendación | Declarar `environment: production` con revisores obligatorios y proteger `main` (PR obligatorio, checks requeridos, sin push directo). Documentar el procedimiento de fusión `development` → `main`. |
+| Verificación | Un push directo a `main` debe ser rechazado; el workflow debe quedar pendiente de aprobación. |
+| Dependencias | Configuración en GitHub (rama y environment), fuera del repositorio. |
+
+### CI-05 · Variables publicables gestionadas como secretos y mensaje incoherente
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-05 |
+| Prioridad | Informativa |
+| Categoría | CI/CD |
+| Estado | Confirmado |
+| Archivo | `.github/workflows/deploy-cloudflare.yml` (líneas 43-63) |
+| Evidencia | `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` se leen de `secrets`, pero los mensajes de error dicen «repository variable». Ambas acaban incrustadas en el bundle público. |
+| Descripción | No hay fuga: usar `secrets` es más restrictivo y oculta los valores en los logs. El problema es de coherencia y de diagnóstico. |
+| Recomendación | Decidir un criterio: `vars` para valores publicables de build (visibles en logs, fáciles de auditar) o mantener `secrets` y corregir los mensajes. Documentar la elección. No mover `CLOUDFLARE_API_TOKEN` ni `CLOUDFLARE_ACCOUNT_ID` a `vars`. |
+| Verificación | Los nombres, el tipo de almacenamiento y los mensajes coinciden con la documentación. |
+
+### CI-06 · Sin Dependabot, CodeQL ni secret scanning en el repositorio
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-06 |
+| Prioridad | Baja |
+| Categoría | CI/CD y cadena de suministro |
+| Estado | Confirmado en el repositorio; la configuración de seguridad de la cuenta **no es verificable** |
+| Archivo | `.github/` |
+| Evidencia | No existe `.github/dependabot.yml` ni workflow de CodeQL. `npm audit` solo se ejecuta manualmente. |
+| Descripción | No hay detección continua de dependencias vulnerables ni de patrones de secretos en el código. |
+| Riesgo | Una dependencia vulnerable o un secreto añadido por error puede pasar desapercibido hasta una revisión manual. |
+| Impacto | Bajo con el volumen actual (28 dependencias directas, 0 vulnerabilidades), creciente con el tiempo. |
+| Recomendación | Activar Dependabot (npm y GitHub Actions), CodeQL para JavaScript/TypeScript y secret scanning con push protection. Verificar antes si la cuenta ya los tiene activados a nivel de organización. |
+| Verificación | Dependabot debe abrir PR de actualización; un secreto de prueba debe ser bloqueado por push protection. |
+| Dependencias | Plan y configuración de la cuenta de GitHub. |
+
+### CI-07 · El workflow no está en la rama que dispara el despliegue
+
+| Campo | Contenido |
+|---|---|
+| ID | CI-07 |
+| Prioridad | Media |
+| Categoría | CI/CD y operación |
+| Estado | Confirmado |
+| Archivo | `.github/workflows/deploy-cloudflare.yml`; ramas `main` y `development` |
+| Evidencia | `git ls-tree main .github/workflows/` no devuelve archivos. `git rev-list --left-right --count main...development` = `0 15`. En `main` tampoco existe `wrangler.jsonc`. |
+| Descripción | El pipeline y la configuración de Cloudflare viven solo en `development`. |
+| Riesgo | El despliegue automático no se ejecuta; cualquier expectativa de publicación al fusionar es incorrecta. Si se publica manualmente desde otro entorno, la versión desplegada no queda vinculada al repositorio. |
+| Impacto | Medio: entrega y trazabilidad, no seguridad de datos. |
+| Recomendación | Fusionar `development` en `main` con autorización explícita, revisar el diff completo (15 commits) y solo entonces validar el primer despliegue. Mientras tanto, no asumir que el Worker publicado corresponde a `development`. |
+| Verificación | Tras la fusión, el workflow aparece en `main` y un `workflow_dispatch` completa el paso `wrangler deploy`. |
+| Dependencias | Conviene resolver CI-03 y CI-04 antes del primer despliegue automático. |
+
+### CF-01 · Sin cabeceras de seguridad en el hosting
+
+| Campo | Contenido |
+|---|---|
+| ID | CF-01 |
+| Prioridad | Media |
+| Categoría | Infraestructura y seguridad del navegador |
+| Estado | Confirmado en el repositorio; el comportamiento del dominio desplegado **no se verificó** |
+| Archivo | `wrangler.jsonc`, `public/` |
+| Evidencia | No existe `public/_headers`. `wrangler.jsonc` solo declara `assets` y `compatibility_date`. |
+| Descripción | Complementa SEC-03 desde el lado del hosting: Cloudflare permite definir cabeceras con `_headers` en el directorio de assets (documentación oficial verificada el 2026-12-12). |
+| Riesgo | Sin CSP ni `X-Content-Type-Options`/`frame-ancestors`, un XSS o un framing de terceros no encuentran mitigación en el navegador. |
+| Impacto | Medio, condicionado a la existencia de una inyección; no se encontró XSS explotable. |
+| Recomendación | Crear `public/_headers` con CSP (`default-src 'self'`, `connect-src` e `img-src` limitados a Supabase, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy`. Validar primero en modo reporte. |
+| Verificación | `curl -I` a la URL publicada y a una ruta interna: las cabeceras deben aparecer también en el fallback SPA. |
+| Dependencias | Requiere un despliegue real; no verificable solo con el repositorio. |
+
+### CF-02 · Sin versiones, entornos ni rollback documentado en el Worker
+
+| Campo | Contenido |
+|---|---|
+| ID | CF-02 |
+| Prioridad | Baja |
+| Categoría | Operación |
+| Estado | Confirmado en el repositorio |
+| Archivo | `wrangler.jsonc`, `.github/workflows/deploy-cloudflare.yml` |
+| Evidencia | Un único Worker (`prismar-suite`) sin `env.*`, sin `observability`, sin versión registrada en el workflow y sin procedimiento de rollback. |
+| Descripción | El despliegue sobrescribe la versión activa sin dejar una referencia en el repositorio. |
+| Riesgo | Recuperar una versión anterior depende del panel de Cloudflare y de la memoria del operador. |
+| Impacto | Operativo. |
+| Recomendación | Documentar el uso de versiones/rollback de Workers, valorar `wrangler versions upload` + `wrangler versions deploy` y registrar el SHA desplegado en el resumen del run. Evaluar un entorno de staging con otro nombre de Worker. |
+| Verificación | Un despliegue debe poder revertirse siguiendo la documentación, sin improvisación. |
+| Dependencias | Acceso al panel de Cloudflare. |
+
+### CF-03 · Los assets con hash se sirven con revalidación obligatoria
+
+| Campo | Contenido |
+|---|---|
+| ID | CF-03 |
+| Prioridad | Informativa |
+| Categoría | Rendimiento y costos |
+| Estado | Confirmado según la documentación de Cloudflare |
+| Archivo | `wrangler.jsonc`, `public/` |
+| Evidencia | Cloudflare aplica por defecto `Cache-Control: public, max-age=0, must-revalidate` y `ETag` a los assets. Los nombres de `dist/assets/` incluyen hash de contenido. |
+| Descripción | Cada visita revalida el JS y el CSS aunque su contenido no cambie. |
+| Recomendación | Con `public/_headers`, aplicar `Cache-Control: public, max-age=31536000, immutable` a `/assets/*` y mantener `index.html` con revalidación. No cachear respuestas de Supabase desde el Worker (no pasan por él). |
+| Verificación | `curl -I` al JS publicado: `Cache-Control` de larga duración solo en `/assets/*`. |
+| Impacto | Reduce solicitudes condicionales y latencia percibida; no altera la lógica ni la seguridad. |
+
+### Resumen de la configuración verificada
+
+| Elemento | Resultado |
+|---|---|
+| `wrangler.jsonc` | `name: prismar-suite`; `compatibility_date: 2026-12-12`; `assets.directory: ./dist/`; `not_found_handling: single-page-application` |
+| Correspondencia con Vite | Correcta: Vite genera `dist/` con `index.html` y assets hasheados |
+| Contenido de `dist/` | 5 archivos (806,2 kB): `index.html`, JS, CSS, `favicon.svg`, `icons.svg`; sin sourcemaps ni archivos del repositorio |
+| Secretos en `wrangler.jsonc` | Ninguno |
+| Bindings o lógica de Worker | Ninguno (solo assets) |
+| Workflow | `push` a `main` + `workflow_dispatch`; `permissions: contents: read`; `concurrency` por grupo; Node 22 con caché npm; `wranglerVersion` fijado a 4.173.1 |
+| Validaciones del workflow | Lint y build sí; typecheck no-op; pruebas y `npm audit` no |
+| Estado del pipeline | No activo en `main` (CI-07) |
+| Despliegue realizado en la auditoría | **Ninguno** |
+
+## 21. Prioridades recomendadas
+
+1. **Verificar el estado remoto en modo lectura.** Historial de migraciones, `public.users` y tablas de Productos, `pg_policies`, privilegios, funciones, triggers, configuración de Auth y versión de `admin-users`. No asumir que el remoto coincide con el repositorio.
+2. **Poner el pipeline en condiciones antes del primer despliegue.** Resolver CI-03 (acciones a SHA), CI-04 (environment y protección de rama), CI-01 (`typecheck` real) y CI-07 (fusión a `main`), en ese orden.
+3. **Añadir un CI de validación.** Workflow para PR y `development` con lint, `tsc -b`, build, `npm audit --omit=dev` y, si es viable, pgTAP e integraciones con Supabase local (CI-02, TEST-02).
+4. **Endurecer el hosting.** `public/_headers` con CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` y `frame-ancestors`; cache larga para `/assets/*` (SEC-03, CF-01, CF-03).
+5. **Cerrar la superficie de `admin-users`.** CORS por origen, `Cache-Control: no-store`, `Vary: Origin` y revisión del rate limiting (SEC-02, SEC-10, EDGE-01).
+6. **Reproducir los privilegios SQL.** Migración o bootstrap documentado para los `GRANT` de `service_role`; alinear local y remoto (DB-01, CFG-01).
+7. **Aplicar lo pendiente en Supabase con autorización explícita.** Migraciones o snippets, bootstrap del primer Admin y redespliegue de la Edge Function.
+8. **Endurecer la autenticación.** Manejo global de `401`/`PGRST301`, recuperación de contraseña, evaluación de MFA para Admin/Manager y política de contraseñas (SEC-04, AUTH-02, AUTH-05).
+9. **Añadir auditoría administrativa.** Tabla inmutable con actor, acción, objetivo, fecha y resultado (SEC-05).
+10. **Revocar EXECUTE innecesario.** `tipo_prenda_medidas_canonical`, `enforce_last_admin` y `set_users_updated_at` (SEC-07, SEC-08).
+11. **Completar la verificación visual.** Visibilidad de contraseña, foco en medidas, flujos con los tres roles y Productos en escritorio, tablet y móvil (TEST-05, UX-01, UX-02).
+12. **Añadir pruebas de frontend y E2E.** Vitest + React Testing Library, Playwright y `deno check` para las Edge Functions (TEST-01, TEST-03).
+13. **Activar controles de cadena de suministro.** Dependabot, CodeQL y secret scanning con push protection (CI-06).
+14. **Mejorar la calidad del frontend.** Error Boundary, `strict`, tipos generados, `usersKeys` con `userId`, limpieza de dependencias y recursos (ARCH-06, ARCH-07, DB-05, FE-01, ARCH-04).
+15. **Optimizar consultas y bundle.** `React.lazy`/`Suspense`, separación de vendors y paginación cuando el volumen lo justifique (ARCH-05, PERF-03).
+16. **Diseñar el modelo de datos del negocio.** Pedidos, clientes, precios, cuentas y pagos; versionar el DDL y generar tipos (EVO-01).
+17. **Revisar Storage, backups, retención y respuesta a incidentes.** Antes de incorporar archivos o datos financieros (EVO-04, EVO-05).
+18. **Actualizar la memoria del proyecto.** `memory-bank/active-context.md` y `progress.md` deben reflejar esta auditoría y el estado del despliegue.
+
+## 22. Archivos y áreas revisadas
 
 - `README.md`, `mejoras.md`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js`, `index.html`, `.gitignore`.
 - `src/App.tsx`, `src/main.tsx`, `src/lib/*`, `src/types/database.ts`, `src/vite-env.d.ts`.
@@ -550,22 +776,30 @@ Estos controles se comprobaron en código y/o en el entorno local. No constituye
 - `supabase/snippets/20261213_add_catalog_order.sql` y `20261213_add_tipos_prenda.sql` (cabeceras y estructura).
 - `supabase/functions/admin-users/index.ts`, `http.ts`, `operations.ts`, `validation.ts`.
 - `supabase/tests/database/*` y `supabase/tests/edge/*`.
-- PostgreSQL local mediante las pruebas pgTAP y las integraciones HTTP.
-- Revisión de archivos versionados, `.gitignore` y ausencia de archivos de entorno en Git. No se reprodujo el escaneo completo del historial.
+- `.github/workflows/deploy-cloudflare.yml`, `wrangler.jsonc`, `public/` y `dist/` (artefacto real del build).
+- Historial Git completo (35 commits) mediante `git log --all` con patrones de credenciales; `.gitignore` y `git check-ignore`.
+- PostgreSQL local mediante consultas de solo lectura a `pg_policies`, `information_schema.role_table_grants`, `pg_proc` y `pg_class`, más `EXPLAIN` con `role = authenticated`.
 
-No se revisaron `node_modules/`, archivos `.env` ni secretos. No se modificaron políticas, migraciones, Edge Functions ni datos remotos.
+No se leyó el contenido de `.env` ni de `supabase/.temp/**` (estado local con claves del stack local), ni se inspeccionó el código de `node_modules/`; las dependencias se evaluaron con `npm ls`, `npm outdated` y `npm audit`. No se modificaron políticas, migraciones, Edge Functions, configuración de Cloudflare ni datos remotos.
 
-## 22. Conclusión
+## 23. Conclusión
 
-El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, catálogos normalizados, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica o alta explotable en local.** El control de visibilidad de contraseñas se implementó de forma aislada, sin cambiar la autenticación ni la transmisión de credenciales.
+El estado local es razonablemente sólido para el alcance actual: RBAC, RLS, catálogos normalizados, Productos, Edge Function y pruebas de base de datos están implementados y verificados en local. **No se confirmó ninguna vulnerabilidad crítica o alta explotable en local.** Las políticas RLS, los privilegios de tabla y el estado de las funciones se verificaron directamente contra el PostgreSQL local, y el bundle y el historial Git no contienen credenciales.
 
-Sin embargo, el sistema **no puede considerarse auditado en su totalidad** porque el proyecto remoto no se verificó y porque persisten debilidades de endurecimiento, sesión, auditoría, CORS, cabeceras y CI. La siguiente etapa debe empezar por **verificar el estado remoto en modo lectura**, no por asumir que las migraciones, los privilegios manuales y la Edge Function desplegada coinciden con el repositorio. Después deben abordarse CORS, cabeceras, manejo de sesión, auditoría y pruebas automatizadas, en ese orden.
+Sin embargo, el sistema **no puede considerarse auditado en su totalidad** ni desplegado con garantías:
 
-## 23. Módulo Productos (implementación local, 2026-12-12)
+1. El proyecto remoto de Supabase no se verificó: migraciones aplicadas, políticas efectivas, privilegios manuales y versión desplegada de `admin-users` siguen siendo desconocidos.
+2. El pipeline de despliegue no está en `main`, su paso de TypeScript no valida nada, no ejecuta pruebas ni `npm audit` y no hay validación en pull requests.
+3. El hosting no aplica cabeceras de seguridad y no hay estrategia de versiones o rollback documentada.
+4. Persisten debilidades de endurecimiento, sesión, auditoría y CORS.
+
+El orden recomendado es: verificar el estado remoto en modo lectura, poner el pipeline en condiciones (acciones a SHA, environment, CI de validación), endurecer el hosting y después abordar sesión y auditoría administrativa.
+
+## 24. Módulo Productos (implementación local, 2026-12-12)
 
 Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo que queda pendiente. **No sustituye una auditoría de seguridad independiente.**
 
-### 23.1 Implementación
+### 24.1 Implementación
 
 | Área | Archivos |
 |---|---|
@@ -577,7 +811,7 @@ Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo qu
 | Integración | `src/App.tsx` (ruta protegida), `src/main.tsx` (import de estilos), `src/lib/currency.ts` (CLP) |
 | Pruebas | `supabase/tests/database/08_productos.test.sql`, `supabase/tests/edge/productos-rls.local.mjs`, script `test:productos:local` |
 
-### 23.2 Modelo y garantías comprobadas
+### 24.2 Modelo y garantías comprobadas
 
 - `public.productos`: nombre único y canónico, tipo de prenda y empresa opcionales con `ON DELETE RESTRICT`, `activo` para desactivar/reactivar.
 - `public.producto_variantes`: `UNIQUE (producto_id, talla_id)`, `ON DELETE CASCADE` desde el producto y `ON DELETE RESTRICT` desde la talla, precio `numeric(12,0) >= 0` y stock `NULL` o `>= 0`.
@@ -586,7 +820,7 @@ Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo qu
 - RPC `create_producto_with_variantes` y `update_producto_with_variantes`: `SECURITY INVOKER`, `search_path = ''`, validación de rol, payload validado y sin SQL dinámico.
 - RLS: SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin. Manager no puede eliminar variantes ni por RPC ni por REST.
 
-### 23.3 Hallazgos nuevos
+### 24.3 Hallazgos nuevos
 
 | ID | Prioridad | Estado | Descripción |
 |---|---|---|---|
@@ -601,7 +835,7 @@ Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo qu
 | PROD-09 | Alta | Por verificar | La migración de Productos **solo se aplicó en local**. El proyecto remoto no se inspeccionó ni modificó desde este entorno. |
 | PROD-10 | Baja | Abierto | No existe papelera ni deshacer para la eliminación definitiva de Admin; la confirmación advierte el borrado en cascada. |
 
-### 23.4 Pruebas realizadas (local)
+### 24.4 Pruebas realizadas (local)
 
 | Verificación | Resultado |
 |---|---|
@@ -621,18 +855,18 @@ Notas de ejecución:
 - Para ejecutar las integraciones se exportan `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del stack local. No se imprimieron claves.
 - El runtime de Edge Functions estaba detenido; se inició el contenedor local para ejecutar `test:functions:local`.
 
-### 23.5 Pendientes
+### 24.5 Pendientes
 
 1. Revisión visual del módulo (escritorio, tablet y móvil) con cuentas Admin y Manager.
 2. Aplicar la migración en el proyecto remoto con autorización explícita y verificar políticas y privilegios efectivos.
 3. Añadir pruebas de frontend/E2E y un pipeline de CI que ejecute las comprobaciones.
 4. Evaluar paginación o búsqueda server-side cuando el catálogo de productos crezca.
 
-## 24. Correcciones de responsive, modales y límite de medidas (2026-12-12)
+## 25. Correcciones de responsive, modales y límite de medidas (2026-12-12)
 
 Intervención focalizada sobre Productos, Tipos de prenda y el componente compartido de modales. No se rediseñaron módulos, no se alteraron permisos, relaciones ni datos.
 
-### 24.1 Cambios aplicados
+### 25.1 Cambios aplicados
 
 | Área | Cambio | Archivos |
 |---|---|---|
@@ -641,13 +875,13 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | Tipos de prenda | Máximo de 10 medidas en interfaz, Zod y PostgreSQL | `TipoPrendaFormModal.tsx`, `tipo-prenda-schema.ts`, `tipos-prenda-api.ts`, `styles/tipos-prenda.css`, `20261213000400_limit_tipo_prenda_medidas.sql` |
 | Pruebas | 12 aserciones pgTAP y 5 comprobaciones HTTP nuevas del límite | `09_tipo_prenda_medidas_limit.test.sql`, `catalogs-rls.local.mjs` |
 
-### 24.2 Causa real del scroll y solución
+### 25.2 Causa real del scroll y solución
 
 - **Causa:** `.overlay` centraba el modal con `align-items: center` y el `.modal` no tenía altura máxima. Cuando el contenido superaba el viewport, el modal crecía fuera del contenedor; la parte superior quedaba por encima del origen del scroll y era inaccesible. El `overflow-y: auto` del overlay no podía recuperar esa zona.
 - **Solución:** el modal ahora es una columna flexible limitada a `calc(100dvh - 2 × gap)` (con `100vh` como respaldo), con `margin-block: auto` para centrarse cuando cabe. Solo `.modal__body` desplaza (`overflow-y: auto`, `min-height: 0`, `overscroll-behavior: contain`); encabezado y pie permanecen visibles. No se modificó `Modal.tsx` ni el JS de foco, Escape, portales o bloqueo del scroll de fondo.
 - **Alcance:** afecta a todos los modales que usan el componente compartido; los modales cortos y las confirmaciones conservan su apariencia.
 
-### 24.3 Límite de 10 medidas
+### 25.3 Límite de 10 medidas
 
 - Interfaz: al alcanzar 10 se deshabilita «Agregar medida», se muestra `10/10` y un aviso con `aria-live`; no se recorta el array.
 - Zod: `TIPO_PRENDA_MEDIDAS_MAX = 10` y `.max(10, …)` manteniendo normalización y detección de duplicados.
@@ -662,7 +896,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | 10 | Permitido y normalizado |
 | 11 | Rechazado con `23514` (trigger y CHECK) |
 
-### 24.4 Pruebas
+### 25.4 Pruebas
 
 | Verificación | Resultado |
 |---|---|
@@ -675,7 +909,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | `npm run test:functions:local` | 41/41 PASS |
 | Revisión visual en navegador | **No realizada** (sin navegador disponible) |
 
-### 24.5 Hallazgos y pendientes
+### 25.5 Hallazgos y pendientes
 
 | ID | Prioridad | Estado | Descripción |
 |---|---|---|---|
@@ -686,5 +920,133 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 
 1. Revisar visualmente los modales largos (Tipos de prenda con 10 medidas y Productos con muchas variantes) en escritorio, tablet y móvil.
 2. Revisar y aplicar `20261213000400_limit_tipo_prenda_medidas.sql` en el SQL Editor remoto con autorización explícita, después de comprobar los datos existentes.
+
+## 26.5 Modulo Pedidos (implementacion local, 2026-12-13)
+
+### 26.5.1 Alcance implementado
+
+- Tablas `public.pedidos` y `public.pedido_items` en `supabase/migrations/20261213000500_create_pedidos_secure.sql`, aplicadas **solo en local**.
+- `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START 100001, INCREMENT 1, MINVALUE 100001, NO CYCLE)`, unico, no nulo e inmutable. Sin `MAX()+1`, sin `setval` y sin reinicios.
+- Copias historicas independientes del catalogo (sin FK a productos, variantes, tallas, tipo de prenda ni empresas) y `ON DELETE CASCADE` desde el pedido.
+- RPC `create_pedido_with_items`, `update_pedido_with_items`, `set_pedido_activo` y `delete_pedido` (`SECURITY DEFINER`, `search_path = ''`, rol explicito). `authenticated` solo conserva `SELECT`; las escrituras directas devuelven `42501`.
+- RPC de lectura `list_pedidos` (busqueda, categoria, orden, paginacion y `SUM` agregado) y `pedidos_resumen`.
+- Triggers de normalizacion, fechas, proteccion del numero, bloqueo de pedidos entregados e invariantes diferidos.
+- UI `/pedidos`: listado responsive, busqueda con debounce, cuatro filtros con contadores, paginacion de 25, modal de alta/edicion, selector de productos/variantes, medidas dinamicas, total, entrega, desactivar/reactivar y eliminar solo Admin. «Ver pedido» aparece deshabilitado.
+- Fecha de Santiago con `Intl.DateTimeFormat` + `date-fns`; telefono E.164 con `libphonenumber-js`.
+
+### 26.5.2 Hallazgos y pendientes
+
+| ID | Prioridad | Estado | Descripcion |
+|---|---|---|---|
+| PED-01 | Alta | Pendiente | La migracion de Pedidos **no se aplico en remoto**. Debe revisarse y aplicarse con autorizacion expresa antes de usar el modulo en produccion. |
+| PED-02 | Media | Por verificar | El listado `/pedidos` se reviso visualmente en 1440, 768 y 390 px con una sesion local temporal. El modal de alta/edicion no se capturo y no hay pruebas E2E ni de frontend. |
+| PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. Tras los ajustes de 26.6 quedó en 998,20 kB (gzip 272,62 kB). |
+| PED-04 | Baja | Implementado | La busqueda textual usa `ILIKE` con comodines escapados y sin indice trigram. Es aceptable para el volumen actual; medir antes de anadir `pg_trgm`. |
+| PED-05 | Informativa | Esperado | La secuencia avanza aunque una transaccion falle o un pedido se elimine. Los huecos son intencionales y no se corrigen. |
+| PED-06 | Media | Fuera del alcance | No existe vista de detalle del pedido; «Ver pedido» queda visible y deshabilitado, sin aparentar funcionar. |
+| PED-07 | Informativa | Implementado | `SECURITY DEFINER` se uso unicamente para que las lineas se gestionen por operaciones controladas; las funciones validan rol, usan `search_path = ''` y no conceden EXECUTE a `anon` ni a `PUBLIC`. |
+| PED-08 | Baja | Fuera del alcance | No hay tabla de clientes independiente ni historial de clientes; el nombre y el telefono viven en el pedido. |
+| PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(pedido_items.precio)`. |
+
+### 26.5.3 Verificaciones ejecutadas (2026-12-13)
+
+Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. Tras los ajustes de la sección 26.6, la suite quedó en **494/494 pgTAP** y **67/67** comprobaciones HTTP (ver 26.6.3).
+
+| Verificacion | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (3492 modulos; JS 997,75 kB; CSS 39,80 kB) |
+| `npm run test:db` | **479/479 PASS** (10 archivos) |
+| `npm run test:pedidos:local` | **62/62 PASS** |
+| `npm run test:productos:local` | 37/37 PASS |
+| `npm run test:catalogs:local` | 42/42 PASS |
+| `npm run test:functions:local` | 41/41 PASS |
+| `npm audit` | 0 vulnerabilidades (398 dependencias) |
+| `supabase db reset --local` | Aplico las 7 migraciones; solo local |
+| Revision visual | Login y listado `/pedidos` en 1440, 768 y 390 px; modal no capturado |
+| Operaciones remotas | **Ninguna** |
+
+### 26.5.4 Pruebas recomendadas antes de produccion
+
+1. Aplicar la migracion en el proyecto remoto con autorizacion y verificar RLS/privilegios con cuentas Admin, Manager y User reales.
+2. Probar el modal de alta/edicion en escritorio y movil, incluida la captura del telefono, las medidas y la entrega.
+3. Validar la busqueda y la paginacion con un volumen realista de pedidos.
+4. Medir el impacto del bundle antes de decidir code splitting.
+
+## 26.6 Ajustes de Pedidos: skeleton, filtros, medidas y nombre (2026-12-13)
+
+### 26.6.1 Cambios aplicados
+
+- El skeleton del listado de Pedidos replica el patrón de Productos (grupos con título de 26% × 12 px y filas de 34 px, `gap` y `padding` de `var(--sp-4)`). El skeleton interno del modal no se tocó.
+- El selector de filtros segmentado se sustituyó por el mismo patrón de Productos: `label` + `select.select.toolbar__filter`, con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página; la búsqueda mantiene el debounce de 300 ms.
+- Se eliminó el control «Prenda completa» de los modales Nuevo Pedido y Editar Pedido. «Pedido entregado» permanece habilitado y, al guardar con la casilla marcada, el formulario transforma todas las líneas a `completo: true` antes del payload. La RPC no cambia y sigue rechazando entregas con líneas incompletas.
+- La sección de medidas personalizadas de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, funciona con teclado y conserva los valores porque los inputs permanecen montados.
+- Se permiten valores vacíos en medidas (`{}` y `{"LARGO":"","CADERAS":""}`) en Zod, en el payload y en PostgreSQL, manteniendo claves UPPERCASE, unicidad, máximo 10 y límites de longitud.
+- El nombre del cliente se normaliza a MAYÚSCULAS en la interfaz mientras se escribe, en Zod, en la API y en PostgreSQL. La migración también rellena los históricos en minúsculas.
+- Migración nueva: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Snippet manual: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql`.
+
+### 26.6.2 Decisiones
+
+- La transformación de líneas a `completo: true` vive exclusivamente en el envío de los formularios; no se añadió a las RPC ni a PostgreSQL para no alterar otras operaciones y dejar la futura vista «Ver pedido» con su propia lógica.
+- La normalización del nombre usa una única función compartida en `pedido-utils.ts` y se aplica también en la capa API, además del trigger y el `CHECK` de PostgreSQL.
+- No se modificó `/productos`, ni RLS, ni privilegios, ni numeración, ni la zona `America/Santiago`, ni las reglas de desactivación/eliminación.
+
+### 26.6.3 Verificaciones ejecutadas (2026-12-13, solo local)
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (JS 998,20 kB, gzip 272,62 kB; CSS 38,94 kB, gzip 7,42 kB) |
+| `npm run test:db` | **494/494 PASS** (10 archivos); `10_pedidos.test.sql`: 166 aserciones |
+| `npm run test:pedidos:local` | **67/67 PASS** |
+| `npx supabase migration up` | Aplicó `20261213000600` en local |
+| Snippet manual | Ejecutado **dos veces** con `ON_ERROR_STOP=1`: OK e idempotente |
+| `supabase db reset --local` | **No ejecutado**: el seed está deshabilitado y el reset borraría los usuarios locales de prueba |
+| Revisión visual | Fixture con el CSS real capturado a 1440, 768 y 390 px (skeleton, selector, medidas y resumen); app autenticada pendiente |
+| Operaciones remotas | **Ninguna** |
+
+### 26.6.4 Pendientes
+
+1. Capturar la app autenticada en navegador en 1440, 768 y 390 px; el fixture ya validó el CSS de skeleton, selector y contenido del modal, incluidas las medidas contraídas/desplegadas y el nombre en mayúsculas.
+2. Revisar y aplicar la migración `20261213000600` o el snippet en el proyecto remoto con autorización expresa.
+3. Volver a ejecutar `npx supabase db reset --local` en un entorno desechable para validar el arranque desde cero sin perder las cuentas locales actuales.
+4. Implementar la futura vista «Ver pedido» con su propia gestión de estados por línea.
+
+## 26. Historial de auditorías y cambios
+
+### 26.1 Registro
+
+| Fecha | Revisión | Base revisada | Alcance | Resultado |
+|---|---|---|---|---|
+| 2026-12-12 | Auditoría 1 · Seguridad y calidad | `8c0f6dd` (`development`) | Código, migraciones, RLS, Edge Function, dependencias y documentación | 85 hallazgos registrados; 9 resueltos |
+| 2026-12-12 | Auditoría 2 · Productos y verificación local | `5b2090c` + Productos sin commit | Añade Productos, 328 aserciones pgTAP y tres integraciones HTTP | Sin vulnerabilidades nuevas; verificación remota pendiente |
+| 2026-12-12 | Auditoría 3 · Integral (seguridad, arquitectura, calidad y despliegue) | `602de92` (`development`) | Añade Cloudflare Workers, GitHub Actions, bundle, historial Git y consultas SQL de solo lectura | **11 hallazgos nuevos**; TEST-02 y EVO-03 parcialmente resueltos; sin hallazgos críticos ni altos nuevos |
+
+### 26.2 Cambios de estado en esta revisión
+
+| ID | Estado anterior | Estado actual | Evidencia |
+|---|---|---|---|
+| TEST-02 | Pendiente | **Parcialmente resuelto** | Workflow de despliegue con lint y build; sin pruebas, `npm audit` ni CI de PR |
+| EVO-03 | Pendiente | **Resuelto en repositorio** | `wrangler.jsonc` + `.github/workflows/deploy-cloudflare.yml`; sin verificación en producción |
+| TEST-04 | Pendiente | Pendiente, con alcance precisado | `tipo_prenda` se usa en la integración solo para el límite de 10 medidas |
+| SEC-03 | Pendiente | Pendiente, con mecanismo identificado | Cloudflare procesa `_headers`; el archivo no existe |
+| DB-09 / PERF-06 | Pendiente / Informativa | Comportamiento verificado | `EXPLAIN` local: `Filter` con RLS, `One-Time Filter` sin RLS |
+| ARCH-04 / ARCH-05 | Pendiente | Pendiente, cifras actualizadas | Sin referencias en `src/`; bundle 779,60 kB |
+| CFG-01 / DB-01 | Pendiente | Pendiente, verificado en local | `service_role` conserva `DELETE` en local; remoto sin verificar |
+
+### 26.3 Elementos que no vuelven a registrarse como nuevos
+
+- RLS permisiva en `tallas` (RES-01), unicidad sensible a mayúsculas (RES-02) y ausencia de DDL de `empresas` (RES-03): siguen resueltos en repositorio y local.
+- Control de visibilidad de contraseñas (RES-06, UX-01, A11Y-01): implementado; falta prueba visual.
+- Ausencia de `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function` y `window.open`: revalidado en esta auditoría.
+
+### 26.4 Cómo mantener este registro
+
+1. Ejecutar cada auditoría sobre un commit identificable y anotarlo.
+2. Añadir hallazgos con evidencia verificable y no reabrir los resueltos sin evidencia de regresión.
+3. Al corregir, indicar fecha, archivo y prueba que lo demuestra; no marcar como resuelto solo por haber editado el archivo.
+4. Mantener `README.md` coherente con el estado real de despliegue y de verificación remota.
 
 *Fin del documento.*

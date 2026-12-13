@@ -335,7 +335,7 @@ export function ProductoFormModal({
                 </h3>
                 <p className="field__hint">
                   Cada talla lleva su propio precio. El stock es opcional: si lo dejas vacío se
-                  mostrará como «Sin stock ingresado».
+                  mostrará como «Sin datos».
                 </p>
               </div>
 
@@ -358,7 +358,7 @@ export function ProductoFormModal({
               <div className="variantes-table">
                 <div className="variantes-table__head" aria-hidden="true">
                   <span>Talla</span>
-                  <span>Precio (CLP)</span>
+                  <span>Precio</span>
                   <span>Stock</span>
                   <span />
                 </div>
@@ -377,7 +377,7 @@ export function ProductoFormModal({
                       <span className="variante-row__talla">{tallaNombre}</span>
 
                       <label className="variante-field variante-field--precio">
-                        <span className="variante-field__label">Precio (CLP)</span>
+                        <span className="variante-field__label">Precio</span>
 
                         <input
                           className="input"

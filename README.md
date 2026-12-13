@@ -1,22 +1,51 @@
 # Prismar Suite
 
-Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa.
+Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa, y que se publica como assets estáticos mediante **Cloudflare Workers**.
 
-Este documento describe el estado verificable del repositorio al **2026-12-12** (rama `development`, base `5b2090c`, con la implementación del módulo Productos en el árbol de trabajo, aún sin commit).
+Este documento describe el estado verificable del repositorio al **2026-12-13**, rama `development` (HEAD `316d325` más los cambios del módulo Pedidos en el árbol de trabajo). La rama `main` (`848e82e`, 2026-12-11) está **15 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
 
 | Elemento | Estado |
 |---|---|
-| Código y documentación | Revisados en la rama `development` (base `5b2090c` + Productos sin commit) |
+| Código y documentación | Revisados en `development`; Pedidos implementado en el árbol de trabajo (sin commit) |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Pruebas pgTAP locales | **328/328 PASS** (9 archivos; 238 previas + 78 de Productos + 12 del límite de medidas) |
+| Bundle de producción | JS 998,20 kB (gzip 272,62 kB) y CSS 38,94 kB (gzip 7,42 kB), en un único chunk; sin sourcemaps |
+| Pruebas pgTAP locales | **494/494 PASS** (10 archivos), ejecutadas el 2026-12-13 |
 | Integración local `admin-users` | **41/41 PASS** |
 | Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** |
 | Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
-| Dependencias | `npm audit`: **0 vulnerabilidades** (269 dependencias) |
+| Integración local Pedidos (RPC, RLS, numeración, concurrencia, historial, medidas vacías) | **67/67 PASS** |
+| Dependencias | `npm audit`: **0 vulnerabilidades** (398 dependencias) |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y snippets en remoto | **No verificados**; la migración de Productos solo se aplicó en local |
-| Prueba visual en navegador | **No realizada** |
-| Secretos en archivos versionados | No hay archivos de entorno versionados y `.env` está ignorado por Git; no se reprodujo un escaneo completo del historial en esta revisión |
+| Migraciones y snippets en remoto | **No verificados**; Productos, el límite de medidas, Pedidos y el incremento `20261213000600` solo se aplicaron en local |
+| Hosting | `wrangler.jsonc` y workflow revisados; **el despliegue real y la cuenta de Cloudflare no se verificaron** |
+| CI/CD | Workflow `deploy-cloudflare.yml` existe en `development`; **no está en `main`**, por lo que aún no se ejecuta |
+| Prueba visual en navegador | Fixture con el CSS real del módulo capturado a 1440, 768 y 390 px (skeleton, selector y contenido del modal); la app autenticada no se capturó por no existir un flujo E2E |
+| Secretos | No hay archivos de entorno versionados. El bundle no contiene claves (`sb_secret_` aparece solo como literal de detección de `supabase-js`) |
+
+### Índice
+
+1. Descripción general
+2. Objetivo y alcance
+3. Módulos y funcionalidades
+4. Roles y permisos reales
+5. Tecnologías y dependencias verificadas
+6. Arquitectura general
+7. Estructura de carpetas relevante
+8. Autenticación, sesiones y recuperación
+9. Base de datos y modelo de datos
+10. Edge Function `admin-users`
+11. Validaciones importantes
+12. Visibilidad de contraseñas
+13. Postura de seguridad
+14. Variables de entorno
+15. Instalación y ejecución local
+16. Comandos y pruebas
+17. Configuración necesaria de Supabase
+18. Aplicación manual de SQL
+19. Despliegue e infraestructura (Cloudflare Workers y GitHub Actions)
+20. Limitaciones actuales
+21. Documentación adicional
+22. Desarrollador
 
 ## 1. Descripción general
 
@@ -26,9 +55,9 @@ Este documento describe el estado verificable del repositorio al **2026-12-12** 
 | Tipo | SPA empresarial + Supabase (Auth, PostgREST, PostgreSQL y Edge Functions) |
 | Propósito | Centralizar la gestión administrativa de PRISMAR CONFECCIONES |
 | Rama de trabajo | `development` |
-| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios y módulo Productos con variantes implementados; Pedidos y Cuentas pendientes |
+| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios, Productos y Pedidos implementados; Cuentas pendiente; hosting y despliegue automatizado configurados en código pero **no verificados en producción** |
 
-Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas y el módulo Productos (producto general + variantes por talla). Pedidos, clientes, cuentas y pagos todavía no existen.
+Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas, el catálogo comercial de Productos y el módulo Pedidos con copias históricas y numeración permanente. Cuentas, pagos y reportes todavía no existen.
 
 ## 2. Objetivo y alcance
 
@@ -44,19 +73,21 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - Módulo **Empresas**: mismo patrón que Tallas.
 - Módulo **Tipos de prenda**: catálogo maestro independiente con nombre normalizado y plantilla de medidas en JSONB.
 - Módulo **Productos**: producto general con nombre único, tipo de prenda y empresa opcionales, y una o más variantes por talla con precio y stock; RPC transaccionales, desactivación/reactivación, eliminación definitiva solo Admin y listado agrupado por empresa.
+- Módulo **Pedidos**: cliente, teléfono E.164, fecha de entrega, empresa opcional y productos con copias históricas independientes del catálogo; número permanente desde `PED-100001`, totales agregados, filtros Activos/Atrasados/Entregados/Inactivos, búsqueda en servidor, paginación, RPC transaccionales, desactivación/reactivación y eliminación solo Admin.
 - Módulo **Gestionar usuarios** (solo Admin) a través de la Edge Function `admin-users`.
-- RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las dos tablas de Productos.
+- RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las tablas de Productos y Pedidos.
 - Controles para mostrar u ocultar contraseñas en el login y en el formulario de usuarios.
 - Pruebas pgTAP e integraciones locales.
 
 **Fuera del alcance actual:**
 
-- Pedidos, clientes, cuentas bancarias, pagos, comprobantes, dashboard y reportes.
-- Medidas personalizadas por cliente y copias históricas de precios/tallas en pedidos (el modelo de Productos queda preparado para esa relación).
-- Recuperación de contraseña, cambio de contraseña por el propio usuario, MFA, auditoría funcional y notificaciones por correo.
+- Cuentas bancarias, pagos, comprobantes, dashboard, reportes y vista de detalle del pedido («Ver pedido» está visible pero deshabilitado).
+- Clientes como entidad independiente: el pedido guarda nombre y teléfono; no existe una tabla de clientes.
 - Inventario, movimientos de stock e historial de precios.
+- Recuperación de contraseña, cambio de contraseña por el propio usuario, MFA, auditoría funcional y notificaciones por correo.
 - Integración de Storage desde la aplicación.
-- Configuración de hosting y CI/CD.
+- Verificación del despliegue real en Cloudflare y del estado remoto de Supabase.
+- Validaciones automáticas de pruebas, dependencias y seguridad en el pipeline (el workflow actual solo ejecuta lint, build y despliegue).
 
 ## 3. Módulos y funcionalidades
 
@@ -67,7 +98,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 | Empresas | `/empresas` | CRUD completo; lectura para todos | CRUD | CRUD | Lectura |
 | Tipos de prenda | `/tipos-de-prenda` | CRUD completo; lectura para todos | CRUD | CRUD | Lectura |
 | Gestionar usuarios | `/usuarios` | Implementado solo para Admin; usa `admin-users` | CRUD | Sin acceso | Sin acceso |
-| Pedidos | `/pedidos` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
+| Pedidos | `/pedidos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 | Cuentas | `/cuentas` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
 | Productos | `/productos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 
@@ -109,6 +140,29 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - La tabla principal muestra el nombre y el tipo de prenda con sus medidas (en texto pequeño); la empresa se muestra solo en el encabezado de su agrupación y no se repite en cada fila. El detalle de tallas, precios y stock se abre con «Ver producto» y solo hay un producto expandido a la vez.
 - Desactivar/reactivar cambia `activo` sin borrar datos. La eliminación definitiva exige confirmación y está reservada a Admin, también en PostgreSQL.
 
+### Pedidos en detalle
+
+- Ruta `/pedidos`, protegida con `RequireRole` para Admin y Manager. Admin y Manager crean, editan, desactivan y reactivan; solo Admin elimina.
+- `public.pedidos`: `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START WITH 100001 INCREMENT BY 1 NO CYCLE)`, `UNIQUE` y `NOT NULL`. PostgreSQL asigna el número; el frontend nunca lo envía ni lo calcula y no puede modificarse. Los saltos por rollback o eliminación son esperados y la secuencia no retrocede.
+- `public.pedido_items` guarda **copias históricas** e independientes: `nombre`, `tipo_prenda`, `empresa`, `talla` y `precio`. No tiene claves foráneas hacia `productos`, `producto_variantes`, `tallas`, `tipo_prenda` ni `empresas`; los cambios o la baja del catálogo no alteran un pedido existente.
+- Crear o editar un pedido se realiza con las RPC `create_pedido_with_items` y `update_pedido_with_items`, en una sola transacción. Al agregar una línea nueva, PostgreSQL valida producto activo, variante del producto y talla, y construye las copias desde el catálogo. En líneas existentes solo se pueden cambiar `medidas`, `precio` y `completo`.
+- El listado reutiliza el patrón visual de Productos: skeleton de carga con grupos, títulos y filas de 34 px; selector de filtros nativo (`select.select.toolbar__filter`) con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página a 1; la búsqueda mantiene el debounce de 300 ms y TanStack Query evita solicitudes duplicadas.
+- `medidas` es un objeto JSONB (`{"CADERA":"20CM"}`): claves en MAYÚSCULAS sin espacios externos, sin duplicados tras normalizar, valores de texto de hasta 60 caracteres y máximo 10 medidas. Se admiten `{}` y valores vacíos (`{"LARGO":"","CADERAS":""}`), de modo que las medidas pueden completarse después de registrar el pedido. El frontend conserva esas claves al enviar el formulario.
+- El nombre del cliente se almacena y muestra en **MAYÚSCULAS**, sin espacios externos y con los espacios internos consecutivos normalizados. La normalización se aplica al escribir, en Zod, en la capa API y en PostgreSQL (función + trigger + `CHECK`). La migración `20261213000600` también normaliza los registros históricos.
+- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. La clasificación del listado es derivada y excluyente: Inactivos (`activo = false`), Entregados (`activo` y `entregado`), Atrasados (`activo`, pendiente y `fecha_entrega` anterior a la fecha de Santiago) y Activos (resto). Prioridad: Inactivos > Entregados > Atrasados > Activos.
+- En los modales Nuevo Pedido y Editar Pedido se eliminó el control individual «Prenda completa». «Pedido entregado» sigue disponible: si está desmarcado se conservan los estados actuales de las líneas; si está marcado, el formulario transforma todas las líneas a `completo: true` antes de enviar el payload. La transformación pertenece solo a los formularios; las RPC no completan líneas automáticamente. PostgreSQL mantiene la regla de no entregar un pedido con líneas incompletas y la de no reabrir ni editar un pedido ya entregado.
+- La sección «Medidas personalizadas» de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, se opera con teclado y conserva los valores al cerrarla porque los inputs permanecen montados. Su contenido, dimensiones, estilos y distribución no cambiaron.
+- No se puede marcar `entregado` si alguna línea está incompleta ni dejar un pedido sin productos; ambas reglas se aplican con triggers diferidos en PostgreSQL. Un pedido entregado no se reabre ni se edita: solo puede desactivarse o reactivarse.
+- La fecha se guarda como `DATE` sin hora. El frontend calcula la fecha calendario de `America/Santiago` con `Intl.DateTimeFormat` y compara por días con `date-fns`; la RPC recibe esa fecha de referencia para clasificar y buscar.
+- El teléfono se captura con `libphonenumber-js` (Chile por defecto, internacionales con `+`), se valida realmente y se guarda en E.164 (`+56912345678`). PostgreSQL comprueba la estructura E.164.
+- El listado usa `list_pedidos` con búsqueda, categoría, orden (`fecha_entrega ASC`, `numero_pedido DESC`), paginación de 25 (máximo 50) y `SUM(pedido_items.precio)` agregado en la misma consulta, sin N+1. La búsqueda acepta nombre de cliente y empresa parciales, y número con o sin prefijo `PED-`.
+- Los contadores por categoría se obtienen con `pedidos_resumen`, una sola consulta agregada.
+- Desactivar/reactivar y eliminar usan las RPC `set_pedido_activo` y `delete_pedido`. La eliminación usa `ON DELETE CASCADE` para las líneas y no reutiliza el número.
+- Las tablas revocan INSERT/UPDATE/DELETE directos a `authenticated`: las escrituras pasan por las RPC. Las RPC transaccionales son `SECURITY DEFINER` con `search_path = ''`, rol explícito con `current_app_role()` y EXECUTE solo para `authenticated`; `anon` no tiene acceso.
+- Migración incremental: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Para bases existentes: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` (idempotente, transaccional y sin tocar tablas, datos, secuencias ni RLS). Ambos se aplicaron **solo en local**; el snippet se ejecutó dos veces con éxito.
+- Aplicación manual del incremento en una base existente: (1) revisar el estado de las migraciones y hacer copia de seguridad; (2) abrir el SQL Editor y ejecutar completo el snippet dentro de su `BEGIN`/`COMMIT`; (3) comprobar `select public.validate_pedido_nombre_cliente('  juan   pérez  ')` → `JUAN PÉREZ`, `select public.pedido_item_medidas_normalize('{"LARGO":""}'::jsonb)` → `{"LARGO": ""}` y que `pedidos_nombre_cliente_check` incluya `upper(...)`; (4) no reiniciar secuencias, no borrar políticas RLS ni volver a ejecutar migraciones históricas.
+- Pruebas: 166 aserciones en `supabase/tests/database/10_pedidos.test.sql` (494/494 en la suite pgTAP) y 67 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
+
 ## 4. Roles y permisos reales
 
 | Rol | Etiqueta | Alcance |
@@ -133,7 +187,9 @@ Matriz de capacidades:
 | Productos: SELECT / INSERT / UPDATE | Sí | Sí | No |
 | Productos: DELETE (producto y variantes) | Sí | No | No |
 | Desactivar y reactivar productos | Sí | Sí | No |
-| Pedidos y Cuentas | Placeholder | Placeholder | No |
+| Pedidos: SELECT / crear / editar / desactivar / reactivar | Sí | Sí | No |
+| Pedidos: DELETE (pedido y productos en cascada) | Sí | No | No |
+| Cuentas | Placeholder | Placeholder | No |
 
 **Importante:** ocultar botones o rutas es solo presentación. La autorización efectiva la aplican RLS en PostgreSQL y la Edge Function `admin-users`, que valida el JWT y vuelve a leer el rol desde `public.users`.
 
@@ -153,8 +209,8 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `zod` | 4.6.7 | Validación en cliente y en la Edge Function |
 | `sonner` | 2.0.8 | Notificaciones |
 | `lucide-react` | 1.90.0 | Iconografía (`Eye`, `EyeOff`, etc.) |
-| `date-fns` | 4.4.0 | Declarada; **sin uso actual** |
-| `libphonenumber-js` | 1.13.18 | Declarada; **sin uso actual** |
+| `date-fns` | 4.4.0 | Fechas del módulo Pedidos: días calendario, formato español y fecha de Santiago |
+| `libphonenumber-js` | 1.13.18 | Captura, formato y validación de teléfonos; almacenamiento E.164 |
 
 ### Desarrollo
 
@@ -168,6 +224,7 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `eslint-plugin-react-hooks` | 7.1.1 |
 | `eslint-plugin-react-refresh` | 0.5.8 |
 | `supabase` (CLI) | 3.6.0 |
+| `wrangler` | 4.173.1 (despliegue de assets en Cloudflare Workers) |
 | `@types/node` | 26.6.12 |
 | `@types/react` | 19.3.3 |
 | `@types/react-dom` | 19.3.0 |
@@ -175,7 +232,9 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `@eslint/js` | 10.0.1 |
 | `globals` | 17.15.0 |
 
-No hay framework de pruebas de frontend (Vitest, Jest, Testing Library o Playwright), no está instalado `@hookform/resolvers` y no existe configuración de CI/CD en el repositorio.
+No hay framework de pruebas de frontend (Vitest, Jest, Testing Library o Playwright) y no está instalado `@hookform/resolvers`. El CI/CD está implementado en `.github/workflows/deploy-cloudflare.yml` (ver sección 19); no ejecuta pruebas ni auditoría de dependencias, y el paso de TypeScript del workflow no tiene efecto porque `package.json` no define un script `typecheck`.
+
+`src/assets/hero.png`, `src/assets/react.svg`, `src/assets/vite.svg` y `public/icons.svg` no se referencian en el código actual: se publican o se empaquetan sin uso. `public/icons.svg` se copia a `dist/` en cada build.
 
 ## 6. Arquitectura general
 
@@ -183,7 +242,8 @@ La SPA habla directamente con Supabase para las lecturas y escrituras sujetas a 
 
 ```mermaid
 flowchart LR
-    U[Usuario] --> SPA[Prismar Suite<br/>React 19 + Vite 8]
+    U[Usuario] --> CF[Cloudflare Workers<br/>assets estáticos de dist/]
+    CF --> SPA[Prismar Suite<br/>React 19 + Vite 8]
     SPA -->|Auth| AUTH[Supabase Auth]
     SPA -->|PostgREST + JWT| REST[PostgREST]
     SPA -->|functions.invoke| FN[Edge Function<br/>admin-users]
@@ -191,6 +251,10 @@ flowchart LR
     FN -->|clave secreta solo en servidor| REST
     REST --> RLS[RLS + privilegios SQL]
     RLS --> PG[(PostgreSQL)]
+
+    DEV[GitHub · push a main] --> GA[GitHub Actions<br/>lint · build · deploy]
+    GA -->|wrangler deploy| CF
+    GA -->|VITE_SUPABASE_* en tiempo de build| SPA
 ```
 
 Puntos clave:
@@ -199,6 +263,8 @@ Puntos clave:
 - La clave `service_role`/`sb_secret_*` no existe en el frontend, en variables `VITE_*` ni en archivos versionados. Solo está disponible en el entorno de la Edge Function.
 - El rol se obtiene de `public.users`; nunca de `user_metadata`.
 - Los catálogos se leen y escriben directamente con RLS. La administración de cuentas pasa siempre por la Edge Function.
+- El hosting solo entrega archivos estáticos: no hay lógica de servidor propia en el Worker ni validaciones adicionales allí. **La seguridad de los datos depende de Supabase** (Auth, RLS, privilegios y la Edge Function), no de Cloudflare.
+- `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` se incorporan al bundle durante `npm run build`; cualquier cambio en esas variables requiere volver a desplegar.
 - El repositorio versiona migraciones, pero **el estado remoto no se puede reconstruir ni verificar solo con los archivos locales**.
 
 ## 7. Estructura de carpetas relevante
@@ -211,26 +277,39 @@ src/
 │   ├── auth/              AuthProvider, LoginPage, RouteGuards, profile-api,
 │   │                      roles, use-profile y contexto
 │   ├── empresas/          página, tabla, modales, API, hooks y esquema Zod
+│   ├── pedidos/           página, tabla, fila, formulario, editor de productos,
+│   │                      selector de catálogo, modales, API, hooks, esquema
+│   │                      Zod y utilidades de fecha/teléfono
 │   ├── productos/         página agrupada, fila expandible, modales, selectores,
 │   │                      API, hooks y esquema Zod
 │   ├── tallas/            página, tabla, modales, API, hooks y esquema Zod
 │   ├── tipos-prenda/      página, tabla, modales, API, hooks y esquema Zod
 │   └── users/             página, tabla, modales, API, hooks y esquema Zod
 ├── lib/                   supabase, query-client, adaptador Zod–RHF y texto
-├── styles/                base, shell, auth, overlays, content-gutters y módulos
+├── styles/                base, shell, auth, overlays, content-gutters, módulos
+│                          y pedidos.css
 ├── types/database.ts      tipos manuales de las tablas y RPC
 ├── App.tsx                rutas explícitas y guardias
 └── main.tsx               QueryClientProvider, BrowserRouter y AuthProvider
 
 supabase/
 ├── config.toml            configuración local (no modifica el remoto)
-├── migrations/            6 migraciones SQL
+├── migrations/            7 migraciones SQL
 ├── snippets/              2 scripts manuales para bases existentes
 ├── functions/admin-users/ Edge Function (index, http, operations, validation)
 └── tests/
-    ├── database/          9 archivos pgTAP (328 aserciones)
-    └── edge/              integraciones locales (41 + 42 + 37 comprobaciones)
+    ├── database/          10 archivos pgTAP (479 aserciones)
+    └── edge/              integraciones locales (41 + 42 + 37 + 62 comprobaciones)
+
+.github/workflows/
+└── deploy-cloudflare.yml  lint + build + despliegue en Cloudflare Workers
+
+wrangler.jsonc             Worker prismar-suite y assets de ./dist/
+dist/                      salida del build (ignorada por Git)
+public/                    favicon.svg e icons.svg (copiados tal cual a dist/)
 ```
+
+No se versiona ningún `.env`, `.env.*` ni `supabase/.temp` (estado local del CLI). `memory-bank/` y `.clinerules/` están excluidos por `.gitignore`.
 
 ## 8. Autenticación, sesiones y recuperación
 
@@ -266,8 +345,10 @@ Estados de sesión y perfil:
 | `public.tipo_prenda` | Catálogo maestro de tipos de prenda | `id` uuid; `nombre` único, 1–80 y canónico; `medidas` jsonb `NOT NULL DEFAULT '[]'`; `"order"` bigint único y `>= 1`; `created_at` | Igual que Tallas |
 | `public.productos` | Producto general | `id` uuid; `nombre` único, 1–120 y canónico (`upper(btrim())`); `tipo_prenda_id` y `empresa_id` uuid opcionales con `ON DELETE RESTRICT`; `activo` boolean `DEFAULT true`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin |
 | `public.producto_variantes` | Una fila por talla de un producto | `producto_id` FK `ON DELETE CASCADE`; `talla_id` FK `ON DELETE RESTRICT`; `precio numeric(12,0) >= 0`; `stock integer NULL` con `>= 0`; `UNIQUE (producto_id, talla_id)`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT/INSERT/UPDATE para Admin y Manager; DELETE solo Admin |
+| `public.pedidos` | Pedido con número comercial permanente | `numero_pedido` IDENTITY ALWAYS desde 100001, único e inmutable; cliente 1–120; teléfono E.164; `fecha_entrega date`; `entregado` y `activo`; `empresa_id` FK `ON DELETE RESTRICT`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
+| `public.pedido_items` | Copia histórica de cada producto del pedido | `pedido_id` FK `ON DELETE CASCADE`; textos históricos; `medidas jsonb` con máximo 10; `precio numeric(12,0) >= 0`; `completo`; sin FK al catálogo | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
 
-No existe ninguna tabla de pedidos, clientes, cuentas, pagos o comprobantes. Los catálogos Tallas, Empresas y Tipos de prenda son independientes entre sí; **Productos es el primer módulo que los relaciona**: `productos.tipo_prenda_id → tipo_prenda.id`, `productos.empresa_id → empresas.id` y `producto_variantes.talla_id → tallas.id`.
+No existe una tabla de clientes, cuentas, pagos ni comprobantes. Los catálogos Tallas, Empresas y Tipos de prenda son independientes entre sí; **Productos los relaciona** (`productos.tipo_prenda_id → tipo_prenda.id`, `productos.empresa_id → empresas.id` y `producto_variantes.talla_id → tallas.id`). **Pedidos no crea FK hacia el catálogo de productos**: guarda copias históricas y solo referencia opcionalmente a `empresas` para la empresa del pedido.
 
 ### `public.users`
 
@@ -344,6 +425,57 @@ Ambas RPC validan `public.current_app_role()` y solo admiten Admin/Manager. La a
 
 > No debe ejecutarse `ALTER TABLE public.users FORCE ROW LEVEL SECURITY`: `current_app_role()` es `SECURITY DEFINER` y depende de que el propietario de la tabla no quede sujeto a RLS al leerla.
 
+### Pedidos: columnas, RPC, triggers e índices
+
+Resumen del DDL versionado en `supabase/migrations/20261213000500_create_pedidos_secure.sql` y el incremento `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`:
+
+```sql
+create table public.pedidos (
+  id uuid not null default gen_random_uuid(),
+  numero_pedido bigint generated always as identity
+    (start with 100001 increment by 1 minvalue 100001 no cycle),
+  nombre_cliente text not null,
+  telefono_cliente text not null,
+  fecha_entrega date not null,
+  entregado boolean not null default false,
+  empresa_id uuid,
+  activo boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint pedidos_pkey primary key (id),
+  constraint pedidos_numero_pedido_unique unique (numero_pedido),
+  constraint pedidos_empresa_id_fkey
+    foreign key (empresa_id) references public.empresas (id) on delete restrict,
+  constraint pedidos_nombre_cliente_check check (
+    nombre_cliente = upper(regexp_replace(btrim(nombre_cliente), '\s+', ' ', 'g'))
+    and char_length(nombre_cliente) between 1 and 120
+  ),
+  constraint pedidos_telefono_cliente_check check (
+    telefono_cliente = btrim(telefono_cliente)
+    and telefono_cliente ~ '^\+[1-9][0-9]{6,14}$'
+  )
+);
+```
+
+`pedido_items` referencia `pedido_id` con `ON DELETE CASCADE`, no tiene FK al catálogo, exige `medidas` JSONB con forma canónica y `precio >= 0`. Las medidas admiten valores vacíos (`""`) sin perder sus claves normalizadas.
+
+| Objeto | Tipo | Responsabilidad |
+|---|---|---|
+| `validate_pedido_nombre_cliente(text)` / `validate_pedido_telefono(text)` | Funciones `IMMUTABLE` | Normalizan el nombre a MAYÚSCULAS sin espacios sobrantes y validan la estructura E.164 |
+| `pedido_item_medidas_normalize(jsonb)` / `pedido_item_medidas_valid(jsonb)` | Funciones `IMMUTABLE` | Normalizan y validan las medidas personalizadas; permiten valores vacíos |
+| `pedidos_set_timestamps()` | Trigger `BEFORE` | `created_at`/`updated_at` con `clock_timestamp()` |
+| `normalize_pedidos_datos()` / `normalize_pedido_items_medidas()` | Triggers `BEFORE` | Normalizan nombre, teléfono y medidas |
+| `prevent_pedido_numero_update()` | Trigger `BEFORE UPDATE OF numero_pedido` | Protege la inmutabilidad del número |
+| `guard_pedido_entregado_update()` / `guard_pedido_items_entregado()` | Triggers `BEFORE` | Bloquean la reapertura o edición de un pedido entregado |
+| `touch_pedido_from_item()` | Trigger `AFTER` | Refresca `pedidos.updated_at` al cambiar una línea |
+| `assert_pedido_integridad(uuid)` + constraint triggers diferidos | Invariantes | Exigen al menos una línea y `entregado` solo con líneas completas |
+| `pedido_items_payload(jsonb, boolean)` / `pedido_item_catalogo(uuid, uuid)` | Funciones internas | Tipan el payload y resuelven las copias desde el catálogo vigente |
+| `create_pedido_with_items(...)` / `update_pedido_with_items(...)` | RPC `SECURITY DEFINER` | Crean/editan el pedido y sus líneas en una transacción |
+| `set_pedido_activo(uuid, boolean)` / `delete_pedido(uuid)` | RPC `SECURITY DEFINER` | Desactivan/reactivan y eliminan (solo Admin) |
+| `list_pedidos(...)` / `pedidos_resumen(date)` | RPC `SECURITY INVOKER` | Listado paginado con búsqueda, total agregado y contadores |
+
+Índices: `pedidos_categoria_idx (activo, entregado, fecha_entrega)`, `pedidos_orden_idx (fecha_entrega ASC, numero_pedido DESC)`, `pedidos_empresa_id_idx`, `pedido_items_pedido_id_idx` y el índice único del número. La búsqueda textual usa `ILIKE` con comodines escapados; el número aprovecha su índice único.
+
 ### Políticas RLS implementadas
 
 `public.users`:
@@ -374,22 +506,51 @@ No existen políticas de INSERT, UPDATE ni DELETE en `public.users`. `authentica
 
 El rol `user` no tiene acceso al módulo (la ruta `/productos` exige Admin o Manager y RLS devuelve 0 filas). `anon` no tiene privilegios de tabla. Las RPC de creación y actualización revocan EXECUTE a `PUBLIC` y `anon` y lo conceden solo a `authenticated`, con verificación explícita del rol en el cuerpo.
 
+`public.pedidos` y `public.pedido_items`:
+
+| Política | Operación | Regla |
+|---|---|---|
+| `pedidos_select_admins_managers` / `pedido_items_select_admins_managers` | SELECT | `current_app_role() in ('admin','manager')` |
+| `pedidos_insert_admins_managers` / `pedido_items_insert_admins_managers` | INSERT | `current_app_role() in ('admin','manager')` (solo alcanzable por las RPC) |
+| `pedidos_update_admins_managers` / `pedido_items_update_admins_managers` | UPDATE | `USING` y `WITH CHECK` con `admin` o `manager` |
+| `pedidos_delete_admin` / `pedido_items_delete_admins_managers` | DELETE | pedido solo Admin; líneas gestionadas por las RPC |
+
+`authenticated` solo tiene `SELECT` sobre ambas tablas: INSERT/UPDATE/DELETE están revocados y las escrituras se realizan exclusivamente con `create_pedido_with_items`, `update_pedido_with_items`, `set_pedido_activo` y `delete_pedido` (`SECURITY DEFINER`, `search_path = ''`, rol explícito). Las líneas de un pedido entregado no pueden modificarse ni siquiera por SQL directo.
+
 Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privilegios de tabla, por lo que PostgREST responde `42501` antes de evaluar RLS.
 
-### Privilegios SQL (según migraciones y validación local documentada)
+### Privilegios SQL (verificados en el stack local el 2026-12-13)
+
+Consulta a `information_schema.role_table_grants` sobre `public` en `127.0.0.1:54322`:
 
 | Tabla | `anon` | `authenticated` | `service_role` |
 |---|---|---|---|
-| `public.users` | Sin privilegios | `SELECT` | Privilegios por defecto de Supabase en local, incluido `DELETE` |
+| `public.users` | Sin privilegios | `SELECT` | `SELECT, INSERT, UPDATE, DELETE` (+ `REFERENCES, TRIGGER, TRUNCATE`) |
 | `public.tallas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.empresas` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
 | `public.tipo_prenda` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
-| `public.productos` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
-| `public.producto_variantes` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Privilegios por defecto de Supabase en local |
+| `public.productos` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+| `public.producto_variantes` | Sin privilegios | `SELECT, INSERT, UPDATE, DELETE` | Todos los privilegios de tabla |
+| `public.pedidos` | Sin privilegios | `SELECT` | Todos los privilegios de tabla |
+| `public.pedido_items` | Sin privilegios | `SELECT` | Todos los privilegios de tabla |
+
+RLS está habilitado en las ocho tablas y `relforcerowsecurity = false` en todas (por diseño, ver la advertencia sobre `FORCE`). `pg_policies` devuelve 29 políticas, todas para `authenticated`, sin ninguna política `USING (true)` ni `WITH CHECK (true)`.
 
 En PostgreSQL, los privilegios de tabla y RLS son controles distintos. `authenticated` necesita privilegios para que PostgREST llegue a la tabla; RLS decide qué filas puede leer o modificar. `service_role` tiene `BYPASSRLS` en Supabase, por lo que sus privilegios SQL son el control efectivo.
 
 En Productos, `authenticated` conserva el privilegio SQL `DELETE` porque PostgREST necesita poder solicitar el borrado; **el control efectivo de la eliminación es la política RLS `*_delete_admin`**. La prueba HTTP confirma que Manager obtiene 0 filas al intentar borrar productos o variantes.
+
+### Privilegios de funciones (verificados en local)
+
+`pg_proc.proacl` en el stack local muestra dos excepciones al criterio de mínimo privilegio:
+
+| Función | EXECUTE | Riesgo real |
+|---|---|---|
+| `public.enforce_last_admin()` | `PUBLIC`, `anon`, `authenticated` | Es una función de trigger: una llamada directa falla. No permite elevar privilegios |
+| `public.set_users_updated_at()` | `PUBLIC`, `anon`, `authenticated` | Igual: solo se ejecuta como trigger |
+| `public.tipo_prenda_medidas_canonical(jsonb)` | `PUBLIC`, `anon`, `authenticated` | Función pura que valida un JSON; no lee tablas |
+
+El resto de funciones (triggers de catálogos y Productos, RPC de reordenamiento y RPC transaccionales) tiene EXECUTE restringido a `authenticated` y `service_role`, sin `PUBLIC` ni `anon`. Las excepciones están registradas como SEC-07 y SEC-08 en [`mejoras.md`](./mejoras.md).
 
 ### Privilegios manuales de `service_role` en remoto (no reproducidos en migraciones)
 
@@ -402,11 +563,11 @@ GRANT INSERT, UPDATE ON TABLE public.users TO service_role;
 
 No se concedió `DELETE`. La Edge Function no lo necesita: la eliminación se hace con `auth.admin.deleteUser()` y la FK `ON DELETE CASCADE` elimina el perfil.
 
-Estos permisos **no están versionados en una migración** y **no se verificaron desde este entorno**. Además, el entorno local conserva los privilegios por defecto de Supabase (incluido `DELETE`), por lo que local y remoto no son idénticos. El detalle y las recomendaciones están en [`mejoras.md`](./mejoras.md) (CFG-01 y DB-02).
+Estos permisos **no están versionados en una migración** y **no se verificaron desde este entorno**. Además, el entorno local conserva los privilegios por defecto de Supabase (incluido `DELETE`, confirmado en la consulta anterior), por lo que local y remoto no son idénticos. El detalle y las recomendaciones están en [`mejoras.md`](./mejoras.md) (CFG-01 y DB-01).
 
 ### Detalle relevante de `tipo_prenda_medidas_canonical`
 
-La migración concede EXECUTE a `authenticated`, pero **no revoca el privilegio por defecto de `PUBLIC`**. En consecuencia, `anon` podría invocar directamente esa función de validación (una función pura que solo evalúa el JSON recibido). No concede acceso a datos, pero rompe la coherencia con el resto de funciones, cuyos EXECUTE se revocan explícitamente. Se registra como hallazgo en `mejoras.md` (SEC-07).
+La migración concede EXECUTE a `authenticated`, pero **no revoca el privilegio por defecto de `PUBLIC`**; la consulta a `pg_proc` confirma que `anon` y `PUBLIC` conservan EXECUTE. Es una función pura que solo evalúa el JSON recibido: no concede acceso a datos, pero rompe la coherencia con el resto de funciones. Se registra como SEC-07 en `mejoras.md`.
 
 ## 10. Edge Function `admin-users`
 
@@ -486,7 +647,7 @@ La validación se aplica en varias capas de forma intencional (defensa en profun
 
 | Capa | Implementación | Ejemplos |
 |---|---|---|
-| Formulario (Zod + RHF) | Esquemas por módulo en `src/features/*/*-schema.ts` | Correo válido, longitudes, rol admitido, medidas sin vacíos ni duplicados |
+| Formulario (Zod + RHF) | Esquemas por módulo en `src/features/*/*-schema.ts` | Correo válido, longitudes, rol admitido, medidas sin claves vacías ni duplicadas (los valores de pedido sí pueden estar vacíos) |
 | API del frontend | Normalización con `normalizeUppercaseText` y comprobación de filas afectadas | `tallas`, `empresas` y `tipos-prenda` verifican `select('id')` en update/delete para detectar RLS |
 | PostgreSQL | CHECK, UNIQUE, FK, NOT NULL, triggers de normalización y RPC | Nombre canónico, `"order" >= 1`, medidas JSON canónicas, último Admin |
 | Edge Function | Zod `.strict()` y validación explícita de identidad/rol | Acciones permitidas, UUID, correo, contraseña 8–72, rol |
@@ -503,11 +664,16 @@ Límites alineados entre interfaz y base de datos:
 | Nombre de producto | 120 | 120 |
 | Precio de variante | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
 | Stock de variante | entero ≥ 0 o vacío (NULL) | `integer` con CHECK `stock IS NULL OR stock >= 0` |
+| Nombre de cliente | 1–120, espacios internos simples, MAYÚSCULAS | `CHECK` canónico y trigger |
+| Teléfono de pedido | válido con `libphonenumber-js` (CL por defecto) | estructura E.164 `^\+[1-9][0-9]{6,14}$` |
+| Fecha de entrega | `YYYY-MM-DD` válida (Santiago) | `date NOT NULL` |
+| Medidas de una línea | objeto, claves 1–60, valores 0–60, máximo 10, sin duplicados | trigger + `CHECK` con `pedido_item_medidas_valid` |
+| Precio de línea | entero 0–999.999.999.999 | `numeric(12,0)` con CHECK `>= 0` |
 | Nombre/apellido de usuario | 80 | 80 |
 | Correo de usuario | 254 | 254 |
 | Contraseña de usuario | 8–72 | Validada por Supabase Auth; Zod aplica 8–72 |
 
-El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse, se normaliza a MAYÚSCULAS y se admiten hasta 10 medidas: al llegar al máximo se deshabilita «Agregar medida» y se muestra un aviso, sin recortar nunca el array. Las medidas son solo nombres: **no se almacenan valores de medidas de clientes** en esta etapa.
+El formulario de Tipos de prenda permite guardar sin medidas (`[]`). Si se agrega una medida, no puede estar vacía, no puede repetirse, se normaliza a MAYÚSCULAS y se admiten hasta 10 medidas: al llegar al máximo se deshabilita «Agregar medida» y se muestra un aviso, sin recortar nunca el array. En Tipos de prenda las medidas son solo nombres. Los **valores** de medidas de clientes se almacenan en `pedido_items.medidas` desde el módulo Pedidos y pueden estar vacíos.
 
 ## 12. Visibilidad de contraseñas
 
@@ -539,56 +705,78 @@ En el formulario de administración existe **un único campo de contraseña**; n
 Fortalezas comprobadas en el repositorio y en local:
 
 - El rol se lee de `public.users`, no de `user_metadata`.
-- `public.users` no permite escrituras a `authenticated`; solo la Edge Function escribe con la clave de servidor.
-- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales.
-- `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido.
+- `public.users` no permite escrituras a `authenticated`; solo la Edge Function escribe con la clave de servidor. Verificado: `authenticated` solo tiene `SELECT` y existe una única política (`users_select_own_or_admin`).
+- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales. Verificado: 29 políticas, 0 políticas permisivas generales.
+- `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido a `authenticated` (sin `PUBLIC` ni `anon`).
 - La Edge Function valida el JWT, exige rol Admin y usa la clave secreta solo en el servidor.
 - Las claves nuevas `sb_secret_*` se envían solo en `apikey`, no en `Authorization: Bearer`.
-- No hay archivos de entorno versionados y `.env` está ignorado por Git. La auditoría anterior no encontró claves reales en el historial revisado; **no se repitió un escaneo completo del historial en esta revisión**.
-- `npm audit` no reporta vulnerabilidades conocidas (269 dependencias).
+- No hay archivos de entorno versionados. `.env` está ignorado y no se versionó nunca (`git log --all -- .env` vacío). El escaneo del historial completo (35 commits) no encontró JWT, `sb_secret_*` ni `sbp_*`.
+- El bundle de producción no contiene `service_role`, `SUPABASE_SECRET` ni JWT. La única aparición de `sb_secret_` es el literal de 10 caracteres que usa `supabase-js` para detectar ese tipo de clave.
+- `npm audit` no reporta vulnerabilidades conocidas (398 dependencias).
 - El último Admin está protegido por la Edge Function y por un trigger transaccional.
-- React escapa el contenido por defecto; no se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function` ni `window.open`.
+- React escapa el contenido por defecto; no se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` ni enlaces `target="_blank"` en `src/`.
 - Los formularios y las RPC no concatenan SQL: PostgREST parametriza filtros y argumentos.
+- El despliegue usa `permissions: contents: read` y un grupo de `concurrency` que impide despliegues simultáneos.
 
 Debilidades y riesgos principales (detalle en [`mejoras.md`](./mejoras.md)):
 
 - El estado remoto de migraciones, RLS, privilegios y Edge Function **no se verificó**.
 - Los privilegios de `service_role` sobre `public.users` son manuales y no reproducibles con las migraciones.
 - CORS comodín en `admin-users` y ausencia de `Cache-Control: no-store`.
-- Sin CSP ni cabeceras de seguridad en el repositorio.
+- Sin CSP ni cabeceras de seguridad, ni en el repositorio ni en la configuración de Cloudflare (`public/_headers` no existe).
 - Sin manejo global de sesión expirada ni recuperación de contraseña.
 - Sin auditoría de acciones administrativas.
 - Posible acceso residual con un JWT vigente tras deshabilitar o banear una cuenta, hasta su expiración.
-- Sin pruebas de frontend, sin CI/CD y sin typecheck de las Edge Functions en `tsc -b`.
-- Bundle único superior a 500 kB y sin code splitting.
+- Sin pruebas de frontend ni E2E; el pipeline no ejecuta pruebas ni `npm audit`, y el paso de TypeScript del workflow es un no-op (`typecheck` no existe en `package.json`).
+- Las acciones del workflow usan etiquetas mayores mutables (`@v6`, `@v7`, `@v4`) en lugar de SHA fijos, incluida la acción que recibe `CLOUDFLARE_API_TOKEN`.
+- El workflow de despliegue todavía no está en `main`, por lo que el despliegue automático no está activo en la práctica.
+- Bundle único de 779,60 kB sin code splitting.
+- La sesión se persiste en el almacenamiento del navegador (comportamiento por defecto de `supabase-js`); sin una CSP estricta, un XSS podría leerla. No se encontró un XSS explotable.
+
+### Evidencia local de RLS y planificación
+
+`EXPLAIN` sobre `public.tallas` con `role = authenticated` muestra la política como `Filter: current_app_role() = ANY ('{admin,manager,user}')`, es decir, dentro del filtro de filas. En una consulta directa sin RLS la función se evalúa como `One-Time Filter`. Con catálogos pequeños el coste es irrelevante; si el volumen crece, conviene medirlo antes de cambiar el diseño (DB-09 y PERF-06).
 
 ## 14. Variables de entorno
 
 Solo se documentan nombres y finalidad. **No se incluyen valores reales.**
 
-### Frontend (archivo `.env.local`, ignorado por Git)
+### Frontend (archivo local `.env`, ignorado por Git)
+
+Vite carga `.env`, `.env.local` y variantes según el modo. En este repositorio solo se usa un archivo local (`*.local` y `.env` están ignorados); **no existe `.env.example`**.
 
 ```env
 VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-| Variable | Uso |
-|---|---|
-| `VITE_SUPABASE_URL` | URL del proyecto de Supabase |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable; es la única clave que puede llegar al navegador |
+| Variable | Uso | Pública | Momento |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | URL del proyecto de Supabase; el cliente la usa para Auth, PostgREST y Edge Functions | Sí | Build (se incrusta en el bundle) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable; es la única clave que puede llegar al navegador | Sí | Build (se incrusta en el bundle) |
 
-Nunca debe usarse `service_role`, `sb_secret_*` ni ninguna clave privilegiada en variables `VITE_*`.
+Nunca debe usarse `service_role`, `sb_secret_*` ni ninguna clave privilegiada en variables `VITE_*`. Cualquier variable `VITE_*` acaba en el bundle: tratarla siempre como pública.
 
 ### Edge Function `admin-users`
 
-| Variable | Uso |
-|---|---|
-| `SUPABASE_URL` | URL del proyecto |
-| `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Clave publicable para validar el JWT |
-| `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor |
+| Variable | Uso | Pública | Momento |
+|---|---|---|---|
+| `SUPABASE_URL` | URL del proyecto | No | Ejecución (servidor) |
+| `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Clave publicable para validar el JWT | Sí (pero solo en servidor) | Ejecución (servidor) |
+| `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor | **No** | Ejecución (servidor) |
 
 Las claves secretas solo existen en el entorno de la Edge Function. Si faltan, la función responde `misconfigured` sin exponer valores.
+
+### GitHub Actions (nombres de secretos)
+
+| Secreto | Uso |
+|---|---|
+| `VITE_SUPABASE_URL` | Se inyecta en el build |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Se inyecta en el build |
+| `CLOUDFLARE_API_TOKEN` | Autenticación de Wrangler para desplegar |
+| `CLOUDFLARE_ACCOUNT_ID` | Cuenta de Cloudflare de destino |
+
+Los dos primeros son valores publicables (acaban en el bundle); los dos últimos son credenciales privadas y deben permanecer como secretos. En el workflow actual los cuatro se leen de `secrets`, aunque el mensaje de error los denomine «repository variable».
 
 ### Scripts de integración local
 
@@ -606,7 +794,8 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 - No versionar `.env`, `.env.local` ni archivos equivalentes.
 - No copiar credenciales de producción al entorno local.
 - No imprimir claves en logs, capturas o documentación.
-- Ampliar `.gitignore` para cubrir `.env.*` genéricos, no solo `.env` y `*.local`.
+- Ampliar `.gitignore` para cubrir `.env.*` genéricos (hoy solo cubre `.env` y `*.local`).
+- Rotar cualquier credencial que se haya compartido fuera de su almacén previsto, aunque se elimine del archivo.
 
 ## 15. Instalación y ejecución local
 
@@ -614,7 +803,7 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 
 - Node.js 22.x (verificado en esta auditoría con v22.22.3); `package.json` no declara `engines`.
 - npm 10.x (verificado con 10.9.8).
-- Docker para el stack local de Supabase (no se re-verificó su versión en esta auditoría).
+- Docker para el stack local de Supabase (stack activo verificado el 2026-12-12).
 - Supabase CLI 3.6.0 (declarada como devDependency).
 - Un proyecto de Supabase con Email habilitado y registro público deshabilitado para el entorno remoto.
 
@@ -622,11 +811,13 @@ Los scripts rechazan cualquier host remoto y no imprimen tokens ni contraseñas.
 
 1. Clonar el repositorio y entrar en la carpeta del proyecto.
 2. Instalar dependencias con `npm ci` (el repositorio incluye `package-lock.json`).
-3. Crear un `.env.local` con los nombres de la sección 14 y los valores del stack local. No versionar ese archivo.
+3. Crear un `.env` con los nombres de la sección 14 y los valores del stack local. No versionar ese archivo.
 4. Arrancar Supabase local: `npx supabase start`.
 5. Aplicar las migraciones en local: `npx supabase db reset --local`. **Este comando borra y recrea la base de datos local**, no la remota.
 6. Arrancar la SPA: `npm run dev`.
-7. Ejecutar las pruebas: `npm run test:db`, `npm run test:functions:local` y `npm run test:catalogs:local`.
+7. Ejecutar las validaciones: `npm run lint`, `npx tsc -b`, `npm run build` y los scripts de la sección 16.
+
+No existe un script `typecheck` ni `test`. Las pruebas HTTP se niegan a ejecutarse contra un host remoto.
 
 ### Entorno local actual
 
@@ -655,20 +846,26 @@ Este archivo **no modifica** el proyecto remoto.
 | `npm run test:functions:local` | `node supabase/tests/edge/admin-users.local.mjs` | Integración local de `admin-users` |
 | `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS, orden y normalización de Tallas/Empresas y límite de medidas de Tipos de prenda |
 | `npm run test:productos:local` | `node supabase/tests/edge/productos-rls.local.mjs` | RPC, RLS, invariantes y triggers de Productos |
+| `npm run test:pedidos:local` | `node supabase/tests/edge/pedidos-rls.local.mjs` | RPC, RLS, numeración, concurrencia, búsqueda, independencia histórica, medidas vacías y nombre en MAYÚSCULAS de Pedidos |
 
-### Resultados de esta auditoría (2026-12-12)
+### Resultados verificados (actualizado 2026-12-13)
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 2540 módulos; JS 779,49 kB (gzip 220,15 kB); CSS 31,10 kB; aviso de chunk >500 kB |
-| pgTAP | `npm run test:db` | `Files=9, Tests=328`, **328/328 PASS** |
+| Build | `npm run build` | **Correcto**; 3492 módulos; JS 998,20 kB (gzip 272,62 kB); CSS 38,94 kB (gzip 7,42 kB); aviso de chunk >500 kB; **sin sourcemaps** |
+| pgTAP | `npm run test:db` | `Files=10, Tests=494`, **494/494 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
 | Integración Tallas/Empresas/Tipos de prenda | `npm run test:catalogs:local` | **42/42 PASS** |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
-| Dependencias | `npm audit --json` | **0 vulnerabilidades** (269 dependencias) |
-| Prueba visual de la interfaz | — | **No realizada** |
+| Integración Pedidos | `npm run test:pedidos:local` | **67/67 PASS** |
+| Dependencias | `npm audit` | **0 vulnerabilidades** (398 dependencias) |
+| RLS y privilegios locales | `pg_policies`, `information_schema.role_table_grants`, `pg_proc`, `pg_class` | 29 políticas; RLS en 8 tablas sin `FORCE`; `anon` sin privilegios; Pedidos solo `SELECT` para `authenticated` |
+| Plan RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` sobre la tabla; `current_app_role()` no se relee fuera del plan |
+| Contenido del bundle | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin claves; `sb_secret_` aparece solo como literal de detección de `supabase-js` |
+| Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits |
+| Prueba visual de la interfaz | `impeccable shot` | Fixture con el CSS real de Pedidos en 1440, 768 y 390 px (skeleton, selector y contenido del modal); app autenticada no capturada |
 | Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto.
@@ -678,7 +875,7 @@ Los scripts de integración crean cuentas temporales y las eliminan al final. Co
 ### Entorno local
 
 - `npx supabase start`.
-- `npx supabase db reset --local` aplica las cuatro migraciones en orden.
+- `npx supabase db reset --local` aplica las siete migraciones en orden.
 - Las pruebas pgTAP y las integraciones HTTP se ejecutan contra `127.0.0.1:54321/54322`.
 
 ### Proyecto remoto
@@ -688,7 +885,7 @@ Requisitos que deben confirmarse **en el panel del proyecto remoto**, no en el r
 1. Email habilitado en Auth.
 2. Registro público deshabilitado (`disable_signup: true`).
 3. Migraciones aplicadas o scripts manuales ejecutados con autorización.
-4. `public.users`, `public.tallas`, `public.empresas` y `public.tipo_prenda` con sus políticas, triggers y RPC.
+4. `public.users`, `public.tallas`, `public.empresas`, `public.tipo_prenda`, `public.productos`, `public.producto_variantes`, `public.pedidos` y `public.pedido_items` con sus políticas, triggers y RPC.
 5. Privilegios de `service_role` sobre `public.users` documentados y verificados.
 6. Edge Function `admin-users` desplegada con la versión revisada y `verify_jwt` activo.
 7. Bootstrap manual del primer Admin.
@@ -721,23 +918,78 @@ Procedimiento recomendado (manual y autorizado):
 
 **No se afirma que la base de datos remota esté actualizada.** La existencia de un archivo SQL en el repositorio no demuestra su ejecución remota.
 
-## 19. Despliegue e infraestructura
+## 19. Despliegue e infraestructura (Cloudflare Workers y GitHub Actions)
 
-- El repositorio **no incluye configuración de hosting** (`vercel.json`, `netlify.toml`, `_redirects`, `Dockerfile` ni workflows).
-- La SPA usa `BrowserRouter`, por lo que el hosting debe reescribir las rutas a `/index.html`. Sin esa regla, los enlaces profundos y las recargas pueden devolver 404.
-- No hay cabeceras de seguridad ni CSP definidas en el repositorio.
-- No hay CI/CD. Las verificaciones se ejecutan manualmente.
-- No hay una separación formal de entornos (desarrollo, pruebas, producción) documentada en el repositorio.
-- **No se ejecutó ningún despliegue** en esta auditoría. El procedimiento de despliegue de la SPA y de la Edge Function no está documentado en el repositorio; solo se conoce el uso de Supabase CLI como herramienta disponible.
+### Hosting: Cloudflare Workers (assets estáticos)
 
-Recomendaciones de despliegue (no ejecutadas):
+Configuración versionada en `wrangler.jsonc`:
 
-1. Verificar en modo lectura el estado remoto de migraciones, RLS, privilegios y Edge Functions.
-2. Aplicar las migraciones o snippets pendientes con autorización explícita.
-3. Desplegar `admin-users` con la versión revisada y `verify_jwt` activo.
-4. Definir hosting, rewrite SPA y cabeceras de seguridad.
-5. Añadir un workflow de CI que ejecute lint, typecheck, build, pruebas y `npm audit`.
-6. Documentar la separación de entornos y el bootstrap del primer Admin.
+```jsonc
+{
+  "name": "prismar-suite",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": "./dist/",
+    "not_found_handling": "single-page-application"
+  }
+}
+```
+
+Hechos verificados:
+
+- El Worker se llama `prismar-suite` y **solo sirve assets**: no hay script de Worker, bindings, KV, R2 ni Durable Objects.
+- `assets.directory` coincide con la salida real de Vite (`dist/`, comprobado tras `npm run build`).
+- `not_found_handling: "single-page-application"` resuelve el requisito de `BrowserRouter` (recarga y enlaces profundos devuelven la SPA).
+- El contenido publicado son `index.html`, `assets/index-*.js`, `assets/index-*.css`, `favicon.svg` e `icons.svg`. **No incluye** `.env`, `supabase/`, `node_modules/`, documentación ni sourcemaps.
+- `wrangler.jsonc` no contiene secretos ni variables de entorno.
+- No hay ningún dominio personalizado declarado en el repositorio. Si existe, se configuró desde el panel de Cloudflare y **no se verificó**.
+
+Según la documentación oficial de Cloudflare (Static Assets · Headers, actualizada el 2026-11-12), los assets se sirven con `Cache-Control: public, max-age=0, must-revalidate` y `ETag` por defecto, y es posible sobrescribir o añadir cabeceras con un archivo `_headers` en el directorio de assets.
+
+- **No existe `public/_headers`**, por lo que no se aplica ninguna cabecera de seguridad (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`).
+- Al publicarse desde `public/`, un archivo `_headers` se copiaría a `dist/` en cada build. Conviene verificar en el entorno desplegado que las cabeceras se aplican también a la respuesta del fallback SPA.
+- Los archivos de `/assets/` llevan hash de contenido, por lo que pueden cachearse de forma agresiva con `_headers`; hoy se revalidan en cada carga.
+
+### Despliegue automatizado: GitHub Actions
+
+Archivo `.github/workflows/deploy-cloudflare.yml`:
+
+| Elemento | Valor |
+|---|---|
+| Nombre | `Deploy PRISMAR SUITE to Cloudflare Workers` |
+| Eventos | `push` a `main` y `workflow_dispatch` |
+| Permisos | `contents: read` |
+| Concurrencia | `prismar-suite-production`, `cancel-in-progress: false` |
+| Runner y timeout | `ubuntu-latest`, 20 minutos |
+| Pasos | `actions/checkout@v6` → `actions/setup-node@v7` (Node 22, caché npm) → `npm ci` → `npm run lint` → `npm run typecheck --if-present` → verificación de `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` → `npm run build` → `cloudflare/wrangler-action@v4` con `wranglerVersion: 4.173.1` y `command: deploy` |
+| Secretos usados | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+
+Estado real y limitaciones del pipeline (verificado el 2026-12-12):
+
+1. **El workflow no está en `main`.** `git ls-tree main .github/workflows/` está vacío y `main` está 15 commits por detrás de `development`. Mientras no se fusione, **ningún push a `main` ejecuta este workflow**.
+2. **El paso de TypeScript no hace nada:** `package.json` no define `typecheck`, y `--if-present` convierte el paso en un no-op. La comprobación real ocurre en `npm run build` (`tsc -b && vite build`), que sí bloquea el despliegue si falla.
+3. **No se ejecutan pruebas ni `npm audit`.** Un error de lint o de compilación impide desplegar; un fallo funcional cubierto por pgTAP o por las integraciones locales, no.
+4. **No hay validación previa en pull requests** ni workflow de CI independiente: el único workflow es el de despliegue y solo reacciona a `main`.
+5. **Acciones fijadas por etiqueta mayor mutable** (`@v6`, `@v7`, `@v4`) en lugar de SHA completo. La acción que recibe `CLOUDFLARE_API_TOKEN` es de terceros, por lo que es la de mayor riesgo de cadena de suministro.
+6. **Sin GitHub Environment ni aprobación manual:** cualquier push a `main` o ejecución manual despliega a producción.
+7. **Sin trazabilidad explícita del despliegue:** el workflow no registra el SHA desplegado ni una versión del Worker (`wrangler versions`). El historial queda en los logs del run y en el panel de Cloudflare, que **no se verificó**.
+8. **La Edge Function `admin-users` no se despliega desde el pipeline.** Su publicación sigue siendo manual con Supabase CLI (`supabase functions deploy`), fuera del alcance de este repositorio.
+
+### Requisitos para el primer despliegue automatizado
+
+1. Fusionar `development` en `main` (15 commits) para que el workflow y `wrangler.jsonc` lleguen a la rama que dispara el despliegue.
+2. Configurar los cuatro secretos indicados en la sección 14.
+3. Confirmar que `VITE_SUPABASE_*` apuntan al proyecto de Supabase correcto: **se incrustan en el bundle**.
+4. Revisar el nombre del Worker (`prismar-suite`) para no sobrescribir otro Worker existente.
+5. Ejecutar el workflow y revisar el resultado del paso `wrangler deploy`.
+6. Validar la URL publicada: `curl -I` para cabeceras, recarga de una ruta interna (`/tallas`) y login.
+7. Definir el procedimiento de rollback (Cloudflare permite gestionar versiones del Worker, pero la estrategia no está documentada en el repositorio).
+
+Otros puntos de infraestructura:
+
+- No hay separación formal de entornos (desarrollo, pruebas, producción): un único Worker y un único proyecto de Supabase configurado a mano.
+- `.wrangler/tmp` es estado local del CLI, vacío y no versionado.
+- **No se ejecutó ningún despliegue en esta auditoría.** No se usó `wrangler deploy` ni se modificó la cuenta de Cloudflare.
 
 ## 20. Limitaciones actuales
 
@@ -746,8 +998,8 @@ Recomendaciones de despliegue (no ejecutadas):
 - El estado remoto de Supabase **no se verificó**: migraciones aplicadas, políticas RLS efectivas, privilegios SQL, configuración de Auth, Storage y versión desplegada de `admin-users`.
 - Las migraciones y la Edge Function están validadas en local, pero no se aplicaron ni desplegaron en remoto desde este entorno.
 - El cambio manual de permisos de `service_role` no está registrado en una migración reproducible.
-- No se realizó una prueba visual con navegador y cuentas de los tres roles.
-- No se realizó una prueba visual del módulo Productos (escritorio, tablet y móvil).
+- La prueba visual cubrió el login y el listado `/pedidos` en 1440, 768 y 390 px; no se probaron con navegador las cuentas de los tres roles ni el modal de alta/edición.
+- No se realizó una prueba visual completa del módulo Productos (escritorio, tablet y móvil).
 - No existe prueba HTTP por rol para Tipos de prenda; su matriz se valida con pgTAP.
 
 ### Autenticación y cuentas
@@ -761,18 +1013,25 @@ Recomendaciones de despliegue (no ejecutadas):
 ### Seguridad y operación
 
 - CORS comodín en `admin-users`.
-- Sin CSP ni cabeceras de seguridad en el repositorio.
-- Los privilegios por defecto de `PUBLIC` no se revocan para `tipo_prenda_medidas_canonical`.
-- Las funciones trigger `enforce_last_admin` y `set_users_updated_at` conservan EXECUTE por defecto para roles de API; se recomienda revisarlo.
-- Sin CI/CD, sin pruebas de frontend y sin typecheck de las Edge Functions dentro de `tsc -b`.
+- Sin CSP ni cabeceras de seguridad: no existen en el repositorio y no se configuró `public/_headers` en Cloudflare.
+- Los privilegios por defecto de `PUBLIC` no se revocan para `tipo_prenda_medidas_canonical` (verificado en `pg_proc`).
+- Las funciones trigger `enforce_last_admin` y `set_users_updated_at` conservan EXECUTE por defecto para `PUBLIC`/`anon` (verificado en `pg_proc`); se recomienda revocarlo.
+- Sin pruebas de frontend ni E2E. El pipeline no ejecuta pruebas ni `npm audit`, y el paso `typecheck` es un no-op.
+- Pedidos: no hay vista de detalle; «Ver pedido» está deshabilitado. La búsqueda tiene debounce de 300 ms y el listado usa TanStack Query con claves por usuario y filtros.
+- Pedidos: la secuencia avanza aunque una transacción falle o un pedido se elimine; los huecos son intencionales y no se corrigen con `setval` ni reinicios.
+- Pedidos: los productos de un pedido no descuentan stock ni generan movimientos de inventario.
+- El workflow de despliegue no está en `main`, no valida pull requests y no usa GitHub Environments ni aprobación manual.
+- Acciones del workflow referenciadas por etiqueta mayor mutable, incluida la que recibe `CLOUDFLARE_API_TOKEN`.
 - Sin rate limiting propio ni WAF verificados.
 - Sin política de backups, retención o respuesta a incidentes documentada en el repositorio.
+- Sin estrategia de rollback documentada para el Worker.
 
 ### Funcionalidad
 
-- Pedidos, clientes, cuentas bancarias, pagos, comprobantes, dashboard y reportes no existen.
-- Los módulos de Pedidos y Cuentas siguen siendo placeholders; **Productos ya está implementado**.
-- Productos relaciona los catálogos (tipo de prenda, empresa y tallas). No existen todavía pedidos, medidas por cliente ni copias históricas de precios.
+- Cuentas bancarias, pagos, comprobantes, dashboard y reportes no existen. La vista de detalle del pedido («Ver pedido») está visible pero deshabilitada.
+- Productos y Pedidos están implementados. Pedidos conserva copias históricas y no descuenta stock; no hay inventario transaccional.
+- Pedidos no tiene tabla de clientes independiente: el nombre y el teléfono se guardan en el pedido.
+- La revisión visual cubrió el listado `/pedidos` en 1440, 768 y 390 px; el modal de alta/edición no se capturó y no hay pruebas E2E ni de frontend.
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.
@@ -781,7 +1040,8 @@ Recomendaciones de despliegue (no ejecutadas):
 
 - `"order"` puede quedar desordenado o con huecos si un Admin/Manager autorizado actualiza la columna directamente por API; no hay trigger de protección en UPDATE (DB-10).
 - No existe `.env.example` y, si faltan variables, `supabase.ts` lanza un error genérico que deja la aplicación en blanco.
-- Bundle único de 744,39 kB; sin división por rutas.
+- Bundle único de 779,60 kB (gzip 220,21 kB); sin división por rutas ni `React.lazy`.
+- Los archivos de `/assets/` se sirven con `Cache-Control: public, max-age=0, must-revalidate`; no se aprovecha el hash del nombre para cachearlos a largo plazo.
 - Catálogos y usuarios se cargan completos, sin paginación; la búsqueda es local.
 - Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico; `public.users` sí mantiene `updated_at`.
 - El adaptador Zod–React Hook Form es propio y solo interpreta el primer segmento de la ruta de error; los arrays anidados se manejan de forma específica en Tipos de prenda.
@@ -791,6 +1051,7 @@ Recomendaciones de despliegue (no ejecutadas):
 - Recursos estáticos sin uso en `src/assets/` y `public/`.
 - `index.html` declara `lang="en"` y no incluye metadatos descriptivos.
 - `memory-bank/` y `.clinerules/` no se versionan.
+- `date-fns` y `libphonenumber-js` se usan en Pedidos; el bundle creció a 998,20 kB por el validador telefónico y no hay code splitting.
 
 ### Pérdida de foco en Tipos de prenda (reporte)
 
@@ -807,12 +1068,16 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 | `supabase/tests/database/*` | Pruebas pgTAP de esquema, RLS, orden, protecciones y Productos |
 | `supabase/tests/edge/*` | Integraciones locales de `admin-users`, catálogos y Productos |
 | `supabase/config.toml` | Configuración local de Supabase |
+| `wrangler.jsonc` | Configuración del Worker de Cloudflare (assets de `dist/` y fallback SPA) |
+| `.github/workflows/deploy-cloudflare.yml` | Pipeline de lint, build y despliegue |
 | `src/features/auth/*` | Sesión, perfil, roles y guardias |
 | `src/features/users/*` | Módulo Gestionar usuarios |
 | `src/features/tallas/*` | Módulo Tallas |
 | `src/features/empresas/*` | Módulo Empresas |
 | `src/features/tipos-prenda/*` | Módulo Tipos de prenda |
 | `src/features/productos/*` | Módulo Productos, selectores y variantes |
+| `src/features/pedidos/*` | Módulo Pedidos: listado, formulario, productos, selectores y API |
+| `src/styles/pedidos.css` | Estilos del módulo Pedidos |
 | `src/styles/productos.css` | Estilos del módulo Productos |
 | `src/components/PasswordInput.tsx` | Campo de contraseña con visibilidad alternable |
 | `memory-bank/` | Memoria técnica local, no versionada |
@@ -822,4 +1087,4 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
 
-Última revisión documental: **2026-12-12**. Rama `development`, base `5b2090c`; módulo Productos implementado en el árbol de trabajo sin commit y validado solo en local.
+Última revisión documental: **2026-12-13**. Rama `development`, HEAD `316d325` más el módulo Pedidos en el árbol de trabajo. La revisión abarcó código, migraciones y RLS locales, Edge Function, dependencias, `wrangler.jsonc`, workflow de GitHub Actions, `.gitignore`, historial de secretos, bundle de producción y validaciones locales (lint, TypeScript, build, 479 pgTAP y las cuatro integraciones HTTP). No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.

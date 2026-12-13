@@ -217,6 +217,100 @@ export type Database = {
           },
         ]
       }
+
+      pedidos: {
+        Row: {
+          id: string
+          /** Número comercial permanente asignado por PostgreSQL (IDENTITY). */
+          numero_pedido: number
+          nombre_cliente: string
+          /** Teléfono E.164, por ejemplo +56912345678. */
+          telefono_cliente: string
+          fecha_entrega: string
+          entregado: boolean
+          empresa_id: string | null
+          activo: boolean
+          created_at: string
+          updated_at: string
+        }
+
+        Insert: {
+          id?: string
+          nombre_cliente: string
+          telefono_cliente: string
+          fecha_entrega: string
+          entregado?: boolean
+          empresa_id?: string | null
+          activo?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+
+        Update: {
+          nombre_cliente?: string
+          telefono_cliente?: string
+          fecha_entrega?: string
+          entregado?: boolean
+          empresa_id?: string | null
+          activo?: boolean
+        }
+
+        Relationships: [
+          {
+            foreignKeyName: 'pedidos_empresa_id_fkey'
+            columns: ['empresa_id']
+            isOneToOne: false
+            referencedRelation: 'empresas'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+
+      pedido_items: {
+        Row: {
+          id: string
+          pedido_id: string
+          nombre: string
+          tipo_prenda: string | null
+          /** Valores personalizados: { "CADERA": "20CM" }. */
+          medidas: Json
+          empresa: string | null
+          talla: string
+          /** Pesos chilenos enteros; PostgreSQL usa numeric(12,0). */
+          precio: number
+          completo: boolean
+          created_at: string
+        }
+
+        Insert: {
+          id?: string
+          pedido_id: string
+          nombre: string
+          tipo_prenda?: string | null
+          medidas?: Json
+          empresa?: string | null
+          talla: string
+          precio: number
+          completo?: boolean
+          created_at?: string
+        }
+
+        Update: {
+          medidas?: Json
+          precio?: number
+          completo?: boolean
+        }
+
+        Relationships: [
+          {
+            foreignKeyName: 'pedido_items_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'pedidos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
 
     Views: {
@@ -269,6 +363,76 @@ export type Database = {
           p_variantes: Json
         }
         Returns: undefined
+      }
+      create_pedido_with_items: {
+        Args: {
+          p_nombre_cliente: string
+          p_telefono_cliente: string
+          p_fecha_entrega: string
+          p_empresa_id: string | null
+          p_entregado: boolean
+          /** Array de { producto_id, variante_id, medidas, precio, completo }. */
+          p_items: Json
+        }
+        Returns: string
+      }
+      update_pedido_with_items: {
+        Args: {
+          p_pedido_id: string
+          p_nombre_cliente: string
+          p_telefono_cliente: string
+          p_fecha_entrega: string
+          p_empresa_id: string | null
+          p_entregado: boolean
+          /** Array de líneas existentes (id) o nuevas (producto_id + variante_id). */
+          p_items: Json
+        }
+        Returns: undefined
+      }
+      set_pedido_activo: {
+        Args: {
+          p_pedido_id: string
+          p_activo: boolean
+        }
+        Returns: undefined
+      }
+      delete_pedido: {
+        Args: {
+          p_pedido_id: string
+        }
+        Returns: undefined
+      }
+      list_pedidos: {
+        Args: {
+          p_categoria: string
+          p_busqueda: string
+          p_fecha_referencia: string
+          p_page: number
+          p_page_size: number
+        }
+        Returns: {
+          id: string
+          numero_pedido: number
+          nombre_cliente: string
+          telefono_cliente: string
+          fecha_entrega: string
+          entregado: boolean
+          activo: boolean
+          empresa_nombre: string | null
+          total: number
+          total_count: number
+        }[]
+      }
+      pedidos_resumen: {
+        Args: {
+          p_fecha_referencia: string
+        }
+        Returns: {
+          activos: number
+          atrasados: number
+          entregados: number
+          inactivos: number
+        }[]
       }
     }
 

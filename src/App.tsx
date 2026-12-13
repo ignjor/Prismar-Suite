@@ -12,6 +12,7 @@ import {
 import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
 import { EmpresasPage } from './features/empresas/EmpresasPage'
+import { PedidosPage } from './features/pedidos/PedidosPage'
 import { ProductosPage } from './features/productos/ProductosPage'
 import { TallasPage } from './features/tallas/TallasPage'
 import { TiposPrendaPage } from './features/tipos-prenda/TiposPrendaPage'
@@ -22,11 +23,6 @@ import { UsersPage } from './features/users/UsersPage'
  * entrada de menú nueva no debe publicar una URL por sí sola.
  */
 const PENDING_MODULES = [
-  {
-    path: '/pedidos',
-    title: 'Pedidos',
-    description: 'Registra y sigue los pedidos de los clientes de Prismar.',
-  },
   {
     path: '/cuentas',
     title: 'Cuentas',
@@ -52,6 +48,7 @@ function App() {
             <Route path="/tallas" element={<TallasPage />} />
 
             <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
+              <Route path="/pedidos" element={<PedidosPage />} />
               <Route path="/productos" element={<ProductosPage />} />
 
               {PENDING_MODULES.map((module) => (
