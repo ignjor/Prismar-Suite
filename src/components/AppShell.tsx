@@ -4,6 +4,7 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { DressIcon } from './DressIcon'
+import { SiteFooter } from './SiteFooter'
 import { getNavItemsForRole } from './navigation'
 import { useAuth } from '../features/auth/auth-context'
 import { ROLE_LABELS } from '../features/auth/roles'
@@ -138,6 +139,8 @@ export function AppShell() {
         <main className="shell__container">
           <Outlet />
         </main>
+
+        <SiteFooter className="shell__footer" />
       </div>
     </div>
   )

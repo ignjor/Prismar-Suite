@@ -81,6 +81,25 @@
     width: 100%;
 }
 
+/* Variante con footer: el formulario ocupa el espacio disponible y el pie
+ * queda al final del alto mínimo de pantalla, sin posicionamiento fijo. */
+.login--with-footer {
+    grid-template-rows: 1fr auto;
+    place-items: stretch;
+}
+
+.login__content {
+    display: grid;
+    place-items: center;
+    width: 100%;
+}
+
+.login__footer {
+    width: 100%;
+    max-width: 376px;
+    margin-inline: auto;
+}
+
 @media (max-width: 480px) {
     .login__card {
         padding: 22px;

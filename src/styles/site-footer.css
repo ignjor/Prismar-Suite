@@ -1,0 +1,34 @@
+/* ---------------------------------------------------------
+   Pie institucional
+   --------------------------------------------------------- */
+.site-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.site-footer__line--strong {
+    color: var(--ink-2);
+    font-weight: 600;
+}
+
+.site-footer__line--credit {
+    font-style: italic;
+}
+
+.site-footer__email {
+    border-radius: 2px;
+    color: var(--ink-2);
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 2px;
+    transition: color 0.14s ease, text-decoration-color 0.14s ease;
+}
+
+.site-footer__email:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+}

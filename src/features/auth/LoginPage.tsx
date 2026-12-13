@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { PasswordInput } from '../../components/PasswordInput'
 import { DressIcon } from '../../components/DressIcon'
+import { SiteFooter } from '../../components/SiteFooter'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { useAuth } from './auth-context'
 
@@ -45,75 +46,77 @@ export function LoginPage() {
   const passwordError = errors.password?.message
 
   return (
-    <main className="login">
-      <section className="login__card">
-        <DressIcon size={40} strokeWidth={1.2} className="login__brand-icon" />
-        <p className="login__brand">Prismar Suite </p>
-        <p className="field__label">de Prismar Confecciones</p>
+    <div className="login login--with-footer">
+      <main className="login__content">
+        <section className="login__card">
+          <DressIcon size={40} strokeWidth={1.2} className="login__brand-icon" />
+          <p className="login__brand">Prismar Suite </p>
+          <p className="field__label">de Prismar Confecciones</p>
 
-        <h1 className="login__title">Iniciar sesión</h1>
+          <h1 className="login__title">Iniciar sesión</h1>
 
-        <form className="login__form" onSubmit={onSubmit} noValidate>
-          <div className="field">
-            <label className="field__label" htmlFor="login-email">
-              Correo electrónico
-            </label>
+          <form className="login__form" onSubmit={onSubmit} noValidate>
+            <div className="field">
+              <label className="field__label" htmlFor="login-email">
+                Correo electrónico
+              </label>
 
-            <input
-              id="login-email"
-              className="input"
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-invalid={emailError ? true : undefined}
-              aria-describedby={emailError ? 'login-email-error' : undefined}
-              disabled={isSubmitting}
-              {...register('email')}
-            />
+              <input
+                id="login-email"
+                className="input"
+                type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'login-email-error' : undefined}
+                disabled={isSubmitting}
+                {...register('email')}
+              />
 
-            {emailError && (
-              <p className="field__error" id="login-email-error">
-                {emailError}
+              {emailError && (
+                <p className="field__error" id="login-email-error">
+                  {emailError}
+                </p>
+              )}
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="login-password">
+                Contraseña
+              </label>
+
+              <PasswordInput
+                id="login-password"
+                className="input"
+                autoComplete="current-password"
+                aria-invalid={passwordError ? true : undefined}
+                aria-describedby={passwordError ? 'login-password-error' : undefined}
+                disabled={isSubmitting}
+                {...register('password')}
+              />
+
+              {passwordError && (
+                <p className="field__error" id="login-password-error">
+                  {passwordError}
+                </p>
+              )}
+            </div>
+
+            {authError && (
+              <p className="login__error" role="alert">
+                {authError}
               </p>
             )}
-          </div>
 
-          <div className="field">
-            <label className="field__label" htmlFor="login-password">
-              Contraseña
-            </label>
+            <button className="btn btn--primary login__submit" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
+            </button>
+          </form>
+        </section>
+      </main>
 
-            <PasswordInput
-              id="login-password"
-              className="input"
-              autoComplete="current-password"
-              aria-invalid={passwordError ? true : undefined}
-              aria-describedby={passwordError ? 'login-password-error' : undefined}
-              disabled={isSubmitting}
-              {...register('password')}
-            />
-
-            {passwordError && (
-              <p className="field__error" id="login-password-error">
-                {passwordError}
-              </p>
-            )}
-          </div>
-
-          {authError && (
-            <p className="login__error" role="alert">
-              {authError}
-            </p>
-          )}
-
-          <button className="btn btn--primary login__submit" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
-          </button>
-        </form>
-      </section>
-      <p className="field__label">Herramienta de uso interno exclusivo, Propiedad de Prismar Confecciones</p>
-      <p className="field__label">Desarrollado por Ignacio Jorquera | Correo de contacto :  </p>
-    </main>
+      <SiteFooter className="login__footer" />
+    </div>
   )
 }
