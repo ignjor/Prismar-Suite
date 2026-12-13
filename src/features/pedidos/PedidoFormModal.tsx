@@ -330,17 +330,20 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   const handleAgregarProducto = (item: VarianteSeleccionable) => {
     if (readOnly) return
 
-    append({
-      productoId: item.productoId,
-      varianteId: item.varianteId,
-      nombre: item.nombre,
-      tipoPrenda: item.tipoPrenda ?? '',
-      empresa: item.empresa ?? '',
-      talla: item.talla,
-      precio: String(item.precio),
-      completo: false,
-      medidas: item.medidasTemplate.map((nombre) => ({ nombre, valor: '' })),
-    })
+    append(
+      {
+        productoId: item.productoId,
+        varianteId: item.varianteId,
+        nombre: item.nombre,
+        tipoPrenda: item.tipoPrenda ?? '',
+        empresa: item.empresa ?? '',
+        talla: item.talla,
+        precio: String(item.precio),
+        completo: false,
+        medidas: item.medidasTemplate.map((nombre) => ({ nombre, valor: '' })),
+      },
+      { shouldFocus: false },
+    )
     setSelector(null)
   }
 
@@ -382,6 +385,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         size="wide"
         isBusy={isSaving}
         onClose={handleFormClose}
+        initialFocus="dialog"
         footer={
           readOnly ? (
             <button type="button" className="btn btn--secondary" onClick={onClose}>
@@ -430,7 +434,6 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
                 id="pedido-cliente"
                 className="input"
                 type="text"
-                data-autofocus
                 placeholder="Ej: CAMILA ROJAS"
                 autoComplete="off"
                 maxLength={PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH}

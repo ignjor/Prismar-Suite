@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { ChevronDown, Plus, Search } from 'lucide-react'
 
 import { Modal } from '../../components/Modal'
 import { formatCLP } from '../../lib/currency'
@@ -15,6 +15,42 @@ export type VarianteSeleccionable = {
   medidasTemplate: string[]
 }
 
+type GrupoProducto = {
+  key: string
+  nombre: string
+  empresa: string | null
+  variantes: VarianteSeleccionable[]
+}
+
+/**
+ * Agrupa las variantes del mismo producto base para la lista visual. La clave
+ * incluye el identificador y los datos de referencia para no fusionar
+ * registros que no correspondan exactamente a la misma prenda.
+ */
+function agruparVariantes(items: VarianteSeleccionable[]): GrupoProducto[] {
+  const grupos = new Map<string, GrupoProducto>()
+
+  for (const item of items) {
+    const key = [item.productoId, item.nombre, item.empresa ?? '', item.tipoPrenda ?? ''].join(
+      '\u0000',
+    )
+    const grupo = grupos.get(key)
+
+    if (grupo) {
+      grupo.variantes.push(item)
+    } else {
+      grupos.set(key, {
+        key,
+        nombre: item.nombre,
+        empresa: item.empresa,
+        variantes: [item],
+      })
+    }
+  }
+
+  return Array.from(grupos.values())
+}
+
 type PedidoProductoSelectModalProps = {
   items: VarianteSeleccionable[]
   isLoading: boolean
@@ -25,9 +61,9 @@ type PedidoProductoSelectModalProps = {
 }
 
 /**
- * Selector de producto y talla para el pedido. Cada opción es una variante real
- * del catálogo activo; los datos mostrados son solo de referencia, porque la
- * copia histórica la construye PostgreSQL al guardar.
+ * Selector de producto y talla para el pedido. Las variantes de una misma
+ * prenda se agrupan para elegir la talla exacta; cada selección conserva el
+ * producto y la variante originales, con su precio propio.
  */
 export function PedidoProductoSelectModal({
   items,
@@ -37,19 +73,28 @@ export function PedidoProductoSelectModal({
   onSelect,
   onClose,
 }: PedidoProductoSelectModalProps) {
+  const baseId = useId()
   const [searchTerm, setSearchTerm] = useState('')
+  const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null)
 
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase('es')
 
-  const visibleItems = useMemo(() => {
-    if (!normalizedSearch) return items
+  const grupos = useMemo(() => agruparVariantes(items), [items])
 
-    return items.filter((item) =>
-      `${item.nombre} ${item.tipoPrenda ?? ''} ${item.empresa ?? ''} ${item.talla}`
-        .toLocaleLowerCase('es')
-        .includes(normalizedSearch),
-    )
-  }, [items, normalizedSearch])
+  const gruposVisibles = useMemo(() => {
+    if (!normalizedSearch) return grupos
+
+    return grupos
+      .map((grupo) => ({
+        ...grupo,
+        variantes: grupo.variantes.filter((item) =>
+          `${item.nombre} ${item.empresa ?? ''} ${item.talla}`
+            .toLocaleLowerCase('es')
+            .includes(normalizedSearch),
+        ),
+      }))
+      .filter((grupo) => grupo.variantes.length > 0)
+  }, [grupos, normalizedSearch])
 
   const renderContent = () => {
     if (isLoading) {
@@ -85,33 +130,71 @@ export function PedidoProductoSelectModal({
       )
     }
 
-    if (visibleItems.length === 0) {
+    if (gruposVisibles.length === 0) {
       return <p className="selector__empty">Ningún producto coincide con la búsqueda.</p>
     }
 
     return (
-      <ul className="selector__list">
-        {visibleItems.map((item) => (
-          <li key={item.varianteId}>
-            <button
-              type="button"
-              className="selector__item"
-              onClick={() => onSelect(item)}
+      <ul className="selector__list pedido-selector">
+        {gruposVisibles.map((grupo) => {
+          const abierto = grupoAbierto === grupo.key
+          const panelId = `${baseId}-${grupo.variantes[0].varianteId}`
+          const tallas = grupo.variantes.map((item) => item.talla)
+
+          return (
+            <li
+              className={
+                abierto ? 'pedido-selector__group is-open' : 'pedido-selector__group'
+              }
+              key={grupo.key}
             >
-              <span className="selector__item-body">
-                <span className="selector__item-name">{item.nombre}</span>
+              <button
+                type="button"
+                className="pedido-selector__group-head"
+                aria-expanded={abierto}
+                aria-controls={panelId}
+                onClick={() => setGrupoAbierto(abierto ? null : grupo.key)}
+              >
+                <span className="selector__item-body">
+                  <span className="selector__item-name">{grupo.nombre}</span>
 
-                <span className="selector__item-detail">
-                  {[item.empresa, item.tipoPrenda, `Talla ${item.talla}`, formatCLP(item.precio)]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {grupo.empresa && (
+                    <span className="selector__item-detail">{grupo.empresa}</span>
+                  )}
+
+                  <span className="pedido-selector__tallas">
+                    {tallas.length === 1 ? 'Talla disponible' : 'Tallas disponibles'}:{' '}
+                    {tallas.join(' · ')}
+                  </span>
                 </span>
-              </span>
 
-              <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </li>
-        ))}
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  className="pedido-selector__chevron"
+                  aria-hidden="true"
+                />
+              </button>
+
+              <div className="pedido-selector__variantes" id={panelId} hidden={!abierto}>
+                {grupo.variantes.map((item) => (
+                  <button
+                    type="button"
+                    className="pedido-selector__talla"
+                    key={item.varianteId}
+                    onClick={() => onSelect(item)}
+                  >
+                    <span className="pedido-selector__talla-name">Talla {item.talla}</span>
+                    <span className="pedido-selector__talla-precio">
+                      {formatCLP(item.precio)}
+                    </span>
+                    <Plus size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </li>
+          )
+        })}
       </ul>
     )
   }
@@ -141,7 +224,7 @@ export function PedidoProductoSelectModal({
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
             placeholder="Buscar producto, empresa o talla"
-            aria-label="Buscar producto por nombre, empresa, tipo de prenda o talla"
+            aria-label="Buscar producto por nombre, empresa o talla"
             autoComplete="off"
             data-autofocus
           />

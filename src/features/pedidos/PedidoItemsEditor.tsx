@@ -153,13 +153,9 @@ export function PedidoItemsEditor({
                     type="button"
                     className="btn btn--ghost btn--icon btn--sm pedido-item__remove"
                     onClick={() => onRemove(index)}
-                    disabled={disabled || fields.length === 1}
+                    disabled={disabled}
                     aria-label={`Quitar ${field.nombre || 'el producto'} del pedido`}
-                    title={
-                      fields.length === 1
-                        ? 'El pedido debe conservar al menos un producto'
-                        : 'Quitar producto'
-                    }
+                    title="Quitar producto"
                   >
                     <X size={15} strokeWidth={1.75} aria-hidden="true" />
                   </button>

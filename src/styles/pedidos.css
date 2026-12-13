@@ -257,6 +257,97 @@
     height: 140px;
 }
 
+/* Selector de productos agrupados por prenda ------------------------------ */
+.pedido-selector {
+    gap: 4px;
+}
+
+.pedido-selector__group:last-child {
+    border-bottom: none;
+}
+
+.pedido-selector__group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: 42px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    text-align: left;
+    transition: background-color 0.12s ease;
+}
+
+.pedido-selector__group-head:hover {
+    background-color: var(--surface-2);
+}
+
+.pedido-selector__group.is-open .pedido-selector__group-head {
+    background-color: var(--surface-2);
+}
+
+.pedido-selector__chevron {
+    flex-shrink: 0;
+    color: var(--ink-4);
+    transition: transform 0.16s ease;
+}
+
+.pedido-selector__group.is-open .pedido-selector__chevron {
+    transform: rotate(180deg);
+    color: var(--ink-3);
+}
+
+.pedido-selector__tallas {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    letter-spacing: 0.02em;
+}
+
+.pedido-selector__variantes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 5px 8px 15px;
+}
+
+.pedido-selector__variantes[hidden] {
+    display: none;
+}
+
+.pedido-selector__talla {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background-color: var(--surface);
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.pedido-selector__talla:hover {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+}
+
+.pedido-selector__talla-name {
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.pedido-selector__talla-precio {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .pedido-items {
     display: flex;
     flex-direction: column;
