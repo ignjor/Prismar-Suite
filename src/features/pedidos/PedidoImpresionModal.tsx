@@ -81,11 +81,16 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
   )
   const [mensaje, setMensaje] = useState<string | null>(encabezado.error)
   const [enviado, setEnviado] = useState(false)
+  const [nombreImpresora, setNombreImpresora] = useState<string | null>(null)
 
   const conexion = useRef<ConexionImpresora | null>(null)
   const montado = useRef(true)
   const numero = formatNumeroPedido(pedido.numeroPedido)
   const ocupado = estado === 'conectando' || estado === 'enviando'
+  const nombreImpresoraMostrado =
+    estado === 'conectada' || estado === 'enviando'
+      ? (nombreImpresora ?? 'NOMBRE NO DISPONIBLE')
+      : 'SIN CONEXIÓN'
 
   // Cerrar el modal nunca deja una conexión viva.
   useEffect(() => {
@@ -103,6 +108,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
 
   const alDesconectarse = useCallback(() => {
     conexion.current = null
+    setNombreImpresora(null)
     setEstado('desconectada')
     setMensaje('La conexión con la impresora se perdió.')
   }, [])
@@ -137,6 +143,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
 
     setMensaje(null)
     setEnviado(false)
+    setNombreImpresora(null)
     setEstado('conectando')
 
     try {
@@ -148,9 +155,11 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
       }
 
       conexion.current = nueva
+      setNombreImpresora(nueva.nombre)
       setEstado('conectada')
     } catch (error) {
       conexion.current = null
+      setNombreImpresora(null)
       setEstado(esCancelacionDeSeleccion(error) ? 'sin-conectar' : 'error')
       setMensaje(mensajeDeErrorImpresora(error))
     }
@@ -174,6 +183,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
       setMensaje(mensajeDeErrorImpresora(error))
     } finally {
       conexion.current = null
+      setNombreImpresora(null)
 
       try {
         await actual.desconectar()
@@ -214,7 +224,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
           <dl className="pedido-impresion__datos">
             <div className="pedido-impresion__dato">
               <dt>Impresora</dt>
-              <dd>SIN CONEXIÓN</dd>
+              <dd>{nombreImpresoraMostrado}</dd>
             </div>
 
             <div className="pedido-impresion__dato">

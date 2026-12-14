@@ -27,6 +27,8 @@ export type SoporteImpresion = {
 
 export type ConexionImpresora = {
   metodo: MetodoImpresion
+  /** Nombre informado por la API; `null` si no lo expone (Web Serial). */
+  nombre: string | null
   enviar(bytes: Uint8Array): Promise<void>
   desconectar(): Promise<void>
 }
@@ -175,6 +177,8 @@ async function conectarSerial(): Promise<ConexionImpresora> {
 
   return {
     metodo: 'serial',
+    // Web Serial no expone el nombre del dispositivo, solo sus identificadores.
+    nombre: null,
 
     async enviar(bytes) {
       if (!puerto.writable) {
@@ -248,6 +252,7 @@ async function conectarBluetooth(opciones: OpcionesConexion): Promise<ConexionIm
 
     return {
       metodo: 'bluetooth',
+      nombre: dispositivo.name?.trim() || null,
 
       async enviar(bytes) {
         for (const bloque of dividirEnBloques(bytes, BLOQUE_BLE)) {
