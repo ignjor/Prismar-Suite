@@ -146,7 +146,7 @@ export function crearTicketPedido(pedido: TicketPedidoInput): Ticket {
   items.push(...textoAjustado(`F. ENTREGA: ${formatFechaEntrega(pedido.fechaEntrega)}`))
 
   if (pedido.empresaNombre) {
-    items.push(...textoAjustado(`EMPRESA / COLEGIO: ${pedido.empresaNombre}`))
+    items.push(...textoAjustado(`${pedido.empresaNombre}`))
   }
 
   items.push({ tipo: 'separador' })
