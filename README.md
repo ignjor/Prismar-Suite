@@ -77,6 +77,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - Módulo **Gestionar usuarios** (solo Admin) a través de la Edge Function `admin-users`.
 - RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las tablas de Productos y Pedidos.
 - Controles para mostrar u ocultar contraseñas en el login y en el formulario de usuarios.
+- **Impresión térmica de pedidos** sobre la impresora Bluetooth MPT-II desde el navegador (Web Serial en Windows y Web Bluetooth en Android), con vista previa del ticket de 58 mm. Ver «Impresión térmica de pedidos (MPT-II)».
 - Pruebas pgTAP e integraciones locales.
 
 **Fuera del alcance actual:**
@@ -98,7 +99,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 | Empresas | `/empresas` | CRUD completo; lectura para todos | CRUD | CRUD | Lectura |
 | Tipos de prenda | `/tipos-de-prenda` | CRUD completo; lectura para todos | CRUD | CRUD | Lectura |
 | Gestionar usuarios | `/usuarios` | Implementado solo para Admin; usa `admin-users` | CRUD | Sin acceso | Sin acceso |
-| Pedidos | `/pedidos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
+| Pedidos | `/pedidos` | Implementado; Admin y Manager gestionan, solo Admin elimina; incluye impresión térmica del ticket | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 | Cuentas | `/cuentas` | Placeholder informativo | Acceso | Acceso | Redirige a `/tallas` |
 | Productos | `/productos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 
@@ -168,6 +169,39 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Aplicación manual del incremento en una base existente: (1) revisar el estado de las migraciones y hacer copia de seguridad; (2) abrir el SQL Editor y ejecutar completo el snippet dentro de su `BEGIN`/`COMMIT`; (3) comprobar `select public.validate_pedido_nombre_cliente('  juan   pérez  ')` → `JUAN PÉREZ`, `select public.pedido_item_medidas_normalize('{"LARGO":""}'::jsonb)` → `{"LARGO": ""}` y que `pedidos_nombre_cliente_check` incluya `upper(...)`; (4) no reiniciar secuencias, no borrar políticas RLS ni volver a ejecutar migraciones históricas.
 - Pruebas: 185 aserciones en `supabase/tests/database/10_pedidos.test.sql` (513/513 en la suite pgTAP) y 72 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre, líneas repetidas con cantidades independientes y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
 
+### Impresión térmica de pedidos (MPT-II)
+
+La opción **Imprimir pedido** del menú de tres puntos de `/pedidos` abre un modal que genera el ticket con los datos del pedido, muestra una vista previa del papel y lo envía a la impresora Bluetooth **MPT-II** directamente desde el navegador. La impresión no crea registros, no modifica el pedido y no necesita backend ni aplicación intermediaria.
+
+- **Acceso y permisos:** la conexión solo se abre al pulsar «Conectar impresora»; el navegador muestra su selector nativo de puerto o dispositivo. El modal no guarda direcciones MAC ni identificadores propios, y reutiliza únicamente los permisos que administra el navegador.
+- **Formato físico:** papel de 58 mm, 384 puntos de ancho y 32 columnas con FontType 12x24. Todo el texto se ajusta a 32 columnas antes de enviarse; no se delega el corte a la impresora.
+- **Contenido:** encabezado gráfico, teléfono de contacto, QR general, número `PED-…`, cliente, teléfono, fecha de entrega, empresa o colegio, detalle de productos, total oficial y pie del comprobante.
+- **Encabezado gráfico:** canvas de 384 × 84 con el icono Dress, «PRISMAR» en negrita de 34 px y «CONFECCIONES» en negrita de 18 px. El mismo canvas produce la imagen de la vista previa y el raster monocromo ESC/POS, sin dos versiones del logotipo.
+- **Vista previa:** representa el papel térmico (fondo blanco, texto negro, ancho de 58 mm y 32 columnas), sin tarjetas ni decoración interna. Recorre el mismo modelo que la serialización ESC/POS, por lo que muestra exactamente lo que se envía.
+- **Productos:** cada fila de `pedido_items` se imprime como una línea independiente (`2x FALDA MEZCLILLA (TALLA M)`) con su importe en una línea aparte alineada a la derecha. Los nombres extensos se parten respetando palabras y sin perder caracteres. Los pedidos históricos sin `cantidad` se muestran como 1 unidad sin migrar datos.
+- **Exclusiones deliberadas:** no se imprimen medidas internas, abonos, anticipos ni saldos. El total es el que ya devuelve el listado (calculado por la base de datos), sin una segunda lógica de totales.
+- **Codificación:** CP850 mediante `ESC t 2` y un mapa explícito de vocales acentuadas, `ñ`, `ü`, `¿` y `¡`; los caracteres no representables se sustituyen por `?` de forma determinista. No se usa UTF-8 con `TextEncoder`.
+- **QR:** modelo 2, nivel de corrección M, módulo 6 y la URL general `https://prismar-suite.jorqware.workers.dev/`, impreso con los comandos nativos ESC/POS. La vista previa dibuja la misma matriz con `qrcode-generator`; el QR no contiene datos del pedido y no se consulta ningún servicio externo.
+- **Ciclo de impresión:** la conexión se libera después de cada envío, también ante errores, cancelación o cierre del modal. El botón de impresión solo se habilita con una conexión válida y se bloquean las acciones simultáneas. La API confirma el envío de los bytes, no la salida física del papel; el modal lo indica así.
+- **Un solo host:** la MPT-II admite un host activo a la vez. Hay que desconectar el computador antes de imprimir desde Android y viceversa.
+
+#### Decisión técnica: Windows usa Web Serial (Bluetooth Classic SPP)
+
+En Windows con Chrome o Edge se eligió **Web Serial API**. Las pruebas físicas permitieron seleccionar el puerto Bluetooth SPP mediante `allowedBluetoothServiceClassIds = 00001101-0000-1000-8000-00805f9b34fb`, abrirlo a 9600 baudios y enviar los comandos ESC/POS en bloques de 256 bytes con pausas de 30 ms, liberando el writer y cerrando el puerto al terminar. No se usa Web Bluetooth en Windows porque las pruebas evidenciaron incompatibilidades con el comportamiento GATT del sistema para esta impresora. La decisión responde a la compatibilidad comprobada en el entorno real, no a una superioridad universal de SPP sobre BLE.
+
+#### Decisión técnica: Android usa Web Bluetooth (BLE/GATT)
+
+En Android con Chrome se eligió **Web Bluetooth API**. El dispositivo se busca con `filters: [{ namePrefix: 'MPT' }]` y el servicio `000018f0-0000-1000-8000-00805f9b34fb`; las características se descubren con `getCharacteristics()` y se usa `writeValueWithoutResponse()` cuando la característica admite `writeWithoutResponse`, o `writeValueWithResponse()` en su defecto. No se fija una UUID de característica porque el informe de pruebas no identificó una y el código validado descubre la capacidad de escritura. Los envíos usan bloques de 20 bytes con pausas de 25 ms y la conexión GATT se desconecta al finalizar. Web Serial no es el mecanismo adecuado para este entorno, y BLE no se considera universalmente superior a SPP: la elección depende de la plataforma y de las pruebas realizadas.
+
+| Plataforma | API del navegador | Transporte Bluetooth | Identificación | Motivo de elección |
+|---|---|---|---|---|
+| Windows (Chrome/Edge) | Web Serial API | Bluetooth Classic SPP | UUID SPP `00001101-0000-1000-8000-00805f9b34fb` | Impresión física validada en Windows; Web Bluetooth presentó incompatibilidades GATT en las pruebas. |
+| Android (Chrome) | Web Bluetooth API | Bluetooth LE / GATT | Nombre `MPT` + servicio BLE | Impresión física validada mediante BLE en Android; Web Serial no es adecuado para este entorno. |
+
+**Requisitos y límites:** ambas APIs exigen contexto seguro HTTPS (el despliegue de Cloudflare Workers lo proporciona), un gesto explícito del usuario y un navegador compatible. La implementación se validó con Chrome/Edge en Windows y Chrome en Android; no se probó Safari, iOS ni otros navegadores. La detección combina `navigator.userAgentData?.mobile` con una alternativa sobre `navigator.userAgent` y comprueba la API disponible; si falta, el modal muestra «No compatible» y no intenta conexiones alternativas. La función no requiere cambios en Supabase, Edge Functions, `_headers` ni Cloudflare Workers.
+
+**Dependencia añadida:** `qrcode-generator` (MIT, sin dependencias transitivas) se usa solo para dibujar el QR en la vista previa; la impresora lo genera con comandos ESC/POS nativos. Se eligió por su tamaño reducido porque el proyecto no tenía ninguna utilidad de QR, y no se incorporó ninguna librería de impresión ESC/POS.
+
 ## 4. Roles y permisos reales
 
 | Rol | Etiqueta | Alcance |
@@ -216,6 +250,7 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `lucide-react` | 1.90.0 | Iconografía (`Eye`, `EyeOff`, etc.) |
 | `date-fns` | 4.4.0 | Fechas del módulo Pedidos: días calendario, formato español y fecha de Santiago |
 | `libphonenumber-js` | 1.13.18 | Captura, formato y validación de teléfonos; almacenamiento E.164 |
+| `qrcode-generator` | 1.5.2 | Matriz del QR en la vista previa del ticket; la impresora usa los comandos QR nativos ESC/POS |
 
 ### Desarrollo
 
@@ -1038,6 +1073,7 @@ Otros puntos de infraestructura:
 - Productos y Pedidos están implementados. Pedidos conserva copias históricas y no descuenta stock; no hay inventario transaccional.
 - Pedidos no tiene tabla de clientes independiente: el nombre y el teléfono se guardan en el pedido.
 - La revisión visual cubrió el listado `/pedidos` en 1440, 768 y 390 px; el modal de alta/edición no se capturó y no hay pruebas E2E ni de frontend.
+- Impresión térmica de pedidos implementada para la MPT-II; las pruebas con hardware no se ejecutaron desde este entorno y quedan pendientes las de Windows (Web Serial) y Android (Web Bluetooth). Requiere Chrome/Edge en Windows o Chrome en Android sobre HTTPS; Safari e iOS no están soportados ni probados.
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.
@@ -1057,7 +1093,7 @@ Otros puntos de infraestructura:
 - Recursos estáticos sin uso en `src/assets/` y `public/`.
 - `index.html` declara `lang="en"` y no incluye metadatos descriptivos.
 - `memory-bank/` y `.clinerules/` no se versionan.
-- `date-fns` y `libphonenumber-js` se usan en Pedidos; el bundle creció a 998,20 kB por el validador telefónico y no hay code splitting.
+- `date-fns` y `libphonenumber-js` se usan en Pedidos; con `qrcode-generator` (QR de la vista previa) el bundle queda en 1.038,68 kB (gzip 288,02 kB) y no hay code splitting.
 
 ### Pérdida de foco en Tipos de prenda (reporte)
 

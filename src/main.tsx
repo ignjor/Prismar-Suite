@@ -16,6 +16,7 @@ import './styles/empresas.css'
 import './styles/tipos-prenda.css'
 import './styles/productos.css'
 import './styles/pedidos.css'
+import './styles/pedido-impresion.css'
 import './styles/users.css'
 
 import App from './App.tsx'
