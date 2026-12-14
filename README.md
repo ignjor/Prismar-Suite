@@ -2,22 +2,22 @@
 
 Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa, y que se publica como assets estáticos mediante **Cloudflare Workers**.
 
-Este documento describe el estado verificable del repositorio al **2026-12-14**, rama `development` (árbol de trabajo con Cuentas Bancarias y Pagos). La rama `main` (`848e82e`, 2026-12-11) está **15 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
+Este documento describe el estado verificable del repositorio al **2026-12-14**, rama `development` (HEAD `37d1262`, con Cuentas Bancarias y Pagos confirmados en el repositorio). La rama `main` (`848e82e`, 2026-12-11) está **30 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
 
 | Elemento | Estado |
 |---|---|
-| Código y documentación | Revisados en `development`; Cuentas Bancarias y Pagos implementados en el árbol de trabajo (sin commit) |
+| Código y documentación | Revisados en `development` (HEAD `37d1262`); Cuentas Bancarias y Pagos implementados y confirmados en el repositorio |
 | Lint, TypeScript y build | **Correctos** (`npm run lint`, `npx tsc -b`, `npm run build`) |
-| Bundle de producción | JS 1.069,54 kB (gzip 294,82 kB) y CSS 47,85 kB (gzip 8,71 kB), en un único chunk; sin sourcemaps |
-| Pruebas pgTAP locales | **684/684 PASS** (11 archivos), ejecutadas el 2026-12-14 |
+| Bundle de producción | JS 1.069,37 kB (gzip 294,80 kB) y CSS 47,82 kB (gzip 8,70 kB), en un único chunk; sin sourcemaps |
+| Pruebas pgTAP locales | **706/706 PASS** (11 archivos), ejecutadas el 2026-12-14 |
 | Integración local `admin-users` | **41/41 PASS** |
 | Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** |
 | Integración local Productos (RPC, RLS, invariantes) | **37/37 PASS** |
 | Integración local Pedidos (RPC, RLS, numeración, concurrencia, historial, medidas vacías) | **72/72 PASS** |
-| Integración local Cuentas Bancarias y Pagos (normalización, EFECTIVO, orden, RLS, reglas financieras, anulación lógica) | **54/54 PASS** |
+| Integración local Cuentas Bancarias y Pagos (normalización, EFECTIVO, orden, RLS, reglas financieras, eliminación física) | **62/62 PASS** |
 | Dependencias | `npm audit`: **0 vulnerabilidades** |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y snippets en remoto | **No verificados**; la migración `20261214000000` y sus snippets solo se validaron en local |
+| Migraciones y snippets en remoto | **No verificados**; las migraciones `20261214000000` y `20261214000100` y sus snippets solo se validaron en local |
 | Hosting | `wrangler.jsonc` y workflow revisados; **el despliegue real y la cuenta de Cloudflare no se verificaron** |
 | CI/CD | Workflow `deploy-cloudflare.yml` existe en `development`; **no está en `main`**, por lo que aún no se ejecuta |
 | Prueba visual | Fixtures con el CSS compilado real en 1440, 768 y 390 px (tabla de Cuentas, formularios, panel de pagos, menús y resumen); la app autenticada no se capturó por no existir un flujo E2E |
@@ -58,7 +58,7 @@ Este documento describe el estado verificable del repositorio al **2026-12-14**,
 | Rama de trabajo | `development` |
 | Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios, Productos, Pedidos, Cuentas Bancarias y Pagos implementados; Dashboard es un placeholder informativo; hosting y despliegue automatizado configurados en código pero **no verificados en producción** |
 
-Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas, el catálogo comercial de Productos, el módulo Pedidos con copias históricas y numeración permanente, el catálogo de Cuentas Bancarias con la cuenta especial EFECTIVO y el registro de pagos por pedido con anulación lógica. Dashboard financiero, reportes, comprobantes y vista de detalle del pedido todavía no existen.
+Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas, el catálogo comercial de Productos, el módulo Pedidos con copias históricas y numeración permanente, el catálogo de Cuentas Bancarias con la cuenta especial EFECTIVO y el registro de pagos por pedido con eliminación física diferida al guardar el pedido. Dashboard financiero, reportes, comprobantes y vista de detalle del pedido todavía no existen.
 
 ## 2. Objetivo y alcance
 
@@ -76,7 +76,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - Módulo **Productos**: producto general con nombre único, tipo de prenda y empresa opcionales, y una o más variantes por talla con precio y stock; RPC transaccionales, desactivación/reactivación, eliminación definitiva solo Admin y listado agrupado por empresa.
 - Módulo **Pedidos**: cliente, teléfono E.164, fecha de entrega, empresa opcional y productos con copias históricas independientes del catálogo; número permanente desde `PED-100001`, totales agregados, filtros Activos/Atrasados/Entregados/Inactivos, búsqueda en servidor, paginación, RPC transaccionales, desactivación/reactivación y eliminación solo Admin.
 - Módulo **Cuentas Bancarias**: catálogo con nombre normalizado, bancos y tipos de cuenta de Chile centralizados, orden manual y cuenta especial **EFECTIVO** predeterminada y protegida.
-- **Pagos por pedido**: registro, edición y eliminación lógica de pagos dentro de los modales Nuevo Pedido y Editar Pedido, con panel flotante, validación del saldo pendiente y guardado atómico junto con el pedido.
+- **Pagos por pedido**: registro, edición y eliminación física diferida al pulsar **Guardar pedido**, dentro de los modales Nuevo Pedido y Editar Pedido, con panel flotante, validación del saldo pendiente y guardado atómico junto con el pedido.
 - Módulo **Gestionar usuarios** (solo Admin) a través de la Edge Function `admin-users`.
 - RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las tablas de Productos, Pedidos, Cuentas Bancarias y Pagos.
 - Controles para mostrar u ocultar contraseñas en el login y en el formulario de usuarios.
@@ -151,7 +151,7 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - `public.pedidos`: `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START WITH 100001 INCREMENT BY 1 NO CYCLE)`, `UNIQUE` y `NOT NULL`. PostgreSQL asigna el número; el frontend nunca lo envía ni lo calcula y no puede modificarse. Los saltos por rollback o eliminación son esperados y la secuencia no retrocede.
 - `public.pedido_items` guarda **copias históricas** e independientes: `nombre`, `tipo_prenda`, `empresa`, `talla`, `precio` y `cantidad`. No tiene claves foráneas hacia `productos`, `producto_variantes`, `tallas`, `tipo_prenda` ni `empresas`; los cambios o la baja del catálogo no alteran un pedido existente.
 - Crear o editar un pedido se realiza con las RPC `create_pedido_with_items` y `update_pedido_with_items`, en una sola transacción. Al agregar una línea nueva, PostgreSQL valida producto activo, variante del producto y talla, y construye las copias desde el catálogo. En líneas existentes solo se pueden cambiar `medidas`, `precio`, `cantidad` y `completo`.
-- El listado reutiliza el patrón visual de Productos: skeleton de carga con grupos, títulos y filas de 34 px; selector de filtros nativo (`select.select.toolbar__filter`) con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página a 1; la búsqueda mantiene el debounce de 300 ms y TanStack Query evita solicitudes duplicadas.
+- El listado reutiliza el patrón visual de Productos: skeleton de carga con grupos, títulos y filas de 34 px; selector de filtros nativo (`select.select.toolbar__filter`) con las cuatro categorías (la interfaz actual **no** muestra contadores en la etiqueta). Cambiar de categoría reinicia la página a 1; la búsqueda mantiene el debounce de 300 ms y TanStack Query evita solicitudes duplicadas.
 - `medidas` es un objeto JSONB (`{"CADERA":"20CM"}`): claves en MAYÚSCULAS sin espacios externos, sin duplicados tras normalizar, valores de texto de hasta 60 caracteres y máximo 10 medidas. Se admiten `{}` y valores vacíos (`{"LARGO":"","CADERAS":""}`), de modo que las medidas pueden completarse después de registrar el pedido. El frontend conserva esas claves al enviar el formulario.
 - El nombre del cliente se almacena y muestra en **MAYÚSCULAS**, sin espacios externos y con los espacios internos consecutivos normalizados. La normalización se aplica al escribir, en Zod, en la capa API y en PostgreSQL (función + trigger + `CHECK`). La migración `20261213000600` también normaliza los registros históricos.
 - Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. La clasificación del listado es derivada y excluyente: Inactivos (`activo = false`), Entregados (`activo` y `entregado`), Atrasados (`activo`, pendiente y `fecha_entrega` anterior a la fecha de Santiago) y Activos (resto). Prioridad: Inactivos > Entregados > Atrasados > Activos.
@@ -165,13 +165,13 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - La fecha se guarda como `DATE` sin hora. El frontend calcula la fecha calendario de `America/Santiago` con `Intl.DateTimeFormat` y compara por días con `date-fns`; la RPC recibe esa fecha de referencia para clasificar y buscar.
 - El teléfono se captura con `libphonenumber-js` (Chile por defecto, internacionales con `+`), se valida realmente y se guarda en E.164 (`+56912345678`). PostgreSQL comprueba la estructura E.164.
 - El listado usa `list_pedidos` con búsqueda, categoría, orden (`fecha_entrega ASC`, `numero_pedido DESC`), paginación de 25 (máximo 50) y `SUM(precio × cantidad)` agregado en la misma consulta, sin N+1. La búsqueda acepta nombre de cliente y empresa parciales, y número con o sin prefijo `PED-`.
-- Los contadores por categoría se obtienen con `pedidos_resumen`, una sola consulta agregada.
+- La RPC `pedidos_resumen` existe y está cubierta por pruebas, pero la interfaz actual no muestra contadores ni la invoca (PED-10 en `mejoras.md`).
 - Desactivar/reactivar y eliminar usan las RPC `set_pedido_activo` y `delete_pedido`. La eliminación usa `ON DELETE CASCADE` para las líneas y no reutiliza el número.
 - Las tablas revocan INSERT/UPDATE/DELETE directos a `authenticated`: las escrituras pasan por las RPC. Las RPC transaccionales son `SECURITY DEFINER` con `search_path = ''`, rol explícito con `current_app_role()` y EXECUTE solo para `authenticated`; `anon` no tiene acceso.
 - Migración incremental: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Para bases existentes: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` (idempotente, transaccional y sin tocar tablas, datos, secuencias ni RLS). Ambos se aplicaron **solo en local**; el snippet se ejecutó dos veces con éxito.
 - Migración incremental de cantidades: `supabase/migrations/20261213000700_pedido_items_cantidad.sql`. Añade `pedido_items.cantidad INTEGER NOT NULL DEFAULT 1` con `CHECK (cantidad >= 1)`, asigna `1` a los históricos, recrea `pedido_items_payload` y adapta las RPC y `list_pedidos`. Para bases existentes: `supabase/snippets/20261213_pedido_items_cantidad.sql`, equivalente e idempotente. Ambos se aplicaron **solo en local**.
 - Aplicación manual del incremento en una base existente: (1) revisar el estado de las migraciones y hacer copia de seguridad; (2) abrir el SQL Editor y ejecutar completo el snippet dentro de su `BEGIN`/`COMMIT`; (3) comprobar `select public.validate_pedido_nombre_cliente('  juan   pérez  ')` → `JUAN PÉREZ`, `select public.pedido_item_medidas_normalize('{"LARGO":""}'::jsonb)` → `{"LARGO": ""}` y que `pedidos_nombre_cliente_check` incluya `upper(...)`; (4) no reiniciar secuencias, no borrar políticas RLS ni volver a ejecutar migraciones históricas.
-- Pruebas: 185 aserciones en `supabase/tests/database/10_pedidos.test.sql` (684/684 en la suite pgTAP completa) y 72 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre, líneas repetidas con cantidades independientes y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
+- Pruebas: 185 aserciones en `supabase/tests/database/10_pedidos.test.sql` (706/706 en la suite pgTAP completa) y 72 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre, líneas repetidas con cantidades independientes y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
 
 ### Cuentas Bancarias en detalle
 
@@ -182,21 +182,23 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - **EFECTIVO** es una fila predeterminada con `es_efectivo = true`, `nombre = 'EFECTIVO'`, `activo = true` y todos los datos bancarios en `NULL`. Un índice único parcial garantiza una sola fila EFECTIVO; triggers y restricciones impiden editarla, desactivarla, convertirla o eliminarla. Solo puede reordenarse.
 - El orden reutiliza el patrón de Tallas/Empresas: `"order"` con asignación `MAX("order") + 1` bajo bloqueo, `UNIQUE` diferido y RPC `reorder_cuenta_bancaria(uuid, text)` con `up`, `down`, `first` y `last`.
 - El formulario permite crear y editar nombre, banco, tipo de cuenta, número de cuenta, RUT del titular, nombre del titular, correo y estado activo. Las cuentas nuevas siempre comienzan activas y no puede marcarse `es_efectivo` desde el formulario.
-- Una cuenta asociada a pagos (activos o anulados) no puede eliminarse: la interfaz deshabilita la acción usando `cuentas_bancarias_con_pagos()` y PostgreSQL aplica `ON DELETE RESTRICT`.
+- Una cuenta asociada a pagos registrados no puede eliminarse: la interfaz deshabilita la acción usando `cuentas_bancarias_con_pagos()` y PostgreSQL aplica `ON DELETE RESTRICT`. Si no existe ninguna fila real en `public.pagos`, la cuenta puede eliminarse.
 
 ### Pagos de pedidos en detalle
 
-- `public.pagos`: `id` UUID, `pedido_id` y `cuenta_bancaria_id` con `ON DELETE RESTRICT`, `monto numeric(12,0) > 0`, `fecha_pago date` (predeterminada al día actual de `America/Santiago`), `anulado`, `anulado_at`, `anulado_by`, `created_by`, `updated_by` y marcas de tiempo.
+- `public.pagos`: `id` UUID, `pedido_id` y `cuenta_bancaria_id` con `ON DELETE RESTRICT`, `monto numeric(12,0) > 0`, `fecha_pago date` (predeterminada al día actual de `America/Santiago`), `created_by`, `updated_by` y marcas de tiempo. No existen columnas ni estado de anulación.
 - Un pedido puede tener múltiples pagos con cuentas, montos y fechas independientes; no existe restricción única sobre `pedido_id` ni fusión de pagos.
 - En los modales Nuevo Pedido y Editar Pedido se añadió el botón **Pagos** a la izquierda del pie. Abre un panel flotante contextual hacia arriba, anclado al botón, con la misma superficie y tipografía del menú contextual existente (`.menu` + `.pagos-panel`).
 - Cada fila del panel muestra nombre de cuenta truncado con elipsis, fecha secundaria, monto en CLP y un botón de tres puntos que reutiliza `RowActionsMenu` con las acciones **Editar pago** y **Eliminar pago** (tratamiento destructivo rojo idéntico a «Eliminar producto»). Al pie está **+ Nuevo pago**; si no hay pagos se muestra un estado vacío pequeño.
 - El modal Nuevo Pago / Editar Pago solicita cuenta bancaria (solo activas en orden persistido, incluida EFECTIVO; en edición se conserva la cuenta histórica aunque esté inactiva), monto entero en CLP y fecha del pago (por defecto hoy en Santiago). El máximo permitido es el saldo pendiente y, al editar, el saldo pendiente más el monto del propio pago.
-- Los cambios de pagos viven primero en el estado local del formulario principal y se persisten de forma atómica al pulsar **Guardar pedido**; **Cancelar** descarta los cambios. Eliminar un pago persistido es una anulación lógica que se aplica al guardar el pedido; eliminar un borrador local solo lo quita del estado.
-- Debajo del total oficial del pedido se muestra el resumen **TOTAL ABONADO** y **TOTAL PENDIENTE DEL PEDIDO** cuando hay pagos activos, en jerarquía secundaria, y se actualiza inmediatamente con los cambios locales. Si el total del pedido queda por debajo de lo abonado no se permite guardar y se muestra un mensaje claro; PostgreSQL aplica la misma regla.
+- Los cambios de pagos viven primero en el estado local del formulario principal y se persisten de forma atómica al pulsar **Guardar pedido**; **Cancelar** descarta los cambios sin modificar la base de datos. Eliminar un pago persistido lo quita del estado local e impide editarlo; su UUID queda en la lista de eliminaciones pendientes (`pagosEliminarIds`). El pago continúa existiendo en PostgreSQL hasta que **Guardar pedido** ejecuta la RPC con `p_pagos_eliminar_ids`.
+- Eliminar un pago que aún es un borrador local solo lo quita del estado; no genera UUID persistido ni operación DELETE.
+- Debajo del total oficial del pedido se muestra el resumen **TOTAL ABONADO** y **TOTAL PENDIENTE DEL PEDIDO** cuando hay pagos registrados, en jerarquía secundaria, y se actualiza inmediatamente con los cambios locales, excluyendo los pagos marcados para eliminación. Si el total del pedido queda por debajo de lo abonado no se permite guardar y se muestra un mensaje claro; PostgreSQL aplica la misma regla.
 - **Pago completo**, **abonos parciales** y **varios pagos** están permitidos. Se rechazan montos cero, negativos, decimales o superiores al saldo pendiente, cuentas inexistentes o inactivas para pagos nuevos, fechas inválidas, pagos de otro pedido y usuarios sin permisos.
-- Las RPC `create_pedido_with_items` y `update_pedido_with_items` reciben un séptimo/octavo parámetro `p_pagos` (operaciones `insert`, `update`, `anular`) y ejecutan pedido, líneas y pagos en una sola transacción con la fila del pedido bloqueada (`FOR UPDATE`) al editar. Las firmas antiguas sin `p_pagos` fueron retiradas.
-- `authenticated` solo conserva `SELECT` sobre `public.pagos`; las escrituras pasan exclusivamente por las RPC de Pedidos. Un trigger impide el borrado físico y otro bloquea la edición o reactivación de pagos anulados. Un constraint trigger diferido garantiza que el total abonado no supere el total oficial.
+- La RPC `create_pedido_with_items` recibe `p_pagos` (solo `insert`). `update_pedido_with_items` recibe `p_pagos` (`insert`, `update`) y el noveno parámetro `p_pagos_eliminar_ids uuid[]` con los UUID que deben eliminarse físicamente; los pagos omitidos permanecen intactos. Ambas ejecutan pedido, líneas y pagos en una sola transacción con la fila del pedido bloqueada (`FOR UPDATE`) al editar. Las firmas antiguas sin pagos y la firma de 8 argumentos sin eliminación física fueron retiradas.
+- `authenticated` solo conserva `SELECT` sobre `public.pagos`; las escrituras y el `DELETE` físico pasan exclusivamente por las RPC de Pedidos. `guard_pagos_update` impide cambiar el pedido o el identificador de un pago. Un constraint trigger diferido garantiza que `SUM(pagos.monto)` no supere el total oficial del pedido.
 - La fecha seleccionada se guarda como `DATE` sin transformación de zona horaria y se muestra en formato español (`d MMM yyyy`).
+- Migración del esquema definitivo: `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`. Para una base existente con el modelo anterior, el snippet equivalente es `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`: elimina físicamente los pagos con `anulado = true`, conserva los demás, retira columnas, restricciones, índices, triggers y funciones de anulación, y recrea las RPC. Ambos se validaron **solo en local**; no se aplicaron en remoto.
 
 ### Impresión térmica de pedidos (MPT-II)
 
@@ -258,7 +260,7 @@ Matriz de capacidades:
 | Pedidos: SELECT / crear / editar / desactivar / reactivar | Sí | Sí | No |
 | Pedidos: DELETE (pedido y productos en cascada, solo sin pagos) | Sí | No | No |
 | Cuentas Bancarias: SELECT / crear / editar / reordenar / eliminar | Sí | Sí | No |
-| Pagos: SELECT / registrar / editar / anular (vía RPC de Pedidos) | Sí | Sí | No |
+| Pagos: SELECT / registrar / editar / eliminar (vía RPC de Pedidos) | Sí | Sí | No |
 | Dashboard | Placeholder | Placeholder | No |
 
 **Importante:** ocultar botones o rutas es solo presentación. La autorización efectiva la aplican RLS en PostgreSQL y la Edge Function `admin-users`, que valida el JWT y vuelve a leer el rol desde `public.users`.
@@ -368,12 +370,12 @@ src/
 
 supabase/
 ├── config.toml            configuración local (no modifica el remoto)
-├── migrations/            8 migraciones SQL
-├── snippets/              5 scripts manuales para bases existentes
+├── migrations/            11 migraciones SQL
+├── snippets/              7 scripts manuales para bases existentes
 ├── functions/admin-users/ Edge Function (index, http, operations, validation)
 └── tests/
-    ├── database/          11 archivos pgTAP (684 aserciones)
-    └── edge/              integraciones locales (41 + 42 + 37 + 72 + 54 comprobaciones)
+    ├── database/          11 archivos pgTAP (706 aserciones)
+    └── edge/              integraciones locales (41 + 42 + 37 + 72 + 62 comprobaciones)
 
 .github/workflows/
 └── deploy-cloudflare.yml  lint + build + despliegue en Cloudflare Workers
@@ -422,9 +424,9 @@ Estados de sesión y perfil:
 | `public.pedidos` | Pedido con número comercial permanente | `numero_pedido` IDENTITY ALWAYS desde 100001, único e inmutable; cliente 1–120; teléfono E.164; `fecha_entrega date`; `entregado` y `activo`; `empresa_id` FK `ON DELETE RESTRICT`; `created_at` y `updated_at` (trigger) | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
 | `public.pedido_items` | Copia histórica de cada producto del pedido | `pedido_id` FK `ON DELETE CASCADE`; textos históricos; `medidas jsonb` con máximo 10; `precio numeric(12,0) >= 0`; `completo`; sin FK al catálogo | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
 | `public.cuentas_bancarias` | Catálogo de cuentas para pagos | `id` uuid; `nombre` único y canónico (MAYÚSCULAS, 1–120); `banco` y `tipo_cuenta` validados contra listas de Chile; `numero_cuenta` y `rut_titular` texto; `nombre_titular`; `correo` opcional; `activo`; `es_efectivo` con índice único parcial; `"order"` bigint único diferido; `created_at` y `updated_at` | Habilitado; SELECT/INSERT/UPDATE/DELETE para Admin/Manager; `anon` sin privilegios |
-| `public.pagos` | Pagos de un pedido con anulación lógica | `pedido_id` y `cuenta_bancaria_id` FK `ON DELETE RESTRICT`; `monto numeric(12,0) > 0`; `fecha_pago date`; `anulado`, `anulado_at`, `anulado_by`, `created_by`, `updated_by`; `created_at` y `updated_at` | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
+| `public.pagos` | Pagos de un pedido (sin estado de anulación) | `pedido_id` y `cuenta_bancaria_id` FK `ON DELETE RESTRICT`; `monto numeric(12,0) > 0`; `fecha_pago date`; `created_by`, `updated_by`; `created_at` y `updated_at` | Habilitado; SELECT para Admin/Manager; escrituras solo por RPC |
 
-No existe una tabla de clientes ni de comprobantes. Los catálogos Tallas, Empresas y Tipos de prenda son independientes entre sí; **Productos los relaciona** (`productos.tipo_prenda_id → tipo_prenda.id`, `productos.empresa_id → empresas.id` y `producto_variantes.talla_id → tallas.id`). **Pedidos no crea FK hacia el catálogo de productos**: guarda copias históricas y solo referencia opcionalmente a `empresas` para la empresa del pedido. **Pagos** referencia `pedidos` y `cuentas_bancarias`; ambas FK usan `ON DELETE RESTRICT`, por lo que ni un pedido ni una cuenta con pagos históricos pueden eliminarse.
+No existe una tabla de clientes ni de comprobantes. Los catálogos Tallas, Empresas y Tipos de prenda son independientes entre sí; **Productos los relaciona** (`productos.tipo_prenda_id → tipo_prenda.id`, `productos.empresa_id → empresas.id` y `producto_variantes.talla_id → tallas.id`). **Pedidos no crea FK hacia el catálogo de productos**: guarda copias históricas y solo referencia opcionalmente a `empresas` para la empresa del pedido. **Pagos** referencia `pedidos` y `cuentas_bancarias`; ambas FK usan `ON DELETE RESTRICT`, por lo que ni un pedido ni una cuenta con pagos registrados pueden eliminarse.
 
 ### `public.users`
 
@@ -587,21 +589,13 @@ create table public.pagos (
   cuenta_bancaria_id uuid not null references public.cuentas_bancarias (id) on delete restrict,
   monto numeric(12, 0) not null check (monto > 0 and monto = trunc(monto)),
   fecha_pago date not null default ((now() at time zone 'America/Santiago')::date),
-  anulado boolean not null default false,
-  anulado_at timestamptz,
-  anulado_by uuid references auth.users (id) on delete set null,
   created_by uuid references auth.users (id) on delete set null,
   updated_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint pagos_anulado_check check (
-    (anulado = false and anulado_at is null)
-    or (anulado = true and anulado_at is not null)
-  )
+  updated_at timestamptz not null default now()
 );
 create index pagos_pedido_id_idx on public.pagos (pedido_id);
 create index pagos_cuenta_bancaria_id_idx on public.pagos (cuenta_bancaria_id);
-create index pagos_activos_pedido_idx on public.pagos (pedido_id) where anulado = false;
 ```
 
 | Objeto | Tipo | Responsabilidad |
@@ -612,13 +606,13 @@ create index pagos_activos_pedido_idx on public.pagos (pedido_id) where anulado 
 | `set_cuentas_bancarias_timestamps()` / `set_pagos_timestamps()` | Trigger `BEFORE` | Mantienen `created_at` y `updated_at` con `clock_timestamp()` |
 | `guard_cuenta_bancaria_efectivo()` | Trigger `BEFORE INSERT OR UPDATE OR DELETE` | Protege EFECTIVO: única fila, no editable, no eliminable ni convertible; permite cambiar `"order"` |
 | `reorder_cuenta_bancaria(uuid, text)` | RPC `SECURITY INVOKER` | Reordena con `up`, `down`, `first`, `last`; valida rol Admin/Manager |
-| `guard_pagos_update()` / `prevent_pagos_delete()` | Triggers `BEFORE` | Impiden cambiar de pedido, editar/reactivar un pago anulado y borrar pagos físicamente |
-| `assert_pedido_pagos_integridad(uuid)` + constraint triggers diferidos | Invariantes | Garantizan que el total abonado (pagos no anulados) no supere el total oficial |
-| `pagos_payload(jsonb, boolean)` | Función interna | Valida y tipa operaciones `insert`, `update` y `anular` (campos permitidos, montos enteros positivos, fechas `YYYY-MM-DD`) |
-| `create_pedido_with_items(..., p_items, p_pagos)` / `update_pedido_with_items(..., p_items, p_pagos)` | RPC `SECURITY DEFINER` | Crean/editan pedido, líneas y pagos en una transacción; al editar bloquean la fila del pedido y recalculan el saldo |
-| `cuentas_bancarias_con_pagos()` | RPC `SECURITY INVOKER` | Devuelve las cuentas con cualquier pago histórico para deshabilitar su eliminación sin N+1 |
+| `guard_pagos_update()` | Trigger `BEFORE UPDATE` | Impide cambiar el pedido o el identificador de un pago |
+| `assert_pedido_pagos_integridad(uuid)` + constraint triggers diferidos | Invariantes | Garantizan que `SUM(pagos.monto)` no supere el total oficial del pedido |
+| `pagos_payload(jsonb, boolean)` | Función interna | Valida y tipa operaciones `insert` y `update` (campos permitidos, montos enteros positivos, fechas `YYYY-MM-DD`) |
+| `create_pedido_with_items(..., p_items, p_pagos)` / `update_pedido_with_items(..., p_items, p_pagos, p_pagos_eliminar_ids)` | RPC `SECURITY DEFINER` | Crean/editan pedido, líneas y pagos en una transacción; al editar bloquean la fila del pedido, recalculan el saldo y ejecutan el `DELETE` físico de los pagos indicados |
+| `cuentas_bancarias_con_pagos()` | RPC `SECURITY INVOKER` | Devuelve las cuentas con pagos registrados para deshabilitar su eliminación sin N+1 |
 
-Las listas de bancos y tipos se centralizan en `src/features/cuentas-bancarias/cuentas-bancarias-options.ts` y en PostgreSQL. Las firmas antiguas sin `p_pagos` de las RPC de Pedidos se retiraron en la misma migración.
+Las listas de bancos y tipos se centralizan en `src/features/cuentas-bancarias/cuentas-bancarias-options.ts` y en PostgreSQL. Las firmas antiguas sin `p_pagos` y la firma de `update_pedido_with_items` de 8 argumentos sin eliminación física se retiraron en la migración incremental `20261214000100_eliminar_anulacion_pagos.sql`.
 
 ### Políticas RLS implementadas
 
@@ -668,10 +662,10 @@ El rol `user` no tiene acceso al módulo (la ruta `/productos` exige Admin o Man
 | `cuentas_bancarias_select_admins_managers` | SELECT | `current_app_role() in ('admin','manager')` |
 | `cuentas_bancarias_insert_admins_managers` | INSERT | `current_app_role() in ('admin','manager')` |
 | `cuentas_bancarias_update_admins_managers` | UPDATE | `USING` y `WITH CHECK` con `admin` o `manager` |
-| `cuentas_bancarias_delete_admins_managers` | DELETE | `current_app_role() in ('admin','manager')`; la FK `ON DELETE RESTRICT` de `pagos` bloquea cuentas con historial |
+| `cuentas_bancarias_delete_admins_managers` | DELETE | `current_app_role() in ('admin','manager')`; la FK `ON DELETE RESTRICT` de `pagos` bloquea cuentas con pagos registrados |
 | `pagos_select_admins_managers` | SELECT | `current_app_role() in ('admin','manager')` |
 
-`authenticated` conserva `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre `cuentas_bancarias` (RLS restringe la escritura a Admin/Manager) y **solo `SELECT`** sobre `pagos`: INSERT/UPDATE/DELETE están revocados y las escrituras pasan únicamente por `create_pedido_with_items` y `update_pedido_with_items`. Los triggers de `pagos` impiden el borrado físico y la edición o reactivación de pagos anulados.
+`authenticated` conserva `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre `cuentas_bancarias` (RLS restringe la escritura a Admin/Manager) y **solo `SELECT`** sobre `pagos`: INSERT/UPDATE/DELETE están revocados y las escrituras, incluidas las eliminaciones físicas, pasan únicamente por `create_pedido_with_items` y `update_pedido_with_items`.
 
 Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privilegios de tabla, por lo que PostgREST responde `42501` antes de evaluar RLS.
 
@@ -700,7 +694,7 @@ En Productos, `authenticated` conserva el privilegio SQL `DELETE` porque PostgRE
 
 ### Privilegios de funciones (verificados en local)
 
-`pg_proc.proacl` en el stack local muestra dos excepciones al criterio de mínimo privilegio:
+`pg_proc.proacl` en el stack local muestra tres excepciones al criterio de mínimo privilegio:
 
 | Función | EXECUTE | Riesgo real |
 |---|---|---|
@@ -709,6 +703,8 @@ En Productos, `authenticated` conserva el privilegio SQL `DELETE` porque PostgRE
 | `public.tipo_prenda_medidas_canonical(jsonb)` | `PUBLIC`, `anon`, `authenticated` | Función pura que valida un JSON; no lee tablas |
 
 El resto de funciones (triggers de catálogos y Productos, RPC de reordenamiento y RPC transaccionales) tiene EXECUTE restringido a `authenticated` y `service_role`, sin `PUBLIC` ni `anon`. Las excepciones están registradas como SEC-07 y SEC-08 en [`mejoras.md`](./mejoras.md).
+
+Auditoría técnica del 2026-12-14: además de las tres funciones anteriores, **28 funciones de trigger adicionales** conservan EXECUTE para `authenticated` por los privilegios por defecto de Supabase (no son invocables directamente porque son funciones de trigger). Se confirma además por HTTP local que `anon` puede invocar `tipo_prenda_medidas_canonical` (función pura). El detalle y la recomendación están en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) y en SEC-07/SEC-08 de `mejoras.md`.
 
 ### Privilegios manuales de `service_role` en remoto (no reproducidos en migraciones)
 
@@ -871,13 +867,13 @@ Fortalezas comprobadas en el repositorio y en local:
 
 - El rol se lee de `public.users`, no de `user_metadata`.
 - `public.users` no permite escrituras a `authenticated`; solo la Edge Function escribe con la clave de servidor. Verificado: `authenticated` solo tiene `SELECT` y existe una única política (`users_select_own_or_admin`).
-- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales. Verificado: 29 políticas, 0 políticas permisivas generales.
+- Los catálogos aplican una matriz RLS por rol, cubierta por pruebas pgTAP e integraciones HTTP locales. Verificado: 34 políticas, 0 políticas permisivas generales.
 - `current_app_role()` es `SECURITY DEFINER`, sin parámetros, con `search_path = ''` y EXECUTE restringido a `authenticated` (sin `PUBLIC` ni `anon`).
 - La Edge Function valida el JWT, exige rol Admin y usa la clave secreta solo en el servidor.
 - Las claves nuevas `sb_secret_*` se envían solo en `apikey`, no en `Authorization: Bearer`.
 - No hay archivos de entorno versionados. `.env` está ignorado y no se versionó nunca (`git log --all -- .env` vacío). El escaneo del historial completo (35 commits) no encontró JWT, `sb_secret_*` ni `sbp_*`.
 - El bundle de producción no contiene `service_role`, `SUPABASE_SECRET` ni JWT. La única aparición de `sb_secret_` es el literal de 10 caracteres que usa `supabase-js` para detectar ese tipo de clave.
-- `npm audit` no reporta vulnerabilidades conocidas (398 dependencias).
+- `npm audit` no reporta vulnerabilidades conocidas (399 dependencias).
 - El último Admin está protegido por la Edge Function y por un trigger transaccional.
 - React escapa el contenido por defecto; no se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `window.open` ni enlaces `target="_blank"` en `src/`.
 - Los formularios y las RPC no concatenan SQL: PostgREST parametriza filtros y argumentos.
@@ -895,8 +891,9 @@ Debilidades y riesgos principales (detalle en [`mejoras.md`](./mejoras.md)):
 - Sin pruebas de frontend ni E2E; el pipeline no ejecuta pruebas ni `npm audit`, y el paso de TypeScript del workflow es un no-op (`typecheck` no existe en `package.json`).
 - Las acciones del workflow usan etiquetas mayores mutables (`@v6`, `@v7`, `@v4`) en lugar de SHA fijos, incluida la acción que recibe `CLOUDFLARE_API_TOKEN`.
 - El workflow de despliegue todavía no está en `main`, por lo que el despliegue automático no está activo en la práctica.
-- Bundle único de 779,60 kB sin code splitting.
+- Bundle único de 1.069,37 kB (gzip 294,80 kB) sin code splitting.
 - La sesión se persiste en el almacenamiento del navegador (comportamiento por defecto de `supabase-js`); sin una CSP estricta, un XSS podría leerla. No se encontró un XSS explotable.
+- Hallazgos nuevos de la auditoría 2026-12-14, todos de prioridad baja o informativos: PERF-07 a PERF-09, DB-12 a DB-14, VAL-07, PED-10 a PED-12, UX-08, ARCH-16 y SEC-12. Detalle en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) §10 y en `mejoras.md` §27.
 
 ### Evidencia local de RLS y planificación
 
@@ -1012,7 +1009,7 @@ Este archivo **no modifica** el proyecto remoto.
 | `npm run test:catalogs:local` | `node supabase/tests/edge/catalogs-rls.local.mjs` | RLS, orden y normalización de Tallas/Empresas y límite de medidas de Tipos de prenda |
 | `npm run test:productos:local` | `node supabase/tests/edge/productos-rls.local.mjs` | RPC, RLS, invariantes y triggers de Productos |
 | `npm run test:pedidos:local` | `node supabase/tests/edge/pedidos-rls.local.mjs` | RPC, RLS, numeración, concurrencia, búsqueda, independencia histórica, medidas vacías y nombre en MAYÚSCULAS de Pedidos |
-| `npm run test:cuentas-pagos:local` | `node supabase/tests/edge/cuentas-pagos-rls.local.mjs` | Normalización, validaciones, EFECTIVO, orden, RLS, reglas financieras, anulación lógica y permisos de Cuentas Bancarias y Pagos |
+| `npm run test:cuentas-pagos:local` | `node supabase/tests/edge/cuentas-pagos-rls.local.mjs` | Normalización, validaciones, EFECTIVO, orden, RLS, reglas financieras, eliminación física de pagos y permisos de Cuentas Bancarias y Pagos |
 
 ### Resultados verificados (actualizado 2026-12-14)
 
@@ -1020,16 +1017,16 @@ Este archivo **no modifica** el proyecto remoto.
 |---|---|---|
 | Lint | `npm run lint` | **Correcto**, sin errores |
 | Typecheck | `npx tsc -b` | **Correcto** |
-| Build | `npm run build` | **Correcto**; 3519 módulos; JS 1.069,54 kB (gzip 294,82 kB); CSS 47,85 kB (gzip 8,71 kB); aviso de chunk >500 kB; **sin sourcemaps** |
-| pgTAP | `npm run test:db` | `Files=11, Tests=684`, **684/684 PASS** |
+| Build | `npm run build` | **Correcto**; 3519 módulos; JS 1.069,37 kB (gzip 294,80 kB); CSS 47,82 kB (gzip 8,70 kB); aviso de chunk >500 kB; **sin sourcemaps** |
+| pgTAP | `npm run test:db` | `Files=11, Tests=706`, **706/706 PASS** |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** |
 | Integración Tallas/Empresas/Tipos de prenda | `npm run test:catalogs:local` | **42/42 PASS** |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** |
 | Integración Pedidos | `npm run test:pedidos:local` | **72/72 PASS** |
-| Integración Cuentas Bancarias y Pagos | `npm run test:cuentas-pagos:local` | **54/54 PASS** |
+| Integración Cuentas Bancarias y Pagos | `npm run test:cuentas-pagos:local` | **62/62 PASS** |
 | Dependencias | `npm audit` | **0 vulnerabilidades** |
 | RLS y privilegios locales | `pg_policies`, `information_schema.role_table_grants`, `pg_proc`, `pg_class` | 34 políticas; RLS en 10 tablas sin `FORCE`; `anon` sin privilegios; Pedidos y Pagos solo `SELECT` para `authenticated` |
-| Snippets manuales | `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y `20261214_recrear_cuenta_efectivo.sql` | Ejecutados **dos veces cada uno** en local con `ON_ERROR_STOP=1`; idempotentes |
+| Snippets manuales | `supabase/snippets/20261214_cuentas_bancarias_pagos.sql`, `20261214_eliminar_anulacion_pagos.sql` y `20261214_recrear_cuenta_efectivo.sql` | Ejecutados en local con `ON_ERROR_STOP=1`; idempotentes |
 | Plan RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` sobre la tabla; `current_app_role()` no se relee fuera del plan |
 | Contenido del bundle | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin claves; `sb_secret_` aparece solo como literal de detección de `supabase-js` |
 | Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits |
@@ -1038,12 +1035,14 @@ Este archivo **no modifica** el proyecto remoto.
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto.
 
+Todas estas comprobaciones se repitieron el **2026-12-14** durante la auditoría técnica integral con los mismos resultados (lint, `tsc -b`, build, `npm audit` 0 sobre 399 dependencias, 684/684 pgTAP y las cinco integraciones locales). El detalle está en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md).
+
 ## 17. Configuración necesaria de Supabase
 
 ### Entorno local
 
 - `npx supabase start`.
-- `npx supabase db reset --local` aplica las ocho migraciones en orden.
+- `npx supabase db reset --local` aplica las once migraciones en orden.
 - Las pruebas pgTAP y las integraciones HTTP se ejecutan contra `127.0.0.1:54321/54322`.
 
 ### Proyecto remoto
@@ -1068,14 +1067,16 @@ El repositorio contiene scripts que **no son migraciones** y que se ejecutan man
 |---|---|---|
 | `supabase/snippets/20261213_add_catalog_order.sql` | Añade `"order"` a `tallas` y `empresas`, inicializa posiciones, crea restricciones, triggers y RPC, y normaliza las políticas RLS | Validado en local; **no aplicado en remoto** |
 | `supabase/snippets/20261213_add_tipos_prenda.sql` | Crea o completa `public.tipo_prenda`, sus medidas, `"order"`, RPC, RLS y permisos | Validado en local; **no aplicado en remoto** |
+| `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` | Normaliza el nombre del cliente a MAYÚSCULAS (incluidos históricos) y permite valores vacíos en las medidas | Validado en local dos veces; **no aplicado en remoto** |
 | `supabase/snippets/20261213_pedido_items_cantidad.sql` | Añade `cantidad` a `pedido_items`, asigna `1` a los históricos y actualiza payload, RPC y `list_pedidos` | Validado en local; **no aplicado en remoto** |
-| `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` | Crea `cuentas_bancarias` y `pagos`, triggers, índices, RLS, RPC de reordenamiento y de Pedidos con pagos, y siembra EFECTIVO. Idempotente y con preflight de compatibilidad | Validado en local dos veces; **no aplicado en remoto** |
+| `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` | Crea `cuentas_bancarias` y `pagos` con el modelo definitivo sin anulación, triggers, índices, RLS, RPC de reordenamiento y de Pedidos con pagos, y siembra EFECTIVO. Idempotente y con preflight de compatibilidad | Validado en local; **no aplicado en remoto** |
+| `supabase/snippets/20261214_eliminar_anulacion_pagos.sql` | Adapta una base existente al modelo definitivo: elimina físicamente los pagos con `anulado = true`, conserva el resto, retira columnas, restricciones, índices, triggers y funciones de anulación, y recrea las RPC con `p_pagos_eliminar_ids`. Idempotente y transaccional | Validado en local tres veces; **no aplicado en remoto** |
 | `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` | Herramienta manual independiente para recrear EFECTIVO si se perdió; no duplica, no modifica pagos ni otras cuentas y verifica el resultado | Validado en local dos veces; **no aplicado en remoto ni incluido en el pipeline** |
 
 Características de los snippets:
 
-- No eliminan tablas, columnas ni datos.
-- Son idempotentes: pueden ejecutarse de nuevo sin recrear objetos existentes.
+- Salvo `20261214_eliminar_anulacion_pagos.sql`, que elimina las columnas de anulación y los pagos antiguos con `anulado = true`, los snippets no eliminan tablas, columnas ni datos.
+- Son idempotentes: pueden ejecutarse de nuevo sin recrear objetos existentes ni efectos adicionales.
 - Inicializan `"order"` solo en filas con valor `NULL`, usando `created_at ASC, id ASC`.
 - El snippet de catálogos **elimina todas las políticas actuales** de `tallas` y `empresas` antes de crear las cuatro del proyecto. Debe revisarse si otra aplicación depende de políticas personalizadas.
 
@@ -1137,7 +1138,7 @@ Archivo `.github/workflows/deploy-cloudflare.yml`:
 
 Estado real y limitaciones del pipeline (verificado el 2026-12-12):
 
-1. **El workflow no está en `main`.** `git ls-tree main .github/workflows/` está vacío y `main` está 15 commits por detrás de `development`. Mientras no se fusione, **ningún push a `main` ejecuta este workflow**.
+1. **El workflow no está en `main`.** `git ls-tree main .github/workflows/` está vacío y `main` está 30 commits por detrás de `development`. Mientras no se fusione, **ningún push a `main` ejecuta este workflow**.
 2. **El paso de TypeScript no hace nada:** `package.json` no define `typecheck`, y `--if-present` convierte el paso en un no-op. La comprobación real ocurre en `npm run build` (`tsc -b && vite build`), que sí bloquea el despliegue si falla.
 3. **No se ejecutan pruebas ni `npm audit`.** Un error de lint o de compilación impide desplegar; un fallo funcional cubierto por pgTAP o por las integraciones locales, no.
 4. **No hay validación previa en pull requests** ni workflow de CI independiente: el único workflow es el de despliegue y solo reacciona a `main`.
@@ -1148,7 +1149,7 @@ Estado real y limitaciones del pipeline (verificado el 2026-12-12):
 
 ### Requisitos para el primer despliegue automatizado
 
-1. Fusionar `development` en `main` (15 commits) para que el workflow y `wrangler.jsonc` lleguen a la rama que dispara el despliegue.
+1. Fusionar `development` en `main` (30 commits) para que el workflow y `wrangler.jsonc` lleguen a la rama que dispara el despliegue.
 2. Configurar los cuatro secretos indicados en la sección 14.
 3. Confirmar que `VITE_SUPABASE_*` apuntan al proyecto de Supabase correcto: **se incrustan en el bundle**.
 4. Revisar el nombre del Worker (`prismar-suite`) para no sobrescribir otro Worker existente.
@@ -1200,7 +1201,7 @@ Otros puntos de infraestructura:
 
 ### Funcionalidad
 
-- Dashboard financiero, indicadores, gráficos, reportes, comprobantes, exportaciones, historial visual de pagos anulados y vista de detalle del pedido («Ver pedido» está visible pero deshabilitada) no existen.
+- Dashboard financiero, indicadores, gráficos, reportes, comprobantes, exportaciones y vista de detalle del pedido («Ver pedido» está visible pero deshabilitada) no existen.
 - Productos, Pedidos, Cuentas Bancarias y Pagos están implementados. Los pagos no se incluyen en el ticket térmico; Pedidos conserva copias históricas y no descuenta stock; no hay inventario transaccional.
 - Pedidos no tiene tabla de clientes independiente: el nombre y el teléfono se guardan en el pedido.
 - La revisión visual de los módulos nuevos se realizó con fixtures del CSS compilado (1440, 768 y 390 px); no se capturó la app autenticada y no hay pruebas E2E ni de frontend.
@@ -1208,23 +1209,25 @@ Otros puntos de infraestructura:
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.
+- Los pagos nuevos no pueden registrarse en pedidos ya entregados (limitación funcional, PED-11 en `mejoras.md`).
+- `/pedidos` no muestra contadores por categoría y la RPC `pedidos_resumen` no se consume (PED-10 en `mejoras.md`).
 
 ### Calidad y rendimiento
 
 - `"order"` puede quedar desordenado o con huecos si un Admin/Manager autorizado actualiza la columna directamente por API; no hay trigger de protección en UPDATE (DB-10).
 - No existe `.env.example` y, si faltan variables, `supabase.ts` lanza un error genérico que deja la aplicación en blanco.
-- Bundle único de 779,60 kB (gzip 220,21 kB); sin división por rutas ni `React.lazy`.
+- Bundle único de 1.069,37 kB (gzip 294,80 kB); sin división por rutas ni `React.lazy`.
 - Los archivos de `/assets/` se sirven con `Cache-Control: public, max-age=0, must-revalidate`; no se aprovecha el hash del nombre para cachearlos a largo plazo.
 - Catálogos y usuarios se cargan completos, sin paginación; la búsqueda es local.
 - Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico; `public.users` sí mantiene `updated_at`.
 - El adaptador Zod–React Hook Form es propio y solo interpreta el primer segmento de la ruta de error; los arrays anidados se manejan de forma específica en Tipos de prenda.
 - `tsconfig` no habilita `strict`.
 - No hay Error Boundary global.
-- `date-fns` y `libphonenumber-js` están declaradas sin uso.
+- `date-fns`, `libphonenumber-js` y `qrcode-generator` se usan en Pedidos/impresión; no hay paquetes declarados sin uso.
 - Recursos estáticos sin uso en `src/assets/` y `public/`.
 - `index.html` declara `lang="en"` y no incluye metadatos descriptivos.
 - `memory-bank/` y `.clinerules/` no se versionan.
-- `date-fns` y `libphonenumber-js` se usan en Pedidos; con `qrcode-generator` (QR de la vista previa) el bundle queda en 1.038,68 kB (gzip 288,02 kB) y no hay code splitting.
+- `src/vite-env.d.ts` está ignorado por `.gitignore` y no se versiona; en un clon nuevo se pierde el tipado específico de `VITE_SUPABASE_*` (ARCH-16 en `mejoras.md`).
 
 ### Pérdida de foco en Tipos de prenda (reporte)
 
@@ -1234,6 +1237,7 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 | Documento o carpeta | Contenido |
 |---|---|
+| [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) | Auditoría técnica integral 2026-12-14: seguridad, base de datos, consumo de Supabase, rendimiento, funcionamiento, dependencias, infraestructura y hallazgos detallados |
 | [`DESIGN.md`](./DESIGN.md) | Sistema de diseño visual real: tokens, App Shell, tablas, botones, modales, menú contextual `RowActionsMenu`, panel de pagos y responsive |
 | [`PRODUCT.md`](./PRODUCT.md) | Comportamiento funcional: módulos, roles, Productos, Pedidos, totales, Cuentas Bancarias, EFECTIVO, Pagos, integridad financiera, RPC y limitaciones |
 | [`mejoras.md`](./mejoras.md) | Hallazgos, severidad, estado, evidencia, riesgos, recomendaciones y pruebas pendientes |
@@ -1265,4 +1269,4 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
 
-Última revisión documental: **2026-12-14**. Rama `development`, árbol de trabajo con Cuentas Bancarias y Pagos. La revisión abarcó código, migración incremental, snippets, RLS local, Edge Function, dependencias, `wrangler.jsonc`, workflow de GitHub Actions, `.gitignore`, historial de secretos, bundle de producción y validaciones locales (lint, TypeScript, build, 684 pgTAP, las cinco integraciones HTTP y capturas de Impeccable con fixtures del CSS real). No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.
+Última revisión documental: **2026-12-14**. Rama `development` (HEAD `37d1262`), con Cuentas Bancarias y Pagos confirmados en el repositorio. La revisión abarcó código, migraciones incrementales, snippets, RLS local, Edge Function, dependencias, `wrangler.jsonc`, workflow de GitHub Actions, `.gitignore`, historial de secretos, bundle de producción y validaciones locales (lint, TypeScript, build, 684 pgTAP, las cinco integraciones HTTP y capturas de Impeccable con fixtures del CSS real). La auditoría técnica integral del mismo día se documenta en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) y sus hallazgos nuevos en `mejoras.md` §27. No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.

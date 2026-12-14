@@ -13,8 +13,9 @@
 --     activa, sus datos bancarios permanecen en NULL y solo puede reordenarse.
 --   * El orden reutiliza el patrón de Tallas/Empresas: "order" con
 --     MAX("order") + 1 bajo bloqueo, UNIQUE diferido y RPC reorder_cuenta_bancaria.
---   * Los pagos usan eliminación lógica (anulado / anulado_at / anulado_by) y
---     nunca se borran físicamente.
+--   * Los pagos no tienen estado de anulación: existen o no existen. Al editar
+--     un pedido, las eliminaciones se ejecutan físicamente mediante DELETE
+--     dentro de la RPC transaccional de Pedidos.
 --   * Las RPC de Pedidos reciben los pagos en la misma transacción y validan
 --     el saldo pendiente con la fila del pedido bloqueada.
 --   * RLS: lectura y escritura de cuentas para Admin/Manager; en pagos solo
@@ -509,9 +510,6 @@ create table public.pagos (
   cuenta_bancaria_id uuid not null,
   monto numeric(12, 0) not null,
   fecha_pago date not null default ((now() at time zone 'America/Santiago')::date),
-  anulado boolean not null default false,
-  anulado_at timestamptz,
-  anulado_by uuid,
   created_by uuid,
   updated_by uuid,
   created_at timestamptz not null default now(),
@@ -522,21 +520,15 @@ create table public.pagos (
     foreign key (pedido_id) references public.pedidos (id) on delete restrict,
   constraint pagos_cuenta_bancaria_id_fkey
     foreign key (cuenta_bancaria_id) references public.cuentas_bancarias (id) on delete restrict,
-  constraint pagos_anulado_by_fkey
-    foreign key (anulado_by) references auth.users (id) on delete set null,
   constraint pagos_created_by_fkey
     foreign key (created_by) references auth.users (id) on delete set null,
   constraint pagos_updated_by_fkey
     foreign key (updated_by) references auth.users (id) on delete set null,
-  constraint pagos_monto_check check (monto > 0 and monto = trunc(monto)),
-  constraint pagos_anulado_check check (
-    (anulado = false and anulado_at is null)
-    or (anulado = true and anulado_at is not null)
-  )
+  constraint pagos_monto_check check (monto > 0 and monto = trunc(monto))
 );
 
 comment on table public.pagos is
-  'Movimientos de pago asociados a pedidos. Un pedido puede tener varios pagos y los pagos se anulan lógicamente.';
+  'Movimientos de pago asociados a pedidos. Un pedido puede tener varios pagos; las eliminaciones son físicas y se ejecutan por las RPC de Pedidos.';
 
 comment on column public.pagos.monto is
   'Importe del pago en pesos chilenos enteros y mayor que cero (numeric(12,0)).';
@@ -544,19 +536,15 @@ comment on column public.pagos.monto is
 comment on column public.pagos.fecha_pago is
   'Fecha calendario del pago (DATE, sin hora). El valor predeterminado usa America/Santiago.';
 
-comment on column public.pagos.anulado is
-  'true indica eliminación lógica: el pago se conserva para el historial pero no se contabiliza en abonos ni saldos.';
-
 comment on column public.pagos.cuenta_bancaria_id is
-  'Cuenta bancaria que recibió el pago. ON DELETE RESTRICT: una cuenta con pagos históricos no puede eliminarse.';
+  'Cuenta bancaria que recibió el pago. ON DELETE RESTRICT: una cuenta con pagos registrados no puede eliminarse.';
 
 comment on column public.pagos.pedido_id is
-  'Pedido al que pertenece el pago. ON DELETE RESTRICT: un pedido con pagos no puede eliminarse.';
+  'Pedido al que pertenece el pago. ON DELETE RESTRICT: un pedido con pagos registrados no puede eliminarse.';
 
 -- Índices respaldados por las consultas reales -----------------------------------
 -- pedido_id: integridad de la FK y listados completos del pedido.
 -- cuenta_bancaria_id: integridad de la FK y comprobación de cuentas con pagos.
--- pagos_activos_pedido_idx: pagos no anulados de un pedido (abonos y saldos).
 
 create index pagos_pedido_id_idx
   on public.pagos (pedido_id);
@@ -564,11 +552,7 @@ create index pagos_pedido_id_idx
 create index pagos_cuenta_bancaria_id_idx
   on public.pagos (cuenta_bancaria_id);
 
-create index pagos_activos_pedido_idx
-  on public.pagos (pedido_id)
-  where anulado = false;
-
--- Triggers de fechas y protección del historial -----------------------------------
+-- Triggers de fechas y protección de la identidad del pago ------------------------
 
 create function public.set_pagos_timestamps()
 returns trigger
@@ -602,11 +586,6 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if old.anulado then
-    raise exception 'Un pago anulado no puede modificarse ni reactivarse.'
-      using errcode = '23514';
-  end if;
-
   if new.pedido_id is distinct from old.pedido_id then
     raise exception 'Un pago no puede cambiar de pedido.'
       using errcode = '22023';
@@ -617,22 +596,12 @@ begin
       using errcode = '23514';
   end if;
 
-  if new.anulado is distinct from old.anulado then
-    if new.anulado = false then
-      raise exception 'Un pago anulado no puede reactivarse.'
-        using errcode = '23514';
-    end if;
-
-    new.anulado_at := coalesce(new.anulado_at, pg_catalog.clock_timestamp());
-    new.anulado_by := coalesce(new.anulado_by, auth.uid());
-  end if;
-
   return new;
 end;
 $$;
 
 comment on function public.guard_pagos_update() is
-  'Protege el historial de pagos: impide reactivar o modificar pagos anulados y cambiar de pedido.';
+  'Protege la identidad de un pago: impide cambiar de pedido o de identificador.';
 
 create trigger pagos_guard_update
   before update on public.pagos
@@ -642,31 +611,9 @@ create trigger pagos_guard_update
 revoke all on function public.guard_pagos_update() from public;
 revoke all on function public.guard_pagos_update() from anon;
 
-create function public.prevent_pagos_delete()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  raise exception 'Los pagos no se eliminan físicamente; deben anularse para conservar el historial.'
-    using errcode = '23514';
-end;
-$$;
-
-comment on function public.prevent_pagos_delete() is
-  'Impide el borrado físico de pagos: la eliminación siempre es lógica.';
-
-create trigger pagos_prevent_delete
-  before delete on public.pagos
-  for each row
-  execute function public.prevent_pagos_delete();
-
-revoke all on function public.prevent_pagos_delete() from public;
-revoke all on function public.prevent_pagos_delete() from anon;
-
 -- Integridad financiera diferida ---------------------------------------------------
 -- El total oficial del pedido es SUM(precio × cantidad) de pedido_items y el total
--- abonado es SUM(monto) de los pagos con anulado = false. Esta comprobación
+-- abonado es SUM(monto) de todos los pagos registrados del pedido. Esta comprobación
 -- diferida respalda el invariante aunque otra operación directa cambie el total
 -- o los pagos.
 
@@ -695,8 +642,7 @@ begin
   select coalesce(pg_catalog.sum(pa.monto), 0)
     into v_abonado
   from public.pagos pa
-  where pa.pedido_id = p_pedido_id
-    and pa.anulado = false;
+  where pa.pedido_id = p_pedido_id;
 
   if v_abonado > v_total then
     raise exception 'El total abonado no puede superar el total del pedido.'
@@ -712,7 +658,7 @@ end;
 $$;
 
 comment on function public.assert_pedido_pagos_integridad(uuid) is
-  'Verifica que el total abonado (pagos no anulados) no supere el total oficial del pedido.';
+  'Verifica que el total abonado (SUM de los pagos registrados) no supere el total oficial del pedido.';
 
 create function public.check_pedido_pagos_integridad()
 returns trigger
@@ -766,8 +712,9 @@ revoke all on function public.check_pedido_pagos_integridad() from anon;
 --
 --   * { op: 'insert', cuenta_bancaria_id, monto, fecha_pago }
 --   * { op: 'update', id, cuenta_bancaria_id, monto, fecha_pago }
---   * { op: 'anular', id }
 --
+-- Las eliminaciones físicas no viajan dentro de p_pagos: se indican aparte con
+-- p_pagos_eliminar_ids en update_pedido_with_items.
 -- Una lista vacía es válida (pedido sin pagos). Las operaciones sobre pagos
 -- existentes solo se permiten al editar un pedido.
 
@@ -836,8 +783,8 @@ begin
 
     v_op := v_item ->> 'op';
 
-    if v_op is null or v_op not in ('insert', 'update', 'anular') then
-      raise exception 'Cada pago debe indicar una operación válida (insert, update o anular).'
+    if v_op is null or v_op not in ('insert', 'update') then
+      raise exception 'Cada pago debe indicar una operación válida (insert o update).'
         using errcode = '22023';
     end if;
 
@@ -846,83 +793,64 @@ begin
         using errcode = '22023';
     end if;
 
-    if v_op = 'anular' then
-      if v_item ? 'cuenta_bancaria_id' or v_item ? 'monto' or v_item ? 'fecha_pago' then
-        raise exception 'La anulación de un pago solo admite su identificador.'
-          using errcode = '22023';
-      end if;
-
+    if v_op = 'update' then
       if not (v_item ? 'id')
         or pg_catalog.jsonb_typeof(v_item -> 'id') <> 'string'
         or (v_item ->> 'id') !~ v_uuid_pattern then
-        raise exception 'La anulación requiere un identificador de pago válido.'
+        raise exception 'La edición de un pago requiere un identificador válido.'
           using errcode = '22023';
       end if;
 
       v_pago_id := (v_item ->> 'id')::uuid;
-      v_cuenta_id := null;
-      v_monto := null;
-      v_fecha := null;
     else
-      if v_op = 'update' then
-        if not (v_item ? 'id')
-          or pg_catalog.jsonb_typeof(v_item -> 'id') <> 'string'
-          or (v_item ->> 'id') !~ v_uuid_pattern then
-          raise exception 'La edición de un pago requiere un identificador válido.'
-            using errcode = '22023';
-        end if;
-
-        v_pago_id := (v_item ->> 'id')::uuid;
-      else
-        if v_item ? 'id' and pg_catalog.jsonb_typeof(v_item -> 'id') <> 'null' then
-          raise exception 'Un pago nuevo no debe incluir identificador.'
-            using errcode = '22023';
-        end if;
-
-        v_pago_id := null;
-      end if;
-
-      if not (v_item ? 'cuenta_bancaria_id')
-        or pg_catalog.jsonb_typeof(v_item -> 'cuenta_bancaria_id') <> 'string'
-        or (v_item ->> 'cuenta_bancaria_id') !~ v_uuid_pattern then
-        raise exception 'Cada pago requiere una cuenta bancaria válida.'
+      if v_item ? 'id' and pg_catalog.jsonb_typeof(v_item -> 'id') <> 'null' then
+        raise exception 'Un pago nuevo no debe incluir identificador.'
           using errcode = '22023';
       end if;
 
-      v_cuenta_id := (v_item ->> 'cuenta_bancaria_id')::uuid;
-
-      if not (v_item ? 'monto')
-        or pg_catalog.jsonb_typeof(v_item -> 'monto') <> 'number' then
-        raise exception 'Cada pago requiere un monto numérico.'
-          using errcode = '22023';
-      end if;
-
-      v_monto := (v_item ->> 'monto')::numeric;
-
-      if v_monto is null or v_monto <= 0 then
-        raise exception 'El monto del pago debe ser mayor que cero.'
-          using errcode = '23514';
-      end if;
-
-      if v_monto <> pg_catalog.trunc(v_monto) then
-        raise exception 'El monto del pago debe expresarse en pesos enteros.'
-          using errcode = '23514';
-      end if;
-
-      if v_monto > 999999999999 then
-        raise exception 'El monto del pago supera el máximo permitido.'
-          using errcode = '23514';
-      end if;
-
-      if not (v_item ? 'fecha_pago')
-        or pg_catalog.jsonb_typeof(v_item -> 'fecha_pago') <> 'string'
-        or (v_item ->> 'fecha_pago') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
-        raise exception 'Cada pago requiere una fecha válida (YYYY-MM-DD).'
-          using errcode = '22023';
-      end if;
-
-      v_fecha := (v_item ->> 'fecha_pago')::date;
+      v_pago_id := null;
     end if;
+
+    if not (v_item ? 'cuenta_bancaria_id')
+      or pg_catalog.jsonb_typeof(v_item -> 'cuenta_bancaria_id') <> 'string'
+      or (v_item ->> 'cuenta_bancaria_id') !~ v_uuid_pattern then
+      raise exception 'Cada pago requiere una cuenta bancaria válida.'
+        using errcode = '22023';
+    end if;
+
+    v_cuenta_id := (v_item ->> 'cuenta_bancaria_id')::uuid;
+
+    if not (v_item ? 'monto')
+      or pg_catalog.jsonb_typeof(v_item -> 'monto') <> 'number' then
+      raise exception 'Cada pago requiere un monto numérico.'
+        using errcode = '22023';
+    end if;
+
+    v_monto := (v_item ->> 'monto')::numeric;
+
+    if v_monto is null or v_monto <= 0 then
+      raise exception 'El monto del pago debe ser mayor que cero.'
+        using errcode = '23514';
+    end if;
+
+    if v_monto <> pg_catalog.trunc(v_monto) then
+      raise exception 'El monto del pago debe expresarse en pesos enteros.'
+        using errcode = '23514';
+    end if;
+
+    if v_monto > 999999999999 then
+      raise exception 'El monto del pago supera el máximo permitido.'
+        using errcode = '23514';
+    end if;
+
+    if not (v_item ? 'fecha_pago')
+      or pg_catalog.jsonb_typeof(v_item -> 'fecha_pago') <> 'string'
+      or (v_item ->> 'fecha_pago') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+      raise exception 'Cada pago requiere una fecha válida (YYYY-MM-DD).'
+        using errcode = '22023';
+    end if;
+
+    v_fecha := (v_item ->> 'fecha_pago')::date;
 
     if v_pago_id is not null
       and pg_catalog.array_position(v_pago_ids, v_pago_id) is not null then
@@ -949,7 +877,7 @@ end;
 $$;
 
 comment on function public.pagos_payload(jsonb, boolean) is
-  'Valida y tipa las operaciones de pago: inserts, updates y anulaciones con campos permitidos, montos enteros positivos y fechas calendario.';
+  'Valida y tipa las operaciones de pago: inserts y updates con campos permitidos, montos enteros positivos y fechas calendario.';
 
 revoke all on function public.pagos_payload(jsonb, boolean) from public;
 revoke all on function public.pagos_payload(jsonb, boolean) from anon;
@@ -1143,7 +1071,8 @@ grant execute on function public.create_pedido_with_items(text, text, date, uuid
 -- RPC: actualizar pedido, productos y pagos (una sola transacción) -----------------
 -- Bloquea la fila del pedido con FOR UPDATE, recalcula el total oficial y el total
 -- abonado dentro de la misma transacción y aplica solo las operaciones de pago
--- indicadas: los pagos omitidos no se modifican ni se anulan.
+-- indicadas: los pagos omitidos permanecen intactos. Los pagos indicados en
+-- p_pagos_eliminar_ids se eliminan físicamente mediante DELETE.
 
 create function public.update_pedido_with_items(
   p_pedido_id uuid,
@@ -1153,7 +1082,8 @@ create function public.update_pedido_with_items(
   p_empresa_id uuid,
   p_entregado boolean,
   p_items jsonb,
-  p_pagos jsonb
+  p_pagos jsonb,
+  p_pagos_eliminar_ids uuid[] default '{}'::uuid[]
 )
 returns void
 language plpgsql
@@ -1171,6 +1101,9 @@ declare
   v_catalogo record;
   v_actualizada uuid;
   v_pago_ids_existentes uuid[];
+  v_pagos_eliminar uuid[] := '{}';
+  v_eliminar_id uuid;
+  v_eliminados integer;
   v_pago record;
   v_pago_actual_monto numeric;
   v_pago_actual_cuenta uuid;
@@ -1260,14 +1193,50 @@ begin
       using errcode = '22023';
   end if;
 
+  -- Eliminaciones físicas: lista explícita de UUID, sin duplicados, todos del pedido.
+  if p_pagos_eliminar_ids is not null then
+    if exists (
+      select 1
+      from pg_catalog.unnest(p_pagos_eliminar_ids) as t(pago_id)
+      where t.pago_id is null
+    ) then
+      raise exception 'La lista de pagos a eliminar contiene identificadores no válidos.'
+        using errcode = '22023';
+    end if;
+
+    if pg_catalog.array_length(p_pagos_eliminar_ids, 1) is not null
+      and pg_catalog.array_length(p_pagos_eliminar_ids, 1) <> (
+        select pg_catalog.count(distinct t.pago_id)::integer
+        from pg_catalog.unnest(p_pagos_eliminar_ids) as t(pago_id)
+      ) then
+      raise exception 'Un pago a eliminar está repetido en la solicitud.'
+        using errcode = '22023';
+    end if;
+
+    v_pagos_eliminar := p_pagos_eliminar_ids;
+  end if;
+
   if exists (
     select 1
-    from public.pagos p
-    where p.id = any (v_pago_ids_existentes)
-      and p.anulado
+    from pg_catalog.unnest(v_pagos_eliminar) as t(pago_id)
+    where not exists (
+      select 1
+      from public.pagos p
+      where p.id = t.pago_id
+        and p.pedido_id = p_pedido_id
+    )
   ) then
-    raise exception 'Un pago anulado no puede modificarse ni reactivarse.'
-      using errcode = '23514';
+    raise exception 'Uno de los pagos a eliminar no existe o no pertenece a este pedido.'
+      using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.unnest(v_pago_ids_existentes) as t(pago_id)
+    where t.pago_id = any (v_pagos_eliminar)
+  ) then
+    raise exception 'Un pago no puede modificarse y eliminarse en la misma solicitud.'
+      using errcode = '22023';
   end if;
 
   -- Quita las líneas omitidas. Los estados y valores de las conservadas no se
@@ -1362,8 +1331,7 @@ begin
   select coalesce(pg_catalog.sum(pa.monto), 0)
     into v_abonado
   from public.pagos pa
-  where pa.pedido_id = p_pedido_id
-    and pa.anulado = false;
+  where pa.pedido_id = p_pedido_id;
 
   for v_pago in
     select payload.op, payload.pago_id, payload.cuenta_bancaria_id,
@@ -1418,20 +1386,26 @@ begin
       end if;
 
       v_abonado := v_abonado - v_pago_actual_monto + v_pago.monto;
-    else
-      select p.monto
-        into v_pago_actual_monto
-      from public.pagos p
-      where p.id = v_pago.pago_id
-        and p.pedido_id = p_pedido_id;
-
-      if not found then
-        raise exception 'Uno de los pagos no pertenece a este pedido.'
-          using errcode = '22023';
-      end if;
-
-      v_abonado := v_abonado - v_pago_actual_monto;
     end if;
+  end loop;
+
+  -- Los pagos eliminados físicamente descuentan su monto del total abonado.
+  for v_eliminar_id in
+    select t.pago_id
+    from pg_catalog.unnest(v_pagos_eliminar) as t(pago_id)
+  loop
+    select p.monto
+      into v_pago_actual_monto
+    from public.pagos p
+    where p.id = v_eliminar_id
+      and p.pedido_id = p_pedido_id;
+
+    if not found then
+      raise exception 'Uno de los pagos a eliminar no existe o no pertenece a este pedido.'
+        using errcode = '22023';
+    end if;
+
+    v_abonado := v_abonado - v_pago_actual_monto;
   end loop;
 
   if v_abonado < 0 then
@@ -1445,7 +1419,7 @@ begin
             hint = 'Si el total del pedido baja, ajusta los pagos antes de guardar.';
   end if;
 
-  -- Aplica las operaciones de pago: altas, ediciones y anulaciones lógicas.
+  -- Aplica las operaciones de pago: altas y ediciones.
   for v_pago in
     select payload.op, payload.pago_id, payload.cuenta_bancaria_id,
            payload.monto, payload.fecha_pago
@@ -1475,29 +1449,28 @@ begin
              fecha_pago = v_pago.fecha_pago,
              updated_by = auth.uid()
        where p.id = v_pago.pago_id
-         and p.pedido_id = p_pedido_id
-         and p.anulado = false;
+         and p.pedido_id = p_pedido_id;
 
       if not found then
-        raise exception 'Uno de los pagos no pertenece a este pedido o ya no está activo.'
+        raise exception 'Uno de los pagos no pertenece a este pedido.'
           using errcode = '22023';
-      end if;
-    else
-      update public.pagos p
-         set anulado = true,
-             anulado_at = pg_catalog.clock_timestamp(),
-             anulado_by = auth.uid(),
-             updated_by = auth.uid()
-       where p.id = v_pago.pago_id
-         and p.pedido_id = p_pedido_id
-         and p.anulado = false;
-
-      if not found then
-        raise exception 'El pago a anular no está activo o no pertenece a este pedido.'
-          using errcode = '23514';
       end if;
     end if;
   end loop;
+
+  -- Eliminación física de los pagos indicados, dentro de la misma transacción.
+  if pg_catalog.array_length(v_pagos_eliminar, 1) is not null then
+    delete from public.pagos p
+    where p.id = any (v_pagos_eliminar)
+      and p.pedido_id = p_pedido_id;
+
+    get diagnostics v_eliminados = row_count;
+
+    if v_eliminados <> pg_catalog.array_length(v_pagos_eliminar, 1) then
+      raise exception 'No se pudieron eliminar todos los pagos solicitados.'
+        using errcode = '22023';
+    end if;
+  end if;
 
   update public.pedidos p
      set nombre_cliente = v_nombre,
@@ -1509,17 +1482,17 @@ begin
 end;
 $$;
 
-comment on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb) is
-  'Actualiza un pedido, sincroniza sus líneas y aplica altas, ediciones y anulaciones lógicas de pagos en una sola transacción, validando el saldo pendiente.';
+comment on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) is
+  'Actualiza un pedido, sincroniza sus líneas, aplica altas y ediciones de pagos y elimina físicamente los pagos indicados en p_pagos_eliminar_ids en una sola transacción, validando el saldo pendiente.';
 
-revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb) from public;
-revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb) from anon;
-grant execute on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb) to authenticated;
+revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from public;
+revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from anon;
+grant execute on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) to authenticated;
 
 -- RPC de consulta: cuentas con pagos asociados ------------------------------------
--- Devuelve las cuentas que tienen cualquier pago (activo o anulado) para
--- deshabilitar su eliminación sin consultas N+1. La FK ON DELETE RESTRICT es la
--- protección definitiva.
+-- Devuelve las cuentas que tienen pagos registrados para deshabilitar su
+-- eliminación sin consultas N+1. La FK ON DELETE RESTRICT es la protección
+-- definitiva.
 
 create function public.cuentas_bancarias_con_pagos()
 returns table (cuenta_bancaria_id uuid)
@@ -1542,7 +1515,7 @@ end;
 $$;
 
 comment on function public.cuentas_bancarias_con_pagos() is
-  'Devuelve las cuentas bancarias con pagos históricos asociados en una sola consulta agregada.';
+  'Devuelve las cuentas bancarias con pagos registrados asociados en una sola consulta agregada.';
 
 revoke all on function public.cuentas_bancarias_con_pagos() from public;
 revoke all on function public.cuentas_bancarias_con_pagos() from anon;
@@ -1550,7 +1523,7 @@ grant execute on function public.cuentas_bancarias_con_pagos() to authenticated;
 
 -- RLS y privilegios de pagos ------------------------------------------------------
 -- Las escrituras directas quedan revocadas: los pagos solo se crean, editan y
--- anulan mediante las RPC transaccionales de Pedidos.
+-- eliminan mediante las RPC transaccionales de Pedidos.
 
 alter table public.pagos enable row level security;
 

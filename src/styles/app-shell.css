@@ -81,7 +81,6 @@
     gap: var(--sp-2);
     margin-top: auto;
     padding: 12px 4px 0;
-    border-top: 1px solid var(--line);
 }
 
 .shell__avatar {

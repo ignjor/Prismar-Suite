@@ -57,7 +57,7 @@ export type PedidoDetalle = {
   items: PedidoItem[]
 }
 
-/** Pago activo ya persistido de un pedido. Los anulados se excluyen. */
+/** Pago ya persistido de un pedido. */
 export type PedidoPago = {
   id: string
   cuentaBancariaId: string
@@ -93,10 +93,10 @@ export type PedidoInput = {
   empresaId: string | null
   entregado: boolean
   items: PedidoItemInput[]
-  /** Pagos activos deseados: existentes (con id) y nuevos (sin id). */
+  /** Pagos deseados: existentes (con id) y nuevos (sin id). */
   pagos: PedidoPagoInput[]
-  /** Pagos persistidos que se anulan lógicamente al guardar. */
-  pagosAnulados: string[]
+  /** UUID de pagos persistidos que se eliminan físicamente al guardar el pedido. */
+  pagosEliminarIds: string[]
 }
 
 export type PedidosQueryParams = {
@@ -135,14 +135,6 @@ function describePedidosError(error: PostgrestError, scope: ErrorScope): string 
 
     if (/monto del pago/i.test(error.message)) {
       return 'El monto del pago debe ser un número entero mayor que cero.'
-    }
-
-    if (/pago anulado/i.test(error.message)) {
-      return 'Un pago anulado no puede modificarse ni reactivarse.'
-    }
-
-    if (/pago a anular/i.test(error.message)) {
-      return 'El pago ya no está activo. Actualiza el pedido e inténtalo de nuevo.'
     }
 
     if (/pagos/i.test(error.message)) {
@@ -365,13 +357,12 @@ export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetall
   }
 }
 
-/** Pagos activos (no anulados) de un pedido, en una sola consulta. */
+/** Todos los pagos registrados de un pedido, en una sola consulta. */
 export async function fetchPagosPedido(pedidoId: string): Promise<PedidoPago[]> {
   const { data, error } = await supabase
     .from('pagos')
     .select('id, cuenta_bancaria_id, monto, fecha_pago')
     .eq('pedido_id', pedidoId)
-    .eq('anulado', false)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
 
@@ -386,8 +377,9 @@ export async function fetchPagosPedido(pedidoId: string): Promise<PedidoPago[]> 
 }
 
 /**
- * Operaciones explícitas para la RPC: altas, ediciones y anulaciones. Los pagos
- * existentes que no se envían permanecen intactos (no se anulan por omisión).
+ * Operaciones explícitas para la RPC: altas y ediciones. Los pagos existentes
+ * que no se envían permanecen intactos; las eliminaciones se indican aparte en
+ * p_pagos_eliminar_ids.
  */
 function toPagosPayload(input: PedidoInput): Json {
   const operaciones: Json[] = []
@@ -409,10 +401,6 @@ function toPagosPayload(input: PedidoInput): Json {
         fecha_pago: pago.fechaPago,
       })
     }
-  }
-
-  for (const pagoId of input.pagosAnulados) {
-    operaciones.push({ op: 'anular', id: pagoId })
   }
 
   return operaciones
@@ -446,6 +434,7 @@ export async function updatePedido(pedidoId: string, input: PedidoInput): Promis
     p_entregado: input.entregado,
     p_items: toItemsPayload(input.items),
     p_pagos: toPagosPayload(input),
+    p_pagos_eliminar_ids: input.pagosEliminarIds,
   })
 
   if (error) throw new Error(describePedidosError(error, 'update'))

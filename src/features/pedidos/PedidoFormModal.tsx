@@ -190,7 +190,7 @@ function PedidoFormContent({
       fechaPago: pago.fechaPago,
     })),
   )
-  const [pagosAnulados, setPagosAnulados] = useState<string[]>([])
+  const [pagosEliminarIds, setPagosEliminarIds] = useState<string[]>([])
   const [pagosOpen, setPagosOpen] = useState(false)
   const [pagoFormTarget, setPagoFormTarget] = useState<{ key: string | null } | null>(null)
   const [pagoDeleteTarget, setPagoDeleteTarget] = useState<PagoLocal | null>(null)
@@ -532,7 +532,7 @@ function PedidoFormContent({
 
     if (pagoDeleteTarget.id) {
       const pagoId = pagoDeleteTarget.id
-      setPagosAnulados((actuales) =>
+      setPagosEliminarIds((actuales) =>
         actuales.includes(pagoId) ? actuales : [...actuales, pagoId],
       )
     }
@@ -580,7 +580,7 @@ function PedidoFormContent({
         monto: pago.monto,
         fechaPago: pago.fechaPago,
       })),
-      pagosAnulados,
+      pagosEliminarIds,
     })
   }
 
