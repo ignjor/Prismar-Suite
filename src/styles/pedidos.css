@@ -386,6 +386,14 @@
     font-size: 11.5px;
 }
 
+.pedido-items__aviso {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    line-height: 1.4;
+}
+
 .pedido-item {
     display: flex;
     flex-direction: column;
@@ -442,8 +450,8 @@
 
 .pedido-item__fields {
     display: grid;
-    grid-template-columns: minmax(0, 180px);
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 120px);
+    align-items: start;
     gap: 10px var(--sp-4);
 }
 
@@ -688,8 +696,7 @@
     }
 
     .pedido-item__fields {
-        grid-template-columns: 1fr;
-        align-items: start;
+        gap: 8px var(--sp-3);
     }
 
     .pedido-resumen {

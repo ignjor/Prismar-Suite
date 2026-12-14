@@ -144,24 +144,29 @@ Los tres catálogos comparten el mismo patrón de implementación:
 
 - Ruta `/pedidos`, protegida con `RequireRole` para Admin y Manager. Admin y Manager crean, editan, desactivan y reactivan; solo Admin elimina.
 - `public.pedidos`: `numero_pedido bigint GENERATED ALWAYS AS IDENTITY (START WITH 100001 INCREMENT BY 1 NO CYCLE)`, `UNIQUE` y `NOT NULL`. PostgreSQL asigna el número; el frontend nunca lo envía ni lo calcula y no puede modificarse. Los saltos por rollback o eliminación son esperados y la secuencia no retrocede.
-- `public.pedido_items` guarda **copias históricas** e independientes: `nombre`, `tipo_prenda`, `empresa`, `talla` y `precio`. No tiene claves foráneas hacia `productos`, `producto_variantes`, `tallas`, `tipo_prenda` ni `empresas`; los cambios o la baja del catálogo no alteran un pedido existente.
-- Crear o editar un pedido se realiza con las RPC `create_pedido_with_items` y `update_pedido_with_items`, en una sola transacción. Al agregar una línea nueva, PostgreSQL valida producto activo, variante del producto y talla, y construye las copias desde el catálogo. En líneas existentes solo se pueden cambiar `medidas`, `precio` y `completo`.
+- `public.pedido_items` guarda **copias históricas** e independientes: `nombre`, `tipo_prenda`, `empresa`, `talla`, `precio` y `cantidad`. No tiene claves foráneas hacia `productos`, `producto_variantes`, `tallas`, `tipo_prenda` ni `empresas`; los cambios o la baja del catálogo no alteran un pedido existente.
+- Crear o editar un pedido se realiza con las RPC `create_pedido_with_items` y `update_pedido_with_items`, en una sola transacción. Al agregar una línea nueva, PostgreSQL valida producto activo, variante del producto y talla, y construye las copias desde el catálogo. En líneas existentes solo se pueden cambiar `medidas`, `precio`, `cantidad` y `completo`.
 - El listado reutiliza el patrón visual de Productos: skeleton de carga con grupos, títulos y filas de 34 px; selector de filtros nativo (`select.select.toolbar__filter`) con las cuatro categorías y sus contadores en la etiqueta. Cambiar de categoría reinicia la página a 1; la búsqueda mantiene el debounce de 300 ms y TanStack Query evita solicitudes duplicadas.
 - `medidas` es un objeto JSONB (`{"CADERA":"20CM"}`): claves en MAYÚSCULAS sin espacios externos, sin duplicados tras normalizar, valores de texto de hasta 60 caracteres y máximo 10 medidas. Se admiten `{}` y valores vacíos (`{"LARGO":"","CADERAS":""}`), de modo que las medidas pueden completarse después de registrar el pedido. El frontend conserva esas claves al enviar el formulario.
 - El nombre del cliente se almacena y muestra en **MAYÚSCULAS**, sin espacios externos y con los espacios internos consecutivos normalizados. La normalización se aplica al escribir, en Zod, en la capa API y en PostgreSQL (función + trigger + `CHECK`). La migración `20261213000600` también normaliza los registros históricos.
 - Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. La clasificación del listado es derivada y excluyente: Inactivos (`activo = false`), Entregados (`activo` y `entregado`), Atrasados (`activo`, pendiente y `fecha_entrega` anterior a la fecha de Santiago) y Activos (resto). Prioridad: Inactivos > Entregados > Atrasados > Activos.
 - En los modales Nuevo Pedido y Editar Pedido se eliminó el control individual «Prenda completa». «Pedido entregado» sigue disponible: si está desmarcado se conservan los estados actuales de las líneas; si está marcado, el formulario transforma todas las líneas a `completo: true` antes de enviar el payload. La transformación pertenece solo a los formularios; las RPC no completan líneas automáticamente. PostgreSQL mantiene la regla de no entregar un pedido con líneas incompletas y la de no reabrir ni editar un pedido ya entregado.
 - La sección «Medidas personalizadas» de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, se opera con teclado y conserva los valores al cerrarla porque los inputs permanecen montados. Su contenido, dimensiones, estilos y distribución no cambiaron.
+- Cada línea tiene un campo `CANTIDAD` editable a la derecha de `Precio de la línea`, con `type="number"`, `min="1"` y `step="1"`. En móvil ambos campos permanecen en la misma fila (`minmax(0, 1fr) minmax(90px, 120px)`). Las líneas nuevas empiezan en `1`; al editar se recupera la cantidad guardada. La cantidad es independiente por línea y no se fusiona con líneas del mismo producto.
+- Agregar dos veces el mismo producto crea dos registros separados en `pedido_items`, cada uno con su cantidad, sus medidas y su precio. El formulario muestra un aviso pequeño en rojo cuando detecta el mismo producto en más de una línea, sin bloquear el guardado; el aviso desaparece al eliminar las repeticiones.
+- El modal «Agregar producto al pedido» ordena los productos con el mismo criterio de `/productos`: primero por el `"order"` de la empresa asignada (catálogo de Empresas ya ordenado), luego por la posición del producto en el listado (`updated_at DESC, created_at DESC, id DESC`) y, dentro del grupo, por el orden de las tallas. Los productos sin empresa asignada quedan al final. No se añadieron consultas por producto ni se modificó la presentación del modal.
+
 - No se puede marcar `entregado` si alguna línea está incompleta ni dejar un pedido sin productos; ambas reglas se aplican con triggers diferidos en PostgreSQL. Un pedido entregado no se reabre ni se edita: solo puede desactivarse o reactivarse.
 - La fecha se guarda como `DATE` sin hora. El frontend calcula la fecha calendario de `America/Santiago` con `Intl.DateTimeFormat` y compara por días con `date-fns`; la RPC recibe esa fecha de referencia para clasificar y buscar.
 - El teléfono se captura con `libphonenumber-js` (Chile por defecto, internacionales con `+`), se valida realmente y se guarda en E.164 (`+56912345678`). PostgreSQL comprueba la estructura E.164.
-- El listado usa `list_pedidos` con búsqueda, categoría, orden (`fecha_entrega ASC`, `numero_pedido DESC`), paginación de 25 (máximo 50) y `SUM(pedido_items.precio)` agregado en la misma consulta, sin N+1. La búsqueda acepta nombre de cliente y empresa parciales, y número con o sin prefijo `PED-`.
+- El listado usa `list_pedidos` con búsqueda, categoría, orden (`fecha_entrega ASC`, `numero_pedido DESC`), paginación de 25 (máximo 50) y `SUM(precio × cantidad)` agregado en la misma consulta, sin N+1. La búsqueda acepta nombre de cliente y empresa parciales, y número con o sin prefijo `PED-`.
 - Los contadores por categoría se obtienen con `pedidos_resumen`, una sola consulta agregada.
 - Desactivar/reactivar y eliminar usan las RPC `set_pedido_activo` y `delete_pedido`. La eliminación usa `ON DELETE CASCADE` para las líneas y no reutiliza el número.
 - Las tablas revocan INSERT/UPDATE/DELETE directos a `authenticated`: las escrituras pasan por las RPC. Las RPC transaccionales son `SECURITY DEFINER` con `search_path = ''`, rol explícito con `current_app_role()` y EXECUTE solo para `authenticated`; `anon` no tiene acceso.
 - Migración incremental: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Para bases existentes: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` (idempotente, transaccional y sin tocar tablas, datos, secuencias ni RLS). Ambos se aplicaron **solo en local**; el snippet se ejecutó dos veces con éxito.
+- Migración incremental de cantidades: `supabase/migrations/20261213000700_pedido_items_cantidad.sql`. Añade `pedido_items.cantidad INTEGER NOT NULL DEFAULT 1` con `CHECK (cantidad >= 1)`, asigna `1` a los históricos, recrea `pedido_items_payload` y adapta las RPC y `list_pedidos`. Para bases existentes: `supabase/snippets/20261213_pedido_items_cantidad.sql`, equivalente e idempotente. Ambos se aplicaron **solo en local**.
 - Aplicación manual del incremento en una base existente: (1) revisar el estado de las migraciones y hacer copia de seguridad; (2) abrir el SQL Editor y ejecutar completo el snippet dentro de su `BEGIN`/`COMMIT`; (3) comprobar `select public.validate_pedido_nombre_cliente('  juan   pérez  ')` → `JUAN PÉREZ`, `select public.pedido_item_medidas_normalize('{"LARGO":""}'::jsonb)` → `{"LARGO": ""}` y que `pedidos_nombre_cliente_check` incluya `upper(...)`; (4) no reiniciar secuencias, no borrar políticas RLS ni volver a ejecutar migraciones históricas.
-- Pruebas: 166 aserciones en `supabase/tests/database/10_pedidos.test.sql` (494/494 en la suite pgTAP) y 67 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
+- Pruebas: 185 aserciones en `supabase/tests/database/10_pedidos.test.sql` (513/513 en la suite pgTAP) y 72 comprobaciones HTTP locales, incluida la creación concurrente de ocho pedidos, el rollback sin reutilización, medidas vacías, normalización del nombre, líneas repetidas con cantidades independientes y el escenario `PED-100010` eliminado → `PED-100011` en una base recién inicializada.
 
 ## 4. Roles y permisos reales
 
@@ -427,7 +432,7 @@ Ambas RPC validan `public.current_app_role()` y solo admiten Admin/Manager. La a
 
 ### Pedidos: columnas, RPC, triggers e índices
 
-Resumen del DDL versionado en `supabase/migrations/20261213000500_create_pedidos_secure.sql` y el incremento `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`:
+Resumen del DDL versionado en `supabase/migrations/20261213000500_create_pedidos_secure.sql`, el incremento `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql` y el incremento `supabase/migrations/20261213000700_pedido_items_cantidad.sql`:
 
 ```sql
 create table public.pedidos (
@@ -457,7 +462,7 @@ create table public.pedidos (
 );
 ```
 
-`pedido_items` referencia `pedido_id` con `ON DELETE CASCADE`, no tiene FK al catálogo, exige `medidas` JSONB con forma canónica y `precio >= 0`. Las medidas admiten valores vacíos (`""`) sin perder sus claves normalizadas.
+`pedido_items` referencia `pedido_id` con `ON DELETE CASCADE`, no tiene FK al catálogo, exige `medidas` JSONB con forma canónica, `precio >= 0` y `cantidad INTEGER NOT NULL DEFAULT 1` con `CHECK (cantidad >= 1)`. Las medidas admiten valores vacíos (`""`) sin perder sus claves normalizadas.
 
 | Objeto | Tipo | Responsabilidad |
 |---|---|---|
@@ -469,10 +474,10 @@ create table public.pedidos (
 | `guard_pedido_entregado_update()` / `guard_pedido_items_entregado()` | Triggers `BEFORE` | Bloquean la reapertura o edición de un pedido entregado |
 | `touch_pedido_from_item()` | Trigger `AFTER` | Refresca `pedidos.updated_at` al cambiar una línea |
 | `assert_pedido_integridad(uuid)` + constraint triggers diferidos | Invariantes | Exigen al menos una línea y `entregado` solo con líneas completas |
-| `pedido_items_payload(jsonb, boolean)` / `pedido_item_catalogo(uuid, uuid)` | Funciones internas | Tipan el payload y resuelven las copias desde el catálogo vigente |
+| `pedido_items_payload(jsonb, boolean)` / `pedido_item_catalogo(uuid, uuid)` | Funciones internas | Tipan el payload (incluida la cantidad entera positiva) y resuelven las copias desde el catálogo vigente |
 | `create_pedido_with_items(...)` / `update_pedido_with_items(...)` | RPC `SECURITY DEFINER` | Crean/editan el pedido y sus líneas en una transacción |
 | `set_pedido_activo(uuid, boolean)` / `delete_pedido(uuid)` | RPC `SECURITY DEFINER` | Desactivan/reactivan y eliminan (solo Admin) |
-| `list_pedidos(...)` / `pedidos_resumen(date)` | RPC `SECURITY INVOKER` | Listado paginado con búsqueda, total agregado y contadores |
+| `list_pedidos(...)` / `pedidos_resumen(date)` | RPC `SECURITY INVOKER` | Listado paginado con búsqueda, total `SUM(precio × cantidad)` y contadores |
 
 Índices: `pedidos_categoria_idx (activo, entregado, fecha_entrega)`, `pedidos_orden_idx (fecha_entrega ASC, numero_pedido DESC)`, `pedidos_empresa_id_idx`, `pedido_items_pedido_id_idx` y el índice único del número. La búsqueda textual usa `ILIKE` con comodines escapados; el número aprovecha su índice único.
 
@@ -894,12 +899,13 @@ Requisitos que deben confirmarse **en el panel del proyecto remoto**, no en el r
 
 ## 18. Aplicación manual de SQL
 
-El repositorio contiene dos scripts que **no son migraciones** y que se ejecutan manualmente en el SQL Editor para bases ya existentes:
+El repositorio contiene scripts que **no son migraciones** y que se ejecutan manualmente en el SQL Editor para bases ya existentes:
 
 | Script | Contenido | Estado |
 |---|---|---|
 | `supabase/snippets/20261213_add_catalog_order.sql` | Añade `"order"` a `tallas` y `empresas`, inicializa posiciones, crea restricciones, triggers y RPC, y normaliza las políticas RLS | Validado en local; **no aplicado en remoto** |
 | `supabase/snippets/20261213_add_tipos_prenda.sql` | Crea o completa `public.tipo_prenda`, sus medidas, `"order"`, RPC, RLS y permisos | Validado en local; **no aplicado en remoto** |
+| `supabase/snippets/20261213_pedido_items_cantidad.sql` | Añade `cantidad` a `pedido_items`, asigna `1` a los históricos y actualiza payload, RPC y `list_pedidos` | Validado en local; **no aplicado en remoto** |
 
 Características de los snippets:
 

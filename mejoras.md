@@ -946,7 +946,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | PED-06 | Media | Fuera del alcance | No existe vista de detalle del pedido; «Ver pedido» queda visible y deshabilitado, sin aparentar funcionar. |
 | PED-07 | Informativa | Implementado | `SECURITY DEFINER` se uso unicamente para que las lineas se gestionen por operaciones controladas; las funciones validan rol, usan `search_path = ''` y no conceden EXECUTE a `anon` ni a `PUBLIC`. |
 | PED-08 | Baja | Fuera del alcance | No hay tabla de clientes independiente ni historial de clientes; el nombre y el telefono viven en el pedido. |
-| PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(pedido_items.precio)`. |
+| PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(precio × cantidad)` desde la migración `20261213000700`. |
 
 ### 26.5.3 Verificaciones ejecutadas (2026-12-13)
 
@@ -1013,6 +1013,41 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 2. Revisar y aplicar la migración `20261213000600` o el snippet en el proyecto remoto con autorización expresa.
 3. Volver a ejecutar `npx supabase db reset --local` en un entorno desechable para validar el arranque desde cero sin perder las cuentas locales actuales.
 4. Implementar la futura vista «Ver pedido» con su propia gestión de estados por línea.
+## 26.7 Cantidad por línea y orden del selector de productos (2026-12-13)
+
+### 26.7.1 Alcance implementado
+
+- Columna `public.pedido_items.cantidad INTEGER NOT NULL DEFAULT 1` con `CHECK (pedido_items_cantidad_check: cantidad >= 1)`. Los registros históricos se rellenan con `1`, por lo que sus importes no cambian.
+- Migración incremental `supabase/migrations/20261213000700_pedido_items_cantidad.sql` y snippet equivalente `supabase/snippets/20261213_pedido_items_cantidad.sql`. Ambos usan `BEGIN`/`COMMIT`, son idempotentes y no modifican identificadores, precios, medidas, fechas ni estados.
+- `pedido_items_payload(jsonb, boolean)` acepta `cantidad` opcional: si falta, la creación usa `1` y la edición conserva el valor actual. Si se envía, debe ser un número JSON entero entre `1` y `2147483647`; se rechazan `0`, negativos, decimales, texto y `null`.
+- `create_pedido_with_items` y `update_pedido_with_items` insertan y actualizan `cantidad` por línea. Cada línea repetida del mismo producto se guarda como un registro independiente; no hay `upsert` ni deduplicación por `producto_id`.
+- `list_pedidos` devuelve `total = SUM(precio × cantidad)`. La tabla `/pedidos` no cambió su diseño, columnas, filtros, búsqueda, paginación ni acciones: solo muestra el total recalculado.
+- Formulario: `cantidad` en Zod (entero entre 1 y el máximo de `INTEGER`), en React Hook Form como texto y en el payload como número. Campo `CANTIDAD` inmediatamente a la derecha de `Precio de la línea`, con `type="number"`, `min="1"`, `step="1"`; en móvil ambos campos permanecen en la misma fila.
+- Aviso de duplicados: mensaje pequeño en rojo junto al listado cuando hay dos líneas con el mismo `producto_id`. Es informativo, no bloquea el guardado, no incrementa cantidades y desaparece al eliminar las repeticiones.
+- Selector «Agregar producto al pedido»: se reutiliza el orden de `/productos` (catálogo de Empresas ordenado por `"order"`, luego la posición del producto en el listado y, dentro del grupo, el orden de las tallas). Los productos sin empresa quedan al final. No se añadieron consultas por producto ni se alteró la presentación del modal.
+
+### 26.7.2 Decisiones
+
+- El precio guardado sigue siendo el precio unitario de la línea; el subtotal no se persiste y se calcula como `precio × cantidad` en el formulario y en `list_pedidos`.
+- `cantidad` es una copia histórica de la línea, igual que el precio y las medidas. No se agregó una FK ni una restricción `UNIQUE (pedido_id, producto_id)`.
+- Los clientes antiguos que omitan `cantidad` siguen funcionando: las altas usan `1` y las líneas existentes conservan su cantidad al editarse.
+- No se modificaron RLS, privilegios, autenticación, secuencias ni el catálogo de Productos.
+
+### 26.7.3 Verificaciones
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (JS 1.002,24 kB, gzip 273,99 kB; CSS 41,52 kB, gzip 7,81 kB) |
+| `npm run test:db` | **513/513 PASS** (10 archivos); `10_pedidos.test.sql`: 185 aserciones |
+| `npm run test:pedidos:local` | **72/72 PASS** (incluye cantidad inicial, líneas repetidas, edición y totales) |
+| `npx supabase migration up` | Aplicó `20261213000700` en local |
+| Snippet manual | Ejecutado **dos veces** contra el stack local con `ON_ERROR_STOP=1`: OK e idempotente |
+| Revisión visual | Pendiente de captura autenticada en 1440/768/390 px |
+| Operaciones remotas | **Ninguna** |
+
+
 
 ## 26. Historial de auditorías y cambios
 
