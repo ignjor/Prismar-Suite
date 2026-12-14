@@ -15,7 +15,7 @@ type PagoDeleteModalProps = {
 
 /**
  * Confirmación de eliminación de un pago. Si el pago ya existe en la base de
- * datos se anulará lógicamente al guardar el pedido; si aún es un borrador
+ * datos se eliminará físicamente al guardar el pedido; si aún es un borrador
  * local, solo se quita del estado del formulario.
  */
 export function PagoDeleteModal({ pago, onClose, onConfirm }: PagoDeleteModalProps) {
@@ -51,7 +51,7 @@ export function PagoDeleteModal({ pago, onClose, onConfirm }: PagoDeleteModalPro
           <span>
             {esNuevo
               ? 'El pago aún no ha sido guardado: se quitará de este pedido.'
-              : 'El pago se conservará en el historial como anulado. El cambio se guardará al pulsar «Guardar pedido».'}
+              : 'El pago se eliminará definitivamente al pulsar «Guardar pedido».'}
           </span>
         </div>
       </div>

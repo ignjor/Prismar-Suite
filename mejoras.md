@@ -1120,4 +1120,112 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 3. Al corregir, indicar fecha, archivo y prueba que lo demuestra; no marcar como resuelto solo por haber editado el archivo.
 4. Mantener `README.md` coherente con el estado real de despliegue y de verificación remota.
 
+## 27. Auditoría técnica integral 2026-12-14 (Cuentas Bancarias, Pagos, impresión térmica y verificación local)
+
+### 27.1 Metadatos
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-14 |
+| Rama / commit | `development` · `37d1262` (seguimiento de `origin/development`); árbol limpio |
+| `main` | `848e82e` (2026-12-11), **30 commits por detrás**; sin `.github/workflows/` ni `wrangler.jsonc` |
+| Alcance | Código, migraciones, snippets, Edge Function, pruebas, dependencias, bundle, PostgreSQL local (solo lectura), documentación |
+| Remoto | **No verificado**; sin operaciones en Supabase ni Cloudflare |
+| Informe | [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) (nuevo) |
+| Archivos funcionales modificados | **Ninguno** |
+
+### 27.2 Resumen
+
+- **0 hallazgos críticos, 0 altos nuevos.** 13 hallazgos nuevos: 10 de prioridad baja y 3 informativos.
+- Se actualizan evidencias de SEC-07 (confirmado HTTP 200 anónimo) y SEC-08 (28 funciones de trigger adicionales con EXECUTE para `authenticated`), y se actualizan cifras/estado de ARCH-04, ARCH-05, ARCH-07, PROD-01, PROD-05, PED-03, UX-06, EVO-02, DB-11, CI-07.
+- Verificación local completa y en verde: lint, `tsc -b`, build, `npm audit` (0), 684/684 pgTAP, 41/41 `admin-users`, 42/42 catálogos, 37/37 Productos, 72/72 Pedidos, 54/54 Cuentas y Pagos.
+- SQL local: 34 políticas RLS sin `USING(true)`, 10 tablas con RLS, `anon` sin privilegios de tabla, 33 triggers, 34 índices, 3 funciones con `PUBLIC`/`anon`, 28 triggers con `authenticated`.
+- Bundle: JS 1.069,61 kB (gzip 294,89 kB) y CSS 47,82 kB (gzip 8,70 kB), chunk único; sin secretos.
+
+### 27.3 Nuevos hallazgos
+
+#### Seguridad, base de datos y validación
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación | Validación |
+|---|---|---|---|---|---|---|---|
+| SEC-12 | Informativa | Confirmado; no explotable hoy | El trigger `guard_pedido_items_entregado` permite `DELETE` de líneas si el GUC de sesión `prismar.autoriza_borrado_pedido = 'on'`; `delete_pedido` lo activa antes de borrar el pedido | `20261213000500_create_pedidos_secure.sql` (`guard_pedido_items_entregado`, `delete_pedido`); `authenticated` solo tiene `SELECT` en `pedido_items` y PostgREST no expone `set_config` | Nulo con los privilegios actuales; fragilidad si se concede `DELETE` en el futuro | Documentar el GUC; si se concede `DELETE`, usar una comprobación más fuerte | Como admin/manager, `DELETE` directo en `pedido_items` de pedido entregado → `42501` |
+| DB-12 | Baja (P2 de eficiencia) | Confirmado | Los constraint triggers diferidos de Pedidos son `FOR EACH ROW` y re-ejecutan agregados completos (`pedidos_integridad`, `pedido_items_integridad`, `pagos_integridad`, `pedido_items_pagos_integridad`); `touch_pedido_from_item` actualiza `pedidos.updated_at` por línea y encola `pedidos_integridad` | `20261213000500_...sql`, `20261214000000_...sql`; `pg_trigger` (`tgdeferrable=t`, `tginitdeferred=t`, `FOR EACH ROW`) | Trabajo potencial O(N²) al guardar pedidos con muchas líneas (máx. 200); despreciable en pedidos típicos | Medir con 100–200 líneas; si es relevante, triggers por sentencia con tablas de transición o comprobación única por pedido | Medición local y suite Pedidos/Pagos en verde |
+| DB-13 | Baja | Confirmado | Comentario de la migración de Pedidos afirma que Manager conserva DELETE sobre `pedido_items`, pero el privilegio está revocado (`authenticated: SELECT`) | `20261213000500_create_pedidos_secure.sql` sección «RLS y privilegios»; `information_schema.role_table_grants` | Inconsistencia documental que puede inducir a error | Corregir el comentario (sin alterar privilegios) | Revisión documental; privilegios sin cambios |
+| DB-14 | Informativa | Confirmado | `pagos.created_by/updated_by` usan `ON DELETE SET NULL`; al eliminar la cuenta de usuario se pierde la atribución. Al eliminar físicamente un pago tampoco se conserva rastro de su autor | `20261214000000_create_cuentas_bancarias_pagos.sql`, `20261214000100_eliminar_anulacion_pagos.sql`; `PRODUCT.md` §10 | Se conserva el pago pero no quién lo operó | Snapshot textual del autor o auditoría inmutable (SEC-05) | Eliminar usuario de prueba con pagos y comprobar historial |
+| VAL-07 | Baja | Confirmado en DB local | `producto_variantes_payload` no exige `jsonb_typeof = 'number'` para `stock`/`precio`; la cadena JSON `"5"`/`"1000"` se acepta tras el cast; los decimales sí se rechazan (`22P02`) | `20261213000300_create_productos_secure.sql` (`(v_item ->> 'stock')::integer`, `(v_item ->> 'precio')::numeric`); prueba en PostgreSQL local | Solo alcanzable por RPC directa; sin efecto práctico en la UI | Exigir tipo número (o null en stock) antes del cast y añadir aserción pgTAP | RPC con `precio: "1000"` → `22023` |
+
+#### Eficiencia, funcionamiento y mantenibilidad
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación | Validación |
+|---|---|---|---|---|---|---|---|
+| PERF-07 | Baja (P2) | Confirmado | `invalidateQueries(pedidosKeys.all(userId))` al guardar una edición refetchea el listado, el detalle (2 consultas) y los pagos del modal que se está cerrando | `src/features/pedidos/use-pedidos.ts`, `PedidosPage.tsx` (`handleSave`), `PedidoFormModal.tsx` (`usePedidoDetalleQuery`, `usePagosPedidoQuery`) | 3 lecturas evitables por edición guardada | Invalidar solo `list` (y `resumen` si se usa) o cerrar el modal antes de invalidar | Panel de red al guardar edición: 5 → 2 solicitudes |
+| PERF-08 | Baja (P2) | Confirmado | El modal de pedido descarga productos, variantes, tallas, tipos, empresas y cuentas al montar, aunque no se abra el selector | `src/features/pedidos/PedidoFormModal.tsx` (`PedidoFormContent`: 5 hooks activos; productos = 2 lecturas) | 6 solicitudes iniciales (9 al editar) evitables en parte | Habilitar productos/tallas/tipos solo al abrir el selector; mantener empresas y cuentas | Abrir «Nuevo pedido» sin selector → solo 2 solicitudes |
+| PERF-09 | Baja (P3) | Confirmado | `retry: 1` global reintenta errores deterministas de cliente porque las APIs pierden el código del error (VAL-06) | `src/lib/query-client.ts`; APIs de módulos | 1 solicitud duplicada por error determinista | `retry` selectivo solo para red/5xx tras conservar códigos | Forzar 403/42501 sin segunda solicitud |
+| PED-10 | Baja (P3) | Confirmado | Contadores de categorías retirados de `/pedidos`; `pedidos_resumen`, `fetchPedidosResumen` y `usePedidosResumenQuery` sin uso; README/PRODUCT afirman lo contrario | `PedidosPage.tsx` (select sin contadores); `use-pedidos.ts`; `pedidos-api.ts`; búsqueda sin referencias activas | Código/RPC muertos y documentación incorrecta; sin consumo actual | Decidir si se usan o se retiran; corregir README §3 y PRODUCT.md §11 | Sin referencias muertas o contadores visibles y probados |
+| PED-11 | Informativa | Confirmado; decisión pendiente | No se pueden registrar pagos nuevos en pedidos ya entregados (`update_pedido_with_items` los rechaza y la UI oculta Pagos) | `20261214000000_...sql`; `PedidoFormModal.tsx` (`readOnly`); `PRODUCT.md` §6 | Limitación operativa: obliga a cobrar antes de entregar o no marcar entrega | Definir la regla con el negocio; si se permite, RPC acotada solo de pagos | Caso pedido entregado + pago posterior |
+| PED-12 | Baja | Confirmado | El ticket usa `pedido.total` del listado (caché hasta 60 s) y las líneas del detalle (consulta fresca) | `PedidoImpresionModal.tsx` (`total: pedido.total`, `items: detalleQuery.data.items`) | Total impreso puede no coincidir con las líneas si hubo cambios recientes | Calcular el total desde el detalle o refrescar ambos | Editar en otra sesión y abrir impresión antes de expirar caché |
+| UX-08 | Baja | Confirmado | `hoy` se memoiza una sola vez en `PedidosPage`; tras medianoche la clasificación y etiquetas quedan desfasadas hasta recargar | `PedidosPage.tsx` (`useMemo(() => getSantiagoToday(), [])`) | Clasificación/etiquetas incorrectas el día siguiente | Recalcular al recuperar foco/visibilidad o al cambiar de día | Simular cambio de día y verificar recálculo |
+| ARCH-16 | Baja | Confirmado | `.gitignore` ignora `vite-env.d.ts`; `src/vite-env.d.ts` no está versionado | `.gitignore:26`; `git check-ignore -v src/vite-env.d.ts`; `git ls-files src/vite-env.d.ts` vacío | Se pierde el tipado de `VITE_SUPABASE_*` en un clon nuevo | Quitar la regla del `.gitignore` y versionar el archivo (o moverlo a `src/types/env.d.ts`) | `git ls-files` lista el archivo; `tsc -b` pasa |
+
+### 27.4 Actualizaciones de evidencia y estado
+
+| ID | Cambio | Evidencia |
+|---|---|---|
+| SEC-07 | Evidencia ampliada: `anon` puede invocar `tipo_prenda_medidas_canonical` vía PostgREST (HTTP 200, `true`) | Prueba HTTP local con clave anónima; `pg_proc.proacl` con `anon=X` |
+| SEC-08 | Alcance ampliado: 28 funciones de trigger adicionales tienen EXECUTE para `authenticated` por privilegios por defecto de Supabase (total 31 con tipo trigger ejecutables por `authenticated`; 3 con `PUBLIC`/`anon`) | `pg_proc` local; las funciones trigger no son invocables directamente |
+| ARCH-05 / PED-03 / PROD-06 | Cifras actualizadas: bundle 1.069,61 kB (gzip 294,89 kB), CSS 47,82 kB (gzip 8,70 kB), 3.519 módulos, chunk único | `npm run build` 2026-12-14 |
+| ARCH-04 | `public/icons.svg` (5,0 kB) sigue copiándose a `dist/`; assets sin uso confirmados | `dist/` tras build |
+| UX-06 | Solo `/dashboard` es placeholder; Pedidos y Cuentas están implementados | `App.tsx`, `PedidosPage.tsx`, `CuentasBancariasPage.tsx` |
+| PROD-01 / DB-11 | El alcance se amplía a `cuentas_bancarias`: `authenticated` conserva CRUD y RLS es el control efectivo | `role_table_grants`, `pg_policies` |
+| PROD-05 | `fetchProductos` (productos + todas las variantes) también alimenta el selector del modal de Pedidos | `PedidoFormModal.tsx`, `productos-api.ts` |
+| EVO-02 | Pedidos refuerza el modelo con FKs; los catálogos siguen sin FK inversa ni hacia Pedidos (copias históricas por diseño) | Migración de Pedidos y Cuentas/Pagos |
+| CI-01 | Sigue confirmado: no existe script `typecheck` | `package.json`; `npm run typecheck --if-present` sale con 0 sin ejecutar nada |
+| CI-07 | `main` (`848e82e`) está 30 commits por detrás (antes 15); sigue sin workflow ni `wrangler.jsonc` | `git rev-list --left-right --count main...development` → `0 30`; `git ls-tree main` |
+
+### 27.5 Verificaciones ejecutadas (2026-12-14, solo local)
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (3.519 módulos; JS 1.069,61 kB / gzip 294,89 kB; CSS 47,82 kB / gzip 8,70 kB; sin sourcemaps) |
+| `npm audit` / `npm audit --omit=dev` | 0 vulnerabilidades (399 dependencias) |
+| `npm ls --depth=0` | OK; 2 paquetes `extraneous` (`@emnapi/runtime`, `@img/sharp-wasm32`) |
+| `npm outdated` | 8 paquetes; 2 major (`qrcode-generator` 1.5.2→2.0.4, `typescript` 6.0.3→7.0.2) |
+| `npm run test:db` | **684/684 PASS** (11 archivos) |
+| `npm run test:functions:local` | **41/41 PASS** |
+| `npm run test:catalogs:local` | **42/42 PASS** |
+| `npm run test:productos:local` | **37/37 PASS** |
+| `npm run test:pedidos:local` | **72/72 PASS** |
+| `npm run test:cuentas-pagos:local` | **54/54 PASS** |
+| PostgreSQL local (solo lectura) | 34 políticas RLS sin `USING(true)`; RLS en 10 tablas sin FORCE; `anon` sin privilegios; `authenticated` solo SELECT en `users`, `pedidos`, `pedido_items`, `pagos`; 33 triggers; 34 índices; 3 funciones con `PUBLIC`/`anon`; 28 triggers con `authenticated` |
+| HTTP local anónimo | `POST /rest/v1/rpc/tipo_prenda_medidas_canonical` → 200 (`true`); `enforce_last_admin` → PGRST202 |
+| Bundle / árbol | Sin `service_role`, `SUPABASE_SECRET` ni JWT; `sb_secret_` solo como literal; `git grep` en HEAD sin secretos; `.env` ignorado y nunca versionado |
+| Comparación migración vs snippet de Cuentas/Pagos | 79 objetos/grants coincidentes, sin divergencia funcional |
+| Prueba física de impresión / visual autenticada / remoto | **No ejecutadas** |
+
+### 27.6 Pruebas pendientes
+
+1. Verificar en modo lectura y aplicar con autorización lo pendiente en Supabase remoto; redesplegar `admin-users` y validar los tres roles.
+2. Tras desplegar: `curl -I` para cabeceras, recarga de ruta interna, login y flujo de pagos.
+3. Prueba física de la MPT-II (Windows Web Serial y Android Web Bluetooth).
+4. Prueba visual/E2E con sesión real de los tres roles, incluidos los modales de pagos.
+5. Medir el efecto de PERF-07/PERF-08 en el panel de red y de DB-12 con pedidos grandes antes de optimizar.
+
+### 27.7 Registro
+
+| Fecha | Revisión | Base revisada | Alcance | Resultado |
+|---|---|---|---|---|
+| 2026-12-14 | Auditoría 4 · Integral (Cuentas, Pagos, impresión y verificación local) | `37d1262` (`development`) | Código, SQL local, bundle, dependencias, pruebas, infraestructura | **13 hallazgos nuevos** (10 bajas, 3 informativas); 0 críticos/altos nuevos; SEC-07/SEC-08 actualizados |
+
+## 28. Corrección del modelo de pagos 2026-12-14 (eliminación física y transaccional)
+
+- Se eliminó por completo el mecanismo de anulación lógica de pagos: se retiraron las columnas `anulado`, `anulado_at` y `anulado_by`, la restricción `pagos_anulado_check`, la FK `pagos_anulado_by_fkey`, el índice parcial `pagos_activos_pedido_idx`, el trigger `pagos_prevent_delete` y la función `prevent_pagos_delete`. `guard_pagos_update` ahora solo protege la identidad del pago (pedido e identificador).
+- El esquema definitivo vive en `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`. La migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql` y el snippet equivalente `supabase/snippets/20261214_eliminar_anulacion_pagos.sql` eliminan físicamente los pagos antiguos con `anulado = true` y conservan los demás. En la base local se eliminaron 2 pagos anulados y se conservaron 2.
+- `update_pedido_with_items` recibe `p_pagos_eliminar_ids uuid[]` (noveno parámetro, por defecto `'{}'`), valida existencia, pertenencia al pedido, duplicados y solapamiento con `update`, y ejecuta el `DELETE` físico dentro de la misma transacción que actualiza pedido y líneas. Se retiró la firma de 8 argumentos y la operación `anular` de `pagos_payload`.
+- `public.pagos` mantiene `pedido_id → pedidos.id` y `cuenta_bancaria_id → cuentas_bancarias.id` con `ON DELETE RESTRICT`. `authenticated` conserva solo `SELECT` sobre `pagos`; el `DELETE` directo devuelve `42501`.
+- Frontend, tipos (`src/types/database.ts`), API y estado local del modal se actualizaron: «Eliminar pago» marca el UUID en `pagosEliminarIds`, lo quita del panel y del total abonado; «Guardar pedido» envía la RPC transaccional; «Cancelar» descarta toda eliminación pendiente. La interfaz visual no cambió.
+- Documentación actualizada: `README.md` y `PRODUCT.md`. `AUDITORIA_TECNICA.md` conserva las referencias históricas de la auditoría anterior y no se modificó.
+- Verificación local: 706/706 pgTAP, 62/62 Cuentas y Pagos, 72/72 Pedidos, 37/37 Productos, 42/42 catálogos, 41/41 `admin-users`, lint, `tsc -b` y build correctos. Snippet nuevo ejecutado tres veces con `ON_ERROR_STOP=1`; snippet de instalación ejecutado en local sin errores. **Nada aplicado en remoto.**
+
 *Fin del documento.*

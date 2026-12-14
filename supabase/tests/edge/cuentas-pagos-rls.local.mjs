@@ -1,6 +1,6 @@
 // Pruebas de integración LOCALES de Cuentas Bancarias y Pagos de Pedidos
 // (RLS por rol, normalización, orden, protecciones de EFECTIVO, reglas
-// financieras, anulación lógica y transacciones conjuntas con Pedidos).
+// financieras, eliminación física de pagos y transacciones conjuntas con Pedidos).
 // Requiere: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 // Solo acepta 127.0.0.1:54321, localhost o ::1. No imprime tokens ni contraseñas.
 // Los pedidos y cuentas con pagos persistidos no pueden eliminarse por diseño
@@ -317,6 +317,10 @@ async function main() {
   const cuentasIniciales = await listarCuentas()
   const cuentasRows = Array.isArray(cuentasIniciales.json) ? cuentasIniciales.json : []
   const efectivo = cuentasRows.find((row) => row.es_efectivo) ?? null
+  const maxOrderInicial = cuentasRows.reduce(
+    (maximo, row) => Math.max(maximo, Number(row.order)),
+    0,
+  )
 
   check(
     'Existe la cuenta EFECTIVO con sus datos bancarios en NULL y activa',
@@ -355,7 +359,7 @@ async function main() {
       cuentaA?.correo === 'tesoreria@prismar.test' &&
       cuentaA?.activo === true &&
       cuentaA?.es_efectivo === false &&
-      Number(cuentaA?.order) === Number(efectivo?.order ?? 0) + 1,
+      Number(cuentaA?.order) === maxOrderInicial + 1,
     errorDetail(cuentaACreated),
   )
 
@@ -681,11 +685,21 @@ async function main() {
     monto,
     fecha_pago: fecha,
   })
-  const listarPagos = (pedidoId, token = adminToken, soloActivos = false) =>
+  const listarPagos = (pedidoId, token = adminToken) =>
     request(
-      `/rest/v1/pagos?pedido_id=eq.${pedidoId}${soloActivos ? '&anulado=eq.false' : ''}&select=id,cuenta_bancaria_id,monto,fecha_pago,anulado,anulado_at,anulado_by,created_by,updated_by&order=created_at.asc`,
+      `/rest/v1/pagos?pedido_id=eq.${pedidoId}&select=id,cuenta_bancaria_id,monto,fecha_pago,created_by,updated_by&order=created_at.asc`,
       { token },
     )
+
+  const columnasAnulado = await request(
+    '/rest/v1/pagos?select=anulado,anulado_at,anulado_by&limit=1',
+    { token: adminToken },
+  )
+  check(
+    'Las columnas de anulación ya no existen en public.pagos (42703)',
+    columnasAnulado.status === 400 && columnasAnulado.json?.code === '42703',
+    errorDetail(columnasAnulado),
+  )
 
   const crearPedido1 = await rpc(
     'create_pedido_with_items',
@@ -715,7 +729,7 @@ async function main() {
       pagoInicial?.fecha_pago === '2026-12-10' &&
       pagoInicial?.cuenta_bancaria_id === cuentaA?.id &&
       pagoInicial?.created_by === adminId &&
-      pagoInicial?.anulado === false,
+      !('anulado' in (pagoInicial ?? {})),
     errorDetail(crearPedido1),
   )
 
@@ -726,7 +740,7 @@ async function main() {
     : { json: [] }
   const item1 = (items1Get.json ?? [])[0] ?? null
 
-  const actualizarPedido1 = (pagosOps, item = item1) =>
+  const actualizarPedido1 = (pagosOps, item = item1, pagosEliminarIds = []) =>
     rpc(
       'update_pedido_with_items',
       {
@@ -738,6 +752,7 @@ async function main() {
         p_entregado: false,
         p_items: [{ id: item?.id, precio: Number(item?.precio), cantidad: Number(item?.cantidad) }],
         p_pagos: pagosOps,
+        p_pagos_eliminar_ids: pagosEliminarIds,
       },
       adminToken,
     )
@@ -745,12 +760,12 @@ async function main() {
   const agregarEfectivo = await actualizarPedido1([
     pagoInsert(efectivo?.id, 15000, '2026-12-11'),
   ])
-  const pagosConDos = await listarPagos(pedido1Id, adminToken, true)
+  const pagosConDos = await listarPagos(pedido1Id)
   const filasConDos = pagosConDos.json ?? []
   const sumaDos = filasConDos.reduce((total, row) => total + Number(row.monto), 0)
 
   check(
-    'Un pedido admite varios pagos activos con cuentas distintas, incluida EFECTIVO',
+    'Un pedido admite varios pagos registrados con cuentas distintas, incluida EFECTIVO',
     [200, 204].includes(agregarEfectivo.status) &&
       filasConDos.length === 2 &&
       sumaDos === 35000 &&
@@ -759,7 +774,7 @@ async function main() {
   )
 
   const sobrepago = await actualizarPedido1([pagoInsert(efectivo?.id, 70000, '2026-12-12')])
-  const pagosTrasSobrepago = await listarPagos(pedido1Id, adminToken, true)
+  const pagosTrasSobrepago = await listarPagos(pedido1Id)
   const sumaTrasSobrepago = (pagosTrasSobrepago.json ?? []).reduce(
     (total, row) => total + Number(row.monto),
     0,
@@ -774,9 +789,9 @@ async function main() {
   )
 
   const omitirPagos = await actualizarPedido1([])
-  const pagosTrasOmitir = await listarPagos(pedido1Id, adminToken, true)
+  const pagosTrasOmitir = await listarPagos(pedido1Id)
   check(
-    'Los pagos omitidos en el payload de edición no se anulan',
+    'Los pagos omitidos en el payload de edición no se modifican ni eliminan',
     [200, 204].includes(omitirPagos.status) && (pagosTrasOmitir.json ?? []).length === 2,
     errorDetail(omitirPagos),
   )
@@ -821,7 +836,8 @@ async function main() {
   const pedido2Id = typeof crearPagoCompleto.json === 'string' ? crearPagoCompleto.json : null
   if (pedido2Id) createdPedidos.push(pedido2Id)
 
-  const pagosPedido2 = pedido2Id ? await listarPagos(pedido2Id, adminToken, true) : { json: [] }
+  const pagosPedido2 = pedido2Id ? await listarPagos(pedido2Id) : { json: [] }
+  const pagoPedido2 = (pagosPedido2.json ?? [])[0] ?? null
   const sumaPedido2 = (pagosPedido2.json ?? []).reduce(
     (total, row) => total + Number(row.monto),
     0,
@@ -928,32 +944,71 @@ async function main() {
     errorDetail(editarPago),
   )
 
-  const anularPago = pagoEfectivo
-    ? await actualizarPedido1([{ op: 'anular', id: pagoEfectivo.id }])
+  const eliminarPago = pagoEfectivo
+    ? await actualizarPedido1([], item1, [pagoEfectivo.id])
     : { status: 0, json: null, text: '' }
-  const pagosTrasAnular = await listarPagos(pedido1Id)
-  const filasTrasAnular = pagosTrasAnular.json ?? []
-  const anulado = filasTrasAnular.find((row) => row.id === pagoEfectivo?.id) ?? null
-  const activosTrasAnular = await listarPagos(pedido1Id, adminToken, true)
-  const filasActivas = activosTrasAnular.json ?? []
-  const sumaActiva = filasActivas.reduce((total, row) => total + Number(row.monto), 0)
+  const pagosTrasEliminar = await listarPagos(pedido1Id)
+  const filasTrasEliminar = pagosTrasEliminar.json ?? []
+  const pagoEliminadoRestante =
+    filasTrasEliminar.find((row) => row.id === pagoEfectivo?.id) ?? null
+  const sumaTrasEliminar = filasTrasEliminar.reduce(
+    (total, row) => total + Number(row.monto),
+    0,
+  )
 
   check(
-    'Eliminar un pago persistido lo anula lógicamente y lo excluye del total abonado',
-    [200, 204].includes(anularPago.status) &&
-      filasTrasAnular.length === 2 &&
-      anulado?.anulado === true &&
-      Boolean(anulado?.anulado_at) &&
-      anulado?.anulado_by === adminId &&
-      filasActivas.length === 1 &&
-      sumaActiva === 25000,
-    errorDetail(anularPago),
+    'Eliminar un pago persistido lo borra físicamente al guardar el pedido y lo excluye del total abonado',
+    [200, 204].includes(eliminarPago.status) &&
+      filasTrasEliminar.length === 1 &&
+      !pagoEliminadoRestante &&
+      sumaTrasEliminar === 25000,
+    errorDetail(eliminarPago),
+  )
+
+  const eliminarPagoAjeno = pagoPedido2
+    ? await actualizarPedido1([], item1, [pagoPedido2.id])
+    : { status: 0, json: null, text: '' }
+  const pagosPedido2TrasIntento = pedido2Id
+    ? await listarPagos(pedido2Id)
+    : { json: [] }
+  check(
+    'No se puede eliminar un pago de otro pedido (22023) y el pago permanece',
+    isRejected(eliminarPagoAjeno, '22023') &&
+      (pagosPedido2TrasIntento.json ?? []).length === 1,
+    errorDetail(eliminarPagoAjeno),
+  )
+
+  const eliminarPagoDuplicado = pagoRut
+    ? await actualizarPedido1([], item1, [pagoRut.id, pagoRut.id])
+    : { status: 0, json: null, text: '' }
+  const pagosTrasDuplicado = await listarPagos(pedido1Id)
+  check(
+    'No se admiten UUID repetidos en la lista de eliminación (22023)',
+    isRejected(eliminarPagoDuplicado, '22023') &&
+      (pagosTrasDuplicado.json ?? []).length === 1,
+    errorDetail(eliminarPagoDuplicado),
+  )
+
+  const eliminarConSobrepago = pagoRut
+    ? await actualizarPedido1(
+        [pagoInsert(efectivo?.id, 999999, '2026-12-12')],
+        item1,
+        [pagoRut.id],
+      )
+    : { status: 0, json: null, text: '' }
+  const pagosTrasRollback = await listarPagos(pedido1Id)
+  check(
+    'Si falla la inserción, la eliminación del pago se revierte (23514)',
+    isRejected(eliminarConSobrepago, '23514') &&
+      (pagosTrasRollback.json ?? []).length === 1 &&
+      Number((pagosTrasRollback.json ?? [])[0]?.monto) === 25000,
+    errorDetail(eliminarConSobrepago),
   )
 
   const escribirPagoDirecto = await request(`/rest/v1/pagos?id=eq.${pagoRut?.id}`, {
     method: 'PATCH',
     token: adminToken,
-    body: { anulado: true },
+    body: { monto: 1 },
   })
   check(
     'authenticated no puede actualizar pagos directamente (42501)',
@@ -979,7 +1034,7 @@ async function main() {
     adminToken,
   )
   check(
-    'Un pedido con pagos históricos no puede eliminarse (23503)',
+    'Un pedido con pagos registrados no puede eliminarse (23503)',
     isRejected(eliminarPedidoConPagos, '23503'),
     errorDetail(eliminarPedidoConPagos),
   )
@@ -989,7 +1044,7 @@ async function main() {
     { method: 'DELETE', token: adminToken },
   )
   check(
-    'Una cuenta con pagos históricos no puede eliminarse (23503)',
+    'Una cuenta con pagos registrados no puede eliminarse (23503)',
     isConflict(eliminarCuentaConPagos, '23503'),
     errorDetail(eliminarCuentaConPagos),
   )
@@ -1026,7 +1081,123 @@ async function main() {
     errorDetail(totalInferior),
   )
 
-  // Manager: registrar y anular pagos ----------------------------------------
+  // Cuenta y pedido quedan libres tras eliminar físicamente su pago ----------
+
+  const CUENTA_FISICA = `cuenta fisica ${SUFFIX}`
+  const cuentaFisicaCreated = await request('/rest/v1/cuentas_bancarias', {
+    method: 'POST',
+    token: adminToken,
+    prefer: 'return=representation',
+    body: {
+      nombre: CUENTA_FISICA,
+      banco: 'Banco BICE',
+      tipo_cuenta: 'Cuenta de Ahorro',
+      numero_cuenta: '777',
+      rut_titular: '9.999.999-9',
+      nombre_titular: 'Temporal Fisica',
+    },
+  })
+  const cuentaFisica = Array.isArray(cuentaFisicaCreated.json)
+    ? cuentaFisicaCreated.json[0]
+    : null
+  if (cuentaFisica?.id) createdCuentas.push(cuentaFisica.id)
+
+  const crearPedidoFisico = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: `Cliente fisico ${SUFFIX}`,
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: addDays(fechaHoy, 4),
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: itemPayload(10000, 1),
+      p_pagos: [pagoInsert(cuentaFisica?.id, 5000, '2026-12-10')],
+    },
+    adminToken,
+  )
+  const pedidoFisicoId = typeof crearPedidoFisico.json === 'string' ? crearPedidoFisico.json : null
+  if (pedidoFisicoId) createdPedidos.push(pedidoFisicoId)
+
+  const pagosFisicos = pedidoFisicoId ? await listarPagos(pedidoFisicoId) : { json: [] }
+  const pagoFisico = (pagosFisicos.json ?? [])[0] ?? null
+  const itemsFisicos = pedidoFisicoId
+    ? await request(
+        `/rest/v1/pedido_items?pedido_id=eq.${pedidoFisicoId}&select=id,precio,cantidad`,
+        { token: adminToken },
+      )
+    : { json: [] }
+  const itemFisico = (itemsFisicos.json ?? [])[0] ?? null
+
+  const eliminarPagoFisico = pagoFisico
+    ? await rpc(
+        'update_pedido_with_items',
+        {
+          p_pedido_id: pedidoFisicoId,
+          p_nombre_cliente: `Cliente fisico ${SUFFIX}`,
+          p_telefono_cliente: TELEFONO,
+          p_fecha_entrega: addDays(fechaHoy, 4),
+          p_empresa_id: null,
+          p_entregado: false,
+          p_items: [
+            {
+              id: itemFisico?.id,
+              precio: Number(itemFisico?.precio),
+              cantidad: Number(itemFisico?.cantidad),
+            },
+          ],
+          p_pagos: [],
+          p_pagos_eliminar_ids: [pagoFisico.id],
+        },
+        adminToken,
+      )
+    : { status: 0, json: null, text: '' }
+
+  const pagosFisicosTrasEliminar = pedidoFisicoId
+    ? await listarPagos(pedidoFisicoId)
+    : { json: [] }
+  check(
+    'Guardar el pedido elimina físicamente el pago del pedido nuevo',
+    Boolean(pagoFisico?.id) &&
+      [200, 204].includes(eliminarPagoFisico.status) &&
+      (pagosFisicosTrasEliminar.json ?? []).length === 0,
+    errorDetail(eliminarPagoFisico),
+  )
+
+  const conPagosTrasFisico = await rpc('cuentas_bancarias_con_pagos', {}, adminToken)
+  check(
+    'La cuenta deja de aparecer en cuentas_bancarias_con_pagos al no tener pagos reales',
+    cuentaFisica?.id != null &&
+      !(conPagosTrasFisico.json ?? []).some(
+        (row) => row.cuenta_bancaria_id === cuentaFisica.id,
+      ),
+    errorDetail(conPagosTrasFisico),
+  )
+
+  const eliminarCuentaFisica = cuentaFisica?.id
+    ? await deleteRow('cuentas_bancarias', cuentaFisica.id)
+    : { status: 0, json: null, text: '' }
+  const cuentasTrasFisica = await listarCuentas()
+  check(
+    'Una cuenta sin pagos reales puede eliminarse tras eliminar su pago',
+    [200, 204].includes(eliminarCuentaFisica.status) &&
+      !(cuentasTrasFisica.json ?? []).some((row) => row.id === cuentaFisica?.id),
+    errorDetail(eliminarCuentaFisica),
+  )
+
+  const eliminarPedidoFisico = pedidoFisicoId
+    ? await rpc('delete_pedido', { p_pedido_id: pedidoFisicoId }, adminToken)
+    : { status: 0, json: null, text: '' }
+  const pedidoFisicoRestante = pedidoFisicoId
+    ? await request(`/rest/v1/pedidos?id=eq.${pedidoFisicoId}&select=id`, { token: adminToken })
+    : { json: [] }
+  check(
+    'Un pedido sin pagos puede eliminarse tras eliminar físicamente sus pagos',
+    [200, 204].includes(eliminarPedidoFisico.status) &&
+      (pedidoFisicoRestante.json ?? []).length === 0,
+    errorDetail(eliminarPedidoFisico),
+  )
+
+  // Manager: registrar y eliminar pagos --------------------------------------
 
   const crearManager = await rpc(
     'create_pedido_with_items',
@@ -1064,7 +1235,7 @@ async function main() {
     : { json: [] }
   const itemManager = (itemsManager.json ?? [])[0] ?? null
 
-  const anularManager = pagoManager
+  const eliminarManager = pagoManager
     ? await rpc(
         'update_pedido_with_items',
         {
@@ -1081,7 +1252,8 @@ async function main() {
               cantidad: Number(itemManager?.cantidad),
             },
           ],
-          p_pagos: [{ op: 'anular', id: pagoManager.id }],
+          p_pagos: [],
+          p_pagos_eliminar_ids: [pagoManager.id],
         },
         managerToken,
       )
@@ -1089,14 +1261,12 @@ async function main() {
   const pagosManagerFinal = pedidoManagerId
     ? await listarPagos(pedidoManagerId, adminToken)
     : { json: [] }
-  const pagoManagerFinal = (pagosManagerFinal.json ?? [])[0] ?? null
 
   check(
-    'Manager puede anular un pago al editar el pedido',
-    [200, 204].includes(anularManager.status) &&
-      pagoManagerFinal?.anulado === true &&
-      pagoManagerFinal?.anulado_by === managerId,
-    errorDetail(anularManager),
+    'Manager puede eliminar físicamente un pago al editar el pedido',
+    [200, 204].includes(eliminarManager.status) &&
+      (pagosManagerFinal.json ?? []).length === 0,
+    errorDetail(eliminarManager),
   )
 
   // User y anónimo sobre pagos -----------------------------------------------

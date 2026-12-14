@@ -375,9 +375,6 @@ export type Database = {
           monto: number
           /** Fecha calendario YYYY-MM-DD. */
           fecha_pago: string
-          anulado: boolean
-          anulado_at: string | null
-          anulado_by: string | null
           created_by: string | null
           updated_by: string | null
           created_at: string
@@ -390,9 +387,6 @@ export type Database = {
           cuenta_bancaria_id: string
           monto: number
           fecha_pago?: string
-          anulado?: boolean
-          anulado_at?: string | null
-          anulado_by?: string | null
           created_by?: string | null
           updated_by?: string | null
           created_at?: string
@@ -403,9 +397,6 @@ export type Database = {
           cuenta_bancaria_id?: string
           monto?: number
           fecha_pago?: string
-          anulado?: boolean
-          anulado_at?: string | null
-          anulado_by?: string | null
           updated_by?: string | null
         }
 
@@ -503,8 +494,10 @@ export type Database = {
           p_entregado: boolean
           /** Array de líneas existentes (id) o nuevas (producto_id + variante_id), con cantidad opcional. */
           p_items: Json
-          /** Array de operaciones insert/update/anular; los pagos omitidos no cambian. */
+          /** Array de operaciones insert/update; los pagos omitidos no cambian. */
           p_pagos: Json
+          /** UUID de pagos persistidos que se eliminan físicamente en la misma transacción. */
+          p_pagos_eliminar_ids?: string[]
         }
         Returns: undefined
       }

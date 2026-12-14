@@ -11,7 +11,6 @@ select plan(185);
 -- Aislamiento: la transacción termina en rollback. La identidad de numero_pedido
 -- no se reinicia: los saltos son esperados y no se usan setval ni TRUNCATE.
 alter table public.users disable trigger users_enforce_last_admin;
-alter table public.pagos disable trigger pagos_prevent_delete;
 delete from public.pagos;
 delete from auth.users;
 delete from public.pedidos;
@@ -20,7 +19,6 @@ delete from public.tallas;
 delete from public.empresas;
 delete from public.tipo_prenda;
 alter table public.users enable trigger users_enforce_last_admin;
-alter table public.pagos enable trigger pagos_prevent_delete;
 
 insert into auth.users (instance_id, id, aud, role, email) values
   ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated', 'admin@prismar.test'),
@@ -156,7 +154,7 @@ select has_function(
 select has_function(
   'public',
   'update_pedido_with_items',
-  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb'],
+  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb', 'uuid[]'],
   'Existe la RPC de actualización transaccional'
 );
 select has_function(

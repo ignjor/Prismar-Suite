@@ -1,17 +1,16 @@
 -- Cuentas bancarias, cuenta EFECTIVO y pagos de pedidos:
 -- estructura, normalización, protecciones, orden, RLS, reglas financieras,
--- eliminación lógica y transacciones conjuntas con Pedidos.
+-- eliminación física de pagos y transacciones conjuntas con Pedidos.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(171);
+select plan(193);
 
 -- Aislamiento transaccional: la transacción termina en rollback.
 alter table public.users disable trigger users_enforce_last_admin;
-alter table public.pagos disable trigger pagos_prevent_delete;
 delete from public.pagos;
 delete from public.pedidos;
 delete from public.productos;
@@ -20,7 +19,6 @@ delete from public.empresas;
 delete from public.tipo_prenda;
 delete from public.cuentas_bancarias where not es_efectivo;
 delete from auth.users;
-alter table public.pagos enable trigger pagos_prevent_delete;
 alter table public.users enable trigger users_enforce_last_admin;
 
 -- Posición determinista para que el orden de las cuentas de prueba sea predecible.
@@ -66,7 +64,34 @@ select has_index('public', 'cuentas_bancarias', 'cuentas_bancarias_order_unique'
 select has_index('public', 'cuentas_bancarias', 'cuentas_bancarias_efectivo_unique', 'Existe índice único parcial de EFECTIVO');
 select has_index('public', 'pagos', 'pagos_pedido_id_idx', 'Existe índice por pedido en pagos');
 select has_index('public', 'pagos', 'pagos_cuenta_bancaria_id_idx', 'Existe índice por cuenta bancaria en pagos');
-select has_index('public', 'pagos', 'pagos_activos_pedido_idx', 'Existe índice parcial de pagos activos por pedido');
+select ok(
+  not exists (
+    select 1 from pg_catalog.pg_indexes
+    where schemaname = 'public' and tablename = 'pagos' and indexname = 'pagos_activos_pedido_idx'
+  ),
+  'No existe índice parcial de pagos anulados'
+);
+select ok(
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'pagos' and column_name = 'anulado'
+  ),
+  'public.pagos no tiene columna anulado'
+);
+select ok(
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'pagos' and column_name = 'anulado_at'
+  ),
+  'public.pagos no tiene columna anulado_at'
+);
+select ok(
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'pagos' and column_name = 'anulado_by'
+  ),
+  'public.pagos no tiene columna anulado_by'
+);
 
 select col_not_null('public', 'cuentas_bancarias', 'nombre', 'cuentas_bancarias.nombre es obligatorio');
 select col_not_null('public', 'cuentas_bancarias', 'activo', 'cuentas_bancarias.activo es obligatorio');
@@ -78,9 +103,7 @@ select col_not_null('public', 'pagos', 'pedido_id', 'pagos.pedido_id es obligato
 select col_not_null('public', 'pagos', 'cuenta_bancaria_id', 'pagos.cuenta_bancaria_id es obligatorio');
 select col_not_null('public', 'pagos', 'monto', 'pagos.monto es obligatorio');
 select col_not_null('public', 'pagos', 'fecha_pago', 'pagos.fecha_pago es obligatorio');
-select col_not_null('public', 'pagos', 'anulado', 'pagos.anulado es obligatorio');
 select col_has_default('public', 'pagos', 'fecha_pago', 'pagos.fecha_pago tiene valor predeterminado');
-select col_has_default('public', 'pagos', 'anulado', 'pagos.anulado tiene valor predeterminado');
 select is(
   (select data_type from information_schema.columns
    where table_schema = 'public' and table_name = 'cuentas_bancarias' and column_name = 'numero_cuenta'),
@@ -169,8 +192,8 @@ select has_function(
 select has_function(
   'public',
   'update_pedido_with_items',
-  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb'],
-  'Existe la RPC de actualización de pedidos con pagos'
+  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb', 'uuid[]'],
+  'Existe la RPC de actualización de pedidos con eliminación física de pagos'
 );
 select ok(
   not exists (
@@ -194,11 +217,45 @@ select ok(
   ),
   'La firma antigua sin pagos de update_pedido_with_items fue retirada'
 );
+select ok(
+  not exists (
+    select 1
+    from pg_catalog.pg_proc pr
+    join pg_catalog.pg_namespace n on n.oid = pr.pronamespace
+    where n.nspname = 'public'
+      and pr.proname = 'update_pedido_with_items'
+      and pr.pronargs = 8
+  ),
+  'La firma sin eliminación física de update_pedido_with_items fue retirada'
+);
 
 select has_trigger('public', 'cuentas_bancarias', 'cuentas_bancarias_assign_order', 'Existe el trigger de orden de cuentas');
 select has_trigger('public', 'cuentas_bancarias', 'cuentas_bancarias_guard_efectivo', 'Existe la protección de EFECTIVO');
 select has_trigger('public', 'pagos', 'pagos_guard_update', 'Existe la protección de actualización de pagos');
-select has_trigger('public', 'pagos', 'pagos_prevent_delete', 'Existe la protección contra borrado físico de pagos');
+select ok(
+  not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid = 'public.pagos'::regclass and t.tgname = 'pagos_prevent_delete'
+  ),
+  'No existe el trigger que bloqueaba el borrado físico de pagos'
+);
+select ok(
+  not exists (
+    select 1
+    from pg_catalog.pg_proc pr
+    join pg_catalog.pg_namespace n on n.oid = pr.pronamespace
+    where n.nspname = 'public' and pr.proname = 'prevent_pagos_delete'
+  ),
+  'No existe la función obsoleta de bloqueo de borrado de pagos'
+);
+select ok(
+  not exists (
+    select 1 from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.pagos'::regclass
+      and c.conname in ('pagos_anulado_check', 'pagos_anulado_by_fkey')
+  ),
+  'No existen restricciones de anulación en public.pagos'
+);
 
 select ok(
   has_function_privilege('authenticated', 'public.reorder_cuenta_bancaria(uuid, text)', 'EXECUTE'),
@@ -606,8 +663,11 @@ select is(
   'El pago registra el usuario que lo creó'
 );
 select ok(
-  (select anulado = false and anulado_at is null from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
-  'Un pago nuevo nace activo y sin anulación'
+  not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'pagos' and column_name like 'anulado%'
+  ),
+  'Un pago nuevo existe sin estados ni columnas de anulación'
 );
 
 -- Segundo pago (EFECTIVO) y tercer pago (abono parcial múltiple)
@@ -653,9 +713,9 @@ select public.update_pedido_with_items(
 
 select is(
   (select count(*)::integer from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   3,
-  'Un pedido admite varios pagos activos y no se fusionan'
+  'Un pedido admite varios pagos registrados y no se fusionan'
 );
 select is(
   (select count(distinct cuenta_bancaria_id)::integer from public.pagos
@@ -665,9 +725,9 @@ select is(
 );
 select is(
   (select coalesce(sum(monto), 0) from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   85000::numeric,
-  'El total abonado es SUM(pagos.monto) de los pagos activos'
+  'El total abonado es SUM(pagos.monto) de los pagos registrados'
 );
 select is(
   (select coalesce(sum(i.precio * i.cantidad), 0) from public.pedido_items i
@@ -677,7 +737,7 @@ select is(
 );
 select is(
   100000 - (select coalesce(sum(monto), 0) from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   15000::numeric,
   'El saldo pendiente es el total del pedido menos el total abonado'
 );
@@ -711,7 +771,7 @@ select throws_ok(
 );
 select is(
   (select coalesce(sum(monto), 0) from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   85000::numeric,
   'El intento de sobrepago no altera el total abonado'
 );
@@ -772,7 +832,7 @@ select 'pedido2', public.create_pedido_with_items(
 
 select is(
   (select coalesce(sum(pa.monto), 0) from public.pagos pa
-   where pa.pedido_id = (select id from pagos_pedidos where clave = 'pedido2') and pa.anulado = false),
+   where pa.pedido_id = (select id from pagos_pedidos where clave = 'pedido2')),
   (select coalesce(sum(i.precio * i.cantidad), 0) from public.pedido_items i
    where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido2')),
   'Un pago completo deja el saldo pendiente en cero'
@@ -956,7 +1016,7 @@ select is(
 );
 select is(
   (select coalesce(sum(monto), 0) from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   90000::numeric,
   'El total abonado refleja el monto editado'
 );
@@ -1026,7 +1086,19 @@ select is(
   'El intento rechazado por cuenta inactiva no altera el pago'
 );
 
--- Anulación lógica (Eliminar pago) ----------------------------------------------
+-- Eliminación física de pagos (Guardar pedido) ---------------------------------
+
+create temp table pagos_eliminados_ids as
+select p.id
+from public.pagos p
+where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')
+  and p.monto = 50000;
+
+select is(
+  (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+  3,
+  'Un pago permanece en PostgreSQL hasta que la RPC de edición indica su eliminación'
+);
 
 select public.update_pedido_with_items(
   (select id from pagos_pedidos where clave = 'pedido1'),
@@ -1040,36 +1112,80 @@ select public.update_pedido_with_items(
     'precio', 50000,
     'cantidad', 2
   )),
-  jsonb_build_array(jsonb_build_object(
-    'op', 'anular',
-    'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 50000)
-  ))
+  '[]'::jsonb,
+  (select array_agg(id) from pagos_eliminados_ids)
 );
 
 select is(
-  (select count(*)::integer from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and monto = 50000 and anulado = true),
-  1,
-  'Eliminar un pago persistido lo anula lógicamente y conserva el registro'
-);
-select ok(
-  (select anulado_at is not null and anulado_by = '11111111-1111-1111-1111-111111111111'::uuid
-   from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and monto = 50000),
-  'La anulación registra fecha y usuario responsable'
-);
-select is(
   (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
-  3,
-  'El pago anulado mantiene su UUID, pedido y cuenta relacionados'
+  2,
+  'Guardar el pedido elimina físicamente el pago indicado'
+);
+select is_empty(
+  $$ select 1 from public.pagos p join pagos_eliminados_ids e on e.id = p.id $$,
+  'El UUID eliminado deja de existir en public.pagos'
 );
 select is(
   (select coalesce(sum(monto), 0) from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and anulado = false),
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   39000::numeric,
-  'Los pagos anulados se excluyen del total abonado'
+  'El total abonado excluye el pago eliminado físicamente'
+);
+select is(
+  (select array_agg(monto order by monto) from public.pagos
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+  array[15000, 24000]::numeric[],
+  'Los pagos restantes permanecen intactos'
 );
 
+select throws_ok(
+  $$ select public.update_pedido_with_items(
+    (select id from pagos_pedidos where clave = 'pedido1'),
+    'CLIENTE PAGOS UNO', '+56912345678', current_date + 3, null, false,
+    jsonb_build_array(jsonb_build_object(
+      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+      'precio', 50000, 'cantidad', 2
+    )),
+    '[]'::jsonb,
+    array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido2') limit 1)]::uuid[]
+  ) $$,
+  '22023', null, 'No se puede eliminar un pago de otro pedido'
+);
+select is(
+  (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido2')),
+  1,
+  'El intento con un pago de otro pedido no elimina nada'
+);
+
+select throws_ok(
+  $$ select public.update_pedido_with_items(
+    (select id from pagos_pedidos where clave = 'pedido1'),
+    'CLIENTE PAGOS UNO', '+56912345678', current_date + 3, null, false,
+    jsonb_build_array(jsonb_build_object(
+      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+      'precio', 50000, 'cantidad', 2
+    )),
+    '[]'::jsonb,
+    array['00000000-0000-4000-8000-000000000001'::uuid]
+  ) $$,
+  '22023', null, 'No se puede eliminar un pago inexistente'
+);
+select throws_ok(
+  $$ select public.update_pedido_with_items(
+    (select id from pagos_pedidos where clave = 'pedido1'),
+    'CLIENTE PAGOS UNO', '+56912345678', current_date + 3, null, false,
+    jsonb_build_array(jsonb_build_object(
+      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+      'precio', 50000, 'cantidad', 2
+    )),
+    '[]'::jsonb,
+    array[
+      (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 24000),
+      (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 24000)
+    ]::uuid[]
+  ) $$,
+  '22023', null, 'No se admiten identificadores repetidos en la lista de eliminación'
+);
 select throws_ok(
   $$ select public.update_pedido_with_items(
     (select id from pagos_pedidos where clave = 'pedido1'),
@@ -1080,14 +1196,29 @@ select throws_ok(
     )),
     jsonb_build_array(jsonb_build_object(
       'op', 'update',
-      'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.anulado = true),
-      'cuenta_bancaria_id', (select id from public.cuentas_bancarias where es_efectivo),
-      'monto', 50000, 'fecha_pago', '2026-12-12'
+      'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 24000),
+      'cuenta_bancaria_id', (select id from public.cuentas_bancarias where nombre = 'CUENTA RUT JUAN'),
+      'monto', 24000, 'fecha_pago', '2026-12-09'
+    )),
+    array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 24000)]::uuid[]
+  ) $$,
+  '22023', null, 'Un pago no puede modificarse y eliminarse en la misma solicitud'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items(
+    'CLIENTE OP ANULAR', '+56912345678', current_date, null, false,
+    jsonb_build_array(jsonb_build_object(
+      'producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
+      'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id where p.nombre = 'FALDA TEST'),
+      'precio', 10000, 'cantidad', 1
+    )),
+    jsonb_build_array(jsonb_build_object(
+      'op', 'anular',
+      'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') limit 1)
     ))
   ) $$,
-  '23514', null, 'Un pago anulado no puede editarse ni reactivarse desde la RPC'
+  '22023', null, 'La operación anular ya no existe en el payload de pagos'
 );
-
 select throws_ok(
   $$ select public.update_pedido_with_items(
     (select id from pagos_pedidos where clave = 'pedido1'),
@@ -1097,17 +1228,18 @@ select throws_ok(
       'precio', 50000, 'cantidad', 2
     )),
     jsonb_build_array(jsonb_build_object(
-      'op', 'anular',
-      'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido2') limit 1)
-    ))
+      'op', 'insert',
+      'cuenta_bancaria_id', (select id from public.cuentas_bancarias where es_efectivo),
+      'monto', 80000, 'fecha_pago', '2026-12-12'
+    )),
+    array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 15000)]::uuid[]
   ) $$,
-  '22023', null, 'No se puede operar sobre un pago de otro pedido'
+  '23514', null, 'Si falla una inserción, la eliminación del pago se revierte'
 );
-select is(
-  (select count(*)::integer from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido2') and anulado = true),
-  0,
-  'El intento con un pago de otro pedido no anula nada'
+select ok(
+  (select count(*) = 1 from public.pagos
+   where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and monto = 15000),
+  'El pago marcado para eliminar sigue existiendo tras el rollback'
 );
 
 -- El total del pedido no puede quedar por debajo de lo abonado ------------------
@@ -1156,9 +1288,34 @@ select is(
 );
 select is(
   40000 - (select coalesce(sum(pa.monto), 0) from public.pagos pa
-   where pa.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and pa.anulado = false),
+   where pa.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
   1000::numeric,
   'El saldo pendiente queda en 1000 tras ajustar el total'
+);
+
+select lives_ok(
+  $$ select public.update_pedido_with_items(
+    (select id from pagos_pedidos where clave = 'pedido1'),
+    'CLIENTE PAGOS UNO', '+56912345678', current_date + 3, null, false,
+    jsonb_build_array(jsonb_build_object(
+      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+      'precio', 12000, 'cantidad', 2
+    )),
+    '[]'::jsonb,
+    array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido1') and p.monto = 15000)]::uuid[]
+  ) $$,
+  'Eliminar un pago y ajustar el total del pedido en la misma transacción funciona'
+);
+select is(
+  (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+  1,
+  'Solo permanece el pago conservado tras eliminar y ajustar el total'
+);
+select is(
+  24000 - (select coalesce(sum(pa.monto), 0) from public.pagos pa
+   where pa.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+  0::numeric,
+  'El saldo pendiente queda en cero tras eliminar el pago y ajustar el total'
 );
 
 -- Integridad de cuentas y pedidos con pagos ------------------------------------
@@ -1167,7 +1324,7 @@ select is(
   (select count(*)::integer from public.cuentas_bancarias_con_pagos() c
    where c.cuenta_bancaria_id = (select id from public.cuentas_bancarias where nombre = 'CUENTA RUT JUAN')),
   1,
-  'cuentas_bancarias_con_pagos devuelve las cuentas con pagos históricos'
+  'cuentas_bancarias_con_pagos devuelve las cuentas con pagos registrados'
 );
 select is(
   (select count(*)::integer from public.cuentas_bancarias_con_pagos() c
@@ -1177,29 +1334,101 @@ select is(
 );
 select throws_ok(
   $$ delete from public.cuentas_bancarias where nombre = 'CUENTA RUT JUAN' $$,
-  '23503', null, 'Una cuenta con pagos históricos no puede eliminarse'
+  '23503', null, 'Una cuenta con pagos registrados no puede eliminarse'
 );
 select throws_ok(
   $$ select public.delete_pedido((select id from pagos_pedidos where clave = 'pedido1')) $$,
-  '23503', null, 'Un pedido con pagos históricos no puede eliminarse'
+  '23503', null, 'Un pedido con pagos registrados no puede eliminarse'
+);
+
+-- Una cuenta y un pedido quedan libres tras eliminar físicamente sus pagos ------
+
+create temp table cuenta_fisica (id uuid);
+
+with creada as (
+  insert into public.cuentas_bancarias
+    (nombre, banco, tipo_cuenta, numero_cuenta, rut_titular, nombre_titular)
+  values ('CUENTA FISICA TEST', 'Banco BICE', 'Cuenta de Ahorro', '777', '9.999.999-9', 'Temporal Fisica')
+  returning id
+)
+insert into cuenta_fisica (id)
+select id from creada;
+
+insert into pagos_pedidos (clave, id)
+select 'pedido5', public.create_pedido_with_items(
+  'CLIENTE ELIMINACION FISICA', '+56912345678', current_date + 4, null, false,
+  jsonb_build_array(jsonb_build_object(
+    'producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
+    'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id where p.nombre = 'FALDA TEST'),
+    'precio', 10000, 'cantidad', 1
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'op', 'insert',
+    'cuenta_bancaria_id', (select id from cuenta_fisica),
+    'monto', 5000, 'fecha_pago', '2026-12-10'
+  ))
+);
+
+select is(
+  (select count(*)::integer from public.cuentas_bancarias_con_pagos() c
+   where c.cuenta_bancaria_id = (select id from cuenta_fisica)),
+  1,
+  'La cuenta con un pago registrado aparece en cuentas_bancarias_con_pagos'
+);
+select throws_ok(
+  $$ delete from public.cuentas_bancarias where id = (select id from cuenta_fisica) $$,
+  '23503', null, 'Una cuenta con un pago registrado no puede eliminarse'
+);
+
+select public.update_pedido_with_items(
+  (select id from pagos_pedidos where clave = 'pedido5'),
+  'CLIENTE ELIMINACION FISICA', '+56912345678', current_date + 4, null, false,
+  jsonb_build_array(jsonb_build_object(
+    'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido5')),
+    'precio', 10000, 'cantidad', 1
+  )),
+  '[]'::jsonb,
+  array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido5'))]::uuid[]
+);
+
+select is(
+  (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido5')),
+  0,
+  'El pago del pedido nuevo se elimina físicamente con Guardar pedido'
+);
+select is(
+  (select count(*)::integer from public.cuentas_bancarias_con_pagos() c
+   where c.cuenta_bancaria_id = (select id from cuenta_fisica)),
+  0,
+  'La cuenta deja de aparecer en cuentas_bancarias_con_pagos al no tener pagos reales'
+);
+select lives_ok(
+  $$ delete from public.cuentas_bancarias where id = (select id from cuenta_fisica) $$,
+  'La cuenta puede eliminarse después de eliminar físicamente su pago'
+);
+select lives_ok(
+  $$ select public.delete_pedido((select id from pagos_pedidos where clave = 'pedido5')) $$,
+  'El pedido sin pagos puede eliminarse tras eliminar físicamente sus pagos'
+);
+select is_empty(
+  $$ select 1 from public.pedidos where id = (select id from pagos_pedidos where clave = 'pedido5') $$,
+  'El pedido eliminado ya no existe'
 );
 
 reset role;
 
--- Protecciones físicas de pagos -------------------------------------------------
+-- Protección de identidad de los pagos ------------------------------------------
 
 select throws_ok(
-  $$ update public.pagos set anulado = false where anulado = true $$,
-  '23514', null, 'Un pago anulado no puede reactivarse'
-);
-select throws_ok(
-  $$ delete from public.pagos $$,
-  '23514', null, 'Los pagos no se eliminan físicamente'
+  $$ update public.pagos
+        set pedido_id = (select id from pagos_pedidos where clave = 'pedido2')
+      where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') $$,
+  '22023', null, 'Un pago no puede cambiar de pedido'
 );
 
 set local role authenticated;
 
--- Manager puede registrar y anular pagos; User y anon no ------------------------
+-- Manager puede registrar y eliminar pagos; User y anon no ---------------------
 
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 
@@ -1234,18 +1463,26 @@ select lives_ok(
       'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido4')),
       'precio', 10000, 'cantidad', 1
     )),
-    jsonb_build_array(jsonb_build_object(
-      'op', 'anular',
-      'id', (select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido4'))
-    ))
+    '[]'::jsonb,
+    array[(select p.id from public.pagos p where p.pedido_id = (select id from pagos_pedidos where clave = 'pedido4'))]::uuid[]
   ) $$,
-  'Manager puede anular un pago al editar el pedido'
+  'Manager puede eliminar físicamente un pago al editar el pedido'
 );
-select ok(
-  (select anulado = true and anulado_by = '22222222-2222-2222-2222-222222222222'::uuid
-   from public.pagos
-   where pedido_id = (select id from pagos_pedidos where clave = 'pedido4')),
-  'La anulación guarda al Manager como responsable'
+select is(
+  (select count(*)::integer from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido4')),
+  0,
+  'El pago del Manager deja de existir tras Guardar pedido'
+);
+
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+
+select lives_ok(
+  $$ select public.delete_pedido((select id from pagos_pedidos where clave = 'pedido4')) $$,
+  'Un pedido sin pagos puede eliminarse tras quitar sus pagos por edición'
+);
+select is_empty(
+  $$ select 1 from public.pedidos where id = (select id from pagos_pedidos where clave = 'pedido4') $$,
+  'El pedido eliminado sin pagos ya no existe'
 );
 
 select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', true);
@@ -1269,15 +1506,19 @@ select throws_ok(
 );
 select throws_ok(
   $$ select public.update_pedido_with_items(
-    (select id from pagos_pedidos where clave = 'pedido4'),
-    'CLIENTE MANAGER PAGO', '+56912345678', current_date + 2, null, false,
+    (select id from pagos_pedidos where clave = 'pedido1'),
+    'CLIENTE PAGOS UNO', '+56912345678', current_date + 3, null, false,
     jsonb_build_array(jsonb_build_object(
-      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido4')),
-      'precio', 10000, 'cantidad', 1
+      'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pagos_pedidos where clave = 'pedido1')),
+      'precio', 12000, 'cantidad', 2
     )),
     '[]'::jsonb
   ) $$,
   '42501', null, 'User no puede editar pagos mediante la RPC de pedidos'
+);
+select throws_ok(
+  $$ delete from public.pagos where pedido_id = (select id from pagos_pedidos where clave = 'pedido1') $$,
+  '42501', null, 'authenticated no puede eliminar pagos directamente'
 );
 
 reset role;

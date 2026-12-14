@@ -176,7 +176,7 @@ export async function fetchCuentasBancarias(): Promise<CuentaBancaria[]> {
   return (data ?? []).map(toCuentaBancaria)
 }
 
-/** Cuentas con pagos históricos asociados, en una sola consulta agregada. */
+/** Cuentas con pagos registrados asociados, en una sola consulta agregada. */
 export async function fetchCuentasConPagos(): Promise<string[]> {
   const { data, error } = await supabase.rpc('cuentas_bancarias_con_pagos')
 

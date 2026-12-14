@@ -57,7 +57,7 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 | Pedidos: leer, crear, editar, desactivar y reactivar | Sí | Sí | No |
 | Pedidos: eliminar | Sí | No | No |
 | Cuentas Bancarias: leer, crear, editar, reordenar y eliminar | Sí | Sí | No |
-| Pagos: leer, registrar, editar y anular | Sí | Sí | No |
+| Pagos: leer, registrar, editar y eliminar | Sí | Sí | No |
 | Gestionar usuarios (crear, editar, eliminar cuentas y roles) | Sí | No | No |
 
 - Ocultar botones o rutas es solo presentación. La autorización real la aplican RLS, privilegios SQL y las RPC; la Edge Function `admin-users` valida el JWT y vuelve a leer el rol con el cliente de servidor.
@@ -91,9 +91,9 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 ## 7. Cálculo de totales del pedido
 
 - **Total oficial del pedido:** `SUM(pedido_items.precio * pedido_items.cantidad)`. Se calcula en SQL (listado y RPC) y en el formulario con la misma fórmula (`toPrecioTotal`). No existe una columna total duplicada.
-- **Total abonado:** `SUM(pagos.monto)` considerando exclusivamente los pagos con `anulado = false`.
+- **Total abonado:** `SUM(pagos.monto)` de todos los pagos registrados del pedido, sin filtros de estado.
 - **Total pendiente del pedido:** `total del pedido - total abonado`.
-- El formulario de pedido muestra el total oficial y, cuando hay pagos activos, el total abonado y el total pendiente en jerarquía secundaria. Los cambios locales de pagos actualizan el resumen sin consultar la base de datos.
+- El formulario de pedido muestra el total oficial y, cuando hay pagos registrados, el total abonado y el total pendiente en jerarquía secundaria. Los cambios locales de pagos actualizan el resumen sin consultar la base de datos y excluyen inmediatamente los pagos marcados para eliminación.
 - No se permite guardar si el total abonado resultante supera el total del pedido. La regla se valida en el formulario, en las RPC y en un constraint trigger diferido.
 
 ## 8. Cuentas Bancarias
@@ -107,8 +107,8 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - La tabla principal muestra solo **Nombre**, **Banco** y **Tipo de cuenta** (más la columna de acciones para Admin/Manager). No muestra número de cuenta, RUT, titular, correo, UUID ni fechas.
 - Alta: todos los campos bancarios son obligatorios salvo el correo; una cuenta nueva siempre comienza activa y no puede marcarse como EFECTIVO desde el formulario.
 - Edición: permite modificar todos los datos, incluido `activo`. El UUID y `"order"` no se modifican desde el formulario; el orden solo cambia con las acciones del menú contextual (Subir, Bajar, Subir al principio y Bajar al final), que llaman a `reorder_cuenta_bancaria` y reutilizan el patrón de Tallas/Empresas.
-- Una cuenta inactiva sigue existiendo, conserva su UUID y sus pagos históricos, no se ofrece para pagos nuevos y no altera pagos anteriores.
-- Eliminación: permitida solo si la cuenta no tiene pagos asociados (activos o anulados). La interfaz deshabilita la acción usando la consulta agregada `cuentas_bancarias_con_pagos` y PostgreSQL la bloquea con la FK `ON DELETE RESTRICT`.
+- Una cuenta inactiva sigue existiendo, conserva su UUID y sus pagos registrados, no se ofrece para pagos nuevos y no altera pagos anteriores.
+- Eliminación: permitida solo si la cuenta no tiene ninguna fila en `public.pagos` que la referencie. La interfaz deshabilita la acción usando la consulta agregada `cuentas_bancarias_con_pagos` y PostgreSQL la bloquea con la FK `ON DELETE RESTRICT`. No existe la categoría de pagos anulados.
 
 ### Cuenta especial EFECTIVO
 
@@ -120,19 +120,21 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 
 ## 9. Pagos de pedidos
 
-- Tabla `public.pagos`: `id` UUID, `pedido_id` (FK a `pedidos.id`, `ON DELETE RESTRICT`), `cuenta_bancaria_id` (FK a `cuentas_bancarias.id`, `ON DELETE RESTRICT`), `monto numeric(12,0) > 0`, `fecha_pago date` (predeterminada al día actual de `America/Santiago`), `anulado`, `anulado_at`, `anulado_by`, `created_by`, `updated_by`, `created_at` y `updated_at`.
+- Tabla `public.pagos`: `id` UUID, `pedido_id` (FK a `pedidos.id`, `ON DELETE RESTRICT`), `cuenta_bancaria_id` (FK a `cuentas_bancarias.id`, `ON DELETE RESTRICT`), `monto numeric(12,0) > 0`, `fecha_pago date` (predeterminada al día actual de `America/Santiago`), `created_by`, `updated_by`, `created_at` y `updated_at`. Un pago existe o no existe: no hay columnas ni estado de anulación.
 - Un pedido puede tener múltiples pagos; no hay relación uno a uno ni unicidad sobre `pedido_id`. Cada pago conserva su cuenta, monto y fecha propios y no se fusiona.
 - Montos en pesos chilenos enteros (sin decimales); se rechazan cero, negativos y decimales.
-- Registro en la interfaz: dentro del modal Nuevo Pedido o Editar Pedido, el botón **Pagos** (a la izquierda del pie) abre un panel flotante hacia arriba con los pagos activos del borrador. Cada fila muestra nombre de cuenta (truncado con elipsis si es extenso), monto en CLP, fecha secundaria y un botón de tres puntos con las acciones **Editar pago** y **Eliminar pago**; al pie está **+ Nuevo pago**.
-- Modal Nuevo Pago: cuenta bancaria (solo cuentas activas en el orden persistido, incluida EFECTIVO), monto del pago y fecha del pago (por defecto hoy en Santiago). Modal Editar Pago: mismos campos; si el pago histórico usa una cuenta hoy inactiva, se conserva y muestra como opción, y puede cambiarse por una cuenta activa.
+- Registro en la interfaz: dentro del modal Nuevo Pedido o Editar Pedido, el botón **Pagos** (a la izquierda del pie) abre un panel flotante hacia arriba con los pagos persistidos y los borradores locales. Cada fila muestra nombre de cuenta (truncado con elipsis si es extenso), monto en CLP, fecha secundaria y un botón de tres puntos con las acciones **Editar pago** y **Eliminar pago**; al pie está **+ Nuevo pago**.
+- Modal Nuevo Pago: cuenta bancaria (solo cuentas activas en el orden persistido, incluida EFECTIVO), monto del pago y fecha del pago (por defecto hoy en Santiago). Modal Editar Pago: mismos campos; si el pago usa una cuenta hoy inactiva, se conserva y muestra como opción, y puede cambiarse por una cuenta activa.
 - Validación del monto máximo:
   - Pago nuevo: `total del pedido - total abonado actual`.
   - Edición: `total del pedido - total abonado actual + monto del pago editado`.
   - Superar el máximo muestra validación y bloquea la confirmación; PostgreSQL aplica la misma regla al guardar el pedido.
-- Los cambios de pagos dentro de los modales viven primero en el estado local del formulario principal. No se persisten hasta pulsar **Guardar pedido**; **Cancelar** descarta todos los cambios no guardados de pedido, productos y pagos.
-- Eliminar un pago persistido marca el pago para anulación lógica: al guardar el pedido se establece `anulado = true`, `anulado_at` y `anulado_by`, conservando UUID, pedido y cuenta. El pago deja de mostrarse en el panel y de contabilizarse. Un pago anulado no puede volver a activarse ni editarse.
-- Eliminar un pago que aún es un borrador local solo lo quita del estado; no crea registros anulados.
-- Antes de eliminar se muestra un modal de confirmación con la cuenta, el monto y la advertencia de que dejará de contabilizarse.
+- Los cambios de pagos dentro de los modales viven primero en el estado local del formulario principal. No se persisten hasta pulsar **Guardar pedido**; **Cancelar** descarta todos los cambios no guardados de pedido, productos y pagos sin ejecutar ninguna operación en la base de datos.
+- Eliminar un pago persistido es una eliminación diferida: el pago desaparece del panel y del total abonado local, y su UUID queda en la lista `pagosEliminarIds`. No se ejecuta ningún `DELETE` al confirmar el modal de eliminación.
+- Al pulsar **Guardar pedido**, la RPC `update_pedido_with_items` recibe `p_pagos_eliminar_ids` y ejecuta el `DELETE` físico de esos UUID dentro de la misma transacción que actualiza el pedido y sus líneas. Si cualquier validación o escritura falla, se revierte todo y ningún pago se elimina.
+- Eliminar un pago que aún es un borrador local solo lo quita del estado; no genera UUID persistido ni operación `DELETE`.
+- La consulta de pagos de un pedido recupera todos sus registros existentes sin filtros de anulación; el total abonado es `SUM(pagos.monto)`.
+- Antes de eliminar se muestra un modal de confirmación con la cuenta, el monto y la advertencia de que el cambio se aplicará al guardar el pedido.
 
 ## 10. Relaciones e integridad financiera
 
@@ -142,33 +144,34 @@ Relaciones efectivas:
 - `pedido_items.pedido_id → pedidos.id` (`ON DELETE CASCADE`).
 - `pagos.pedido_id → pedidos.id` (`ON DELETE RESTRICT`).
 - `pagos.cuenta_bancaria_id → cuentas_bancarias.id` (`ON DELETE RESTRICT`).
-- `pagos.anulado_by`, `pagos.created_by` y `pagos.updated_by → auth.users.id` (`ON DELETE SET NULL`).
+- `pagos.created_by` y `pagos.updated_by → auth.users.id` (`ON DELETE SET NULL`).
 - `pedido_items` mantiene copias históricas sin FK al catálogo; `productos` relaciona `tipo_prenda` y `empresas`, y `producto_variantes` relaciona `tallas`.
 
 | Situación | Comportamiento |
 |---|---|
 | Cuenta normal sin pagos | Puede eliminarse |
-| Cuenta con pagos activos | No puede eliminarse |
-| Cuenta con pagos anulados | No puede eliminarse mientras existan referencias históricas |
+| Cuenta con pagos registrados | No puede eliminarse |
+| Cuenta que solo tuvo pagos ya eliminados | Puede eliminarse (no queda ninguna fila en `pagos`) |
 | Cuenta inactiva | No es seleccionable para pagos nuevos |
-| Cuenta inactiva con pagos históricos | Los pagos permanecen intactos y la cuenta se conserva en la edición de esos pagos |
+| Cuenta inactiva con pagos registrados | Los pagos permanecen intactos y la cuenta se conserva en la edición de esos pagos |
 | EFECTIVO | Siempre existe, permanece activo y no puede editarse ni eliminarse; solo puede reordenarse |
 | Pedido sin pagos | Puede existir normalmente |
-| Pedido con uno o varios pagos | Se conservan todos los pagos activos |
+| Pedido con uno o varios pagos | Se conservan todos los pagos registrados |
 | Pedido con pago completo | Saldo pendiente cero |
 | Pedido con abono parcial | Mantiene saldo pendiente |
 | Pedido con total inferior a lo abonado | No se puede guardar (formulario y PostgreSQL) |
 | Eliminar pedido con pagos | PostgreSQL lo bloquea (`ON DELETE RESTRICT`) |
-| Eliminar pago persistido | Anulación lógica (`anulado = true`, `anulado_at`, `anulado_by`) |
-| Editar o reactivar un pago anulado | Rechazado en PostgreSQL |
-| Borrar físicamente un pago | Rechazado por trigger |
+| Eliminar pago persistido | Eliminación física (`DELETE`) dentro de la RPC transaccional al guardar el pedido |
+| Cancelar el formulario tras marcar un pago | No se ejecuta `DELETE`; el pago permanece intacto |
+| Borrar un pago directamente desde el cliente | Rechazado (`42501`): `authenticated` solo tiene `SELECT` sobre `pagos` |
 
 Reglas de creación, edición y eliminación de pagos:
 
 - Se permiten abonos parciales positivos hasta cubrir el saldo pendiente, un pago único por el total y varios pagos por pedido con cuentas y fechas independientes.
 - Se rechazan pagos con monto cero, negativo, decimal o superior al saldo pendiente; cuentas inexistentes o inactivas para pagos nuevos; fechas inválidas; pagos de otro pedido; y usuarios sin permisos.
-- Las operaciones sobre pagos ocurren en la misma transacción que el pedido y sus productos. Si cualquier validación falla, no queda pedido, línea ni pago parcial.
-- Editar un pedido solo envía las operaciones explícitas de pago (`insert`, `update`, `anular`). Los pagos existentes omitidos permanecen intactos; no se reinserta el historial completo ni se duplican pagos.
+- Las operaciones sobre pagos ocurren en la misma transacción que el pedido y sus productos. Si cualquier validación falla, no queda pedido, línea ni pago parcial, y las eliminaciones solicitadas se revierten.
+- Editar un pedido envía operaciones explícitas de pago (`insert`, `update`) en `p_pagos` y los UUID a eliminar físicamente en `p_pagos_eliminar_ids`. Los pagos existentes omitidos permanecen intactos; no se reinserta el historial completo ni se duplican pagos.
+- Para cada UUID de `p_pagos_eliminar_ids` se valida que exista, que pertenezca al pedido editado y que no esté repetido ni se modifique en la misma solicitud. El `DELETE` se ejecuta en la misma transacción que actualiza el pedido.
 - La fila del pedido se bloquea con `SELECT ... FOR UPDATE` al editar; el total oficial y el total abonado se recalculan dentro de la transacción, evitando sobrepagos concurrentes.
 - El sistema no implementa pasarelas de pago, cobros automáticos, integración bancaria ni almacenamiento de tarjetas o credenciales bancarias: solo registra cómo se recibió el dinero.
 
@@ -177,15 +180,15 @@ Reglas de creación, edición y eliminación de pagos:
 | RPC | Rol requerido | Comportamiento |
 |---|---|---|
 | `create_pedido_with_items(p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos)` | Admin / Manager | Crea pedido, líneas y pagos nuevos en una transacción; valida cuentas activas y saldo; devuelve el UUID del pedido |
-| `update_pedido_with_items(p_pedido_id, p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos)` | Admin / Manager | Bloquea el pedido, sincroniza líneas y aplica `insert`/`update`/`anular` de pagos; valida que el total no quede bajo lo abonado |
+| `update_pedido_with_items(p_pedido_id, p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos, p_pagos_eliminar_ids)` | Admin / Manager | Bloquea el pedido, sincroniza líneas, aplica `insert`/`update` de pagos y elimina físicamente los UUID de `p_pagos_eliminar_ids`; valida que el total no quede bajo lo abonado |
 | `set_pedido_activo(p_pedido_id, p_activo)` | Admin / Manager | Desactiva o reactiva sin tocar productos ni pagos |
 | `delete_pedido(p_pedido_id)` | Admin | Elimina el pedido y sus líneas; falla si existen pagos |
 | `list_pedidos(...)` / `pedidos_resumen(...)` | Admin / Manager | Listado paginado con total y contadores por categoría |
 | `reorder_cuenta_bancaria(p_cuenta_bancaria_id, p_action)` | Admin / Manager | Mueve una cuenta con `up`, `down`, `first` o `last`; incluye EFECTIVO |
-| `cuentas_bancarias_con_pagos()` | Admin / Manager | Devuelve las cuentas con cualquier pago histórico asociado |
+| `cuentas_bancarias_con_pagos()` | Admin / Manager | Devuelve las cuentas con pagos registrados asociados |
 
-- Las firmas antiguas sin `p_pagos` de `create_pedido_with_items` y `update_pedido_with_items` fueron retiradas para que no exista un camino que omita la validación financiera.
-- Los pagos solo se escriben a través de estas RPC: `authenticated` tiene únicamente `SELECT` sobre `public.pagos`.
+- Las firmas antiguas sin `p_pagos` de `create_pedido_with_items` y `update_pedido_with_items`, y la firma de 8 argumentos sin `p_pagos_eliminar_ids`, fueron retiradas para que no exista un camino que omita la validación financiera o conserve la anulación lógica.
+- Los pagos solo se escriben y eliminan a través de estas RPC: `authenticated` tiene únicamente `SELECT` sobre `public.pagos`.
 - `cuentas_bancarias` usa el patrón de catálogos: `authenticated` conserva privilegios de tabla y RLS restringe lectura y escritura a Admin/Manager.
 
 ## 12. Funcionalidades actuales y limitaciones pendientes
@@ -198,14 +201,14 @@ Implementado:
 - Productos con variantes por talla.
 - Pedidos con copias históricas, estados, filtros, búsqueda, paginación, impresión térmica MPT-II y pagos.
 - Cuentas Bancarias con EFECTIVO protegido.
-- Migración incremental `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, snippet idempotente `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y recuperación manual de EFECTIVO.
-- Pruebas pgTAP (11 archivos; 684 aserciones en local) e integraciones HTTP locales.
+- Migración `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`, snippets idempotentes `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`, y recuperación manual de EFECTIVO.
+- Pruebas pgTAP (11 archivos; 706 aserciones en local) e integraciones HTTP locales.
 
 Pendiente o fuera de alcance:
 
 - Dashboard financiero, indicadores, gráficos, reportes, exportaciones y comprobantes.
 - Vista de detalle del pedido («Ver pedido» permanece visible y deshabilitada).
-- Historial visual completo de pagos anulados.
+- Historial visual de pagos eliminados (no existe: los pagos se borran físicamente).
 - Inclusión de pagos o saldos en la impresión del ticket térmico.
 - Clientes como entidad independiente, inventario, movimientos de stock y notificaciones.
 - Recuperación de contraseña, MFA y auditoría funcional.
