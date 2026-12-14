@@ -128,10 +128,9 @@ export function crearTicketPedido(pedido: TicketPedidoInput): Ticket {
   const items: TicketItem[] = []
 
   items.push({ tipo: 'encabezado' })
-  items.push(...textoAjustado(TICKET_CONTACTO, { alineacion: 'center' }))
-  items.push({ tipo: 'espacio', lineas: 1 })
+    items.push(...textoAjustado(`TEL CONTACTO: ${TICKET_CONTACTO}`, { alineacion: 'center' }))
+
   items.push({ tipo: 'qr', datos: TICKET_QR_URL })
-  items.push({ tipo: 'espacio', lineas: 1 })
 
   items.push(
     ...textoAjustado(formatNumeroPedido(pedido.numeroPedido), {
@@ -140,7 +139,7 @@ export function crearTicketPedido(pedido: TicketPedidoInput): Ticket {
       tamano: 'doble',
     }),
   )
-
+  items.push({ tipo: 'espacio', lineas: 1 })
   items.push(...textoAjustado(`CLIENTE: ${pedido.nombreCliente}`))
   items.push(...textoAjustado(`TEL: ${formatPhoneForDisplay(pedido.telefonoCliente)}`))
   items.push(...textoAjustado(`F. ENTREGA: ${formatFechaEntrega(pedido.fechaEntrega)}`))
@@ -169,6 +168,8 @@ export function crearTicketPedido(pedido: TicketPedidoInput): Ticket {
       tamano: 'doble-alto',
     }),
   )
+
+
   items.push({ tipo: 'espacio', lineas: 1 })
 
   items.push(...textoAjustado('Este es un documento interno,', { alineacion: 'center' }))
