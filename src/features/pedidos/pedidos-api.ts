@@ -40,6 +40,8 @@ export type PedidoItem = {
   empresa: string | null
   talla: string
   precio: number
+  /** Unidades de esta línea; entero positivo. */
+  cantidad: number
   completo: boolean
 }
 
@@ -63,6 +65,7 @@ export type PedidoItemInput = {
   varianteId?: string
   medidas: Record<string, string>
   precio: number
+  cantidad: number
   completo: boolean
 }
 
@@ -86,7 +89,7 @@ export type PedidosQueryParams = {
 const PEDIDO_COLUMNS =
   'id, numero_pedido, nombre_cliente, telefono_cliente, fecha_entrega, entregado, activo, empresa_id'
 
-const ITEM_COLUMNS = 'id, nombre, tipo_prenda, medidas, empresa, talla, precio, completo'
+const ITEM_COLUMNS = 'id, nombre, tipo_prenda, medidas, empresa, talla, precio, cantidad, completo'
 
 type ErrorScope = 'load' | 'create' | 'update' | 'status' | 'delete' | 'list'
 
@@ -119,6 +122,10 @@ function describePedidosError(error: PostgrestError, scope: ErrorScope): string 
 
     if (/precio/i.test(error.message)) {
       return 'El precio de cada producto debe ser un entero mayor o igual a 0.'
+    }
+
+    if (/cantidad/i.test(error.message)) {
+      return 'La cantidad de cada producto debe ser un número entero mayor o igual a 1.'
     }
 
     if (/ya no puede modificarse|no puede reabrirse/i.test(error.message)) {
@@ -200,6 +207,7 @@ function toItemsPayload(items: PedidoItemInput[]): Json {
     const payload: Record<string, Json> = {
       medidas: item.medidas,
       precio: item.precio,
+      cantidad: item.cantidad,
       completo: item.completo,
     }
 
@@ -294,6 +302,7 @@ export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetall
       empresa: item.empresa,
       talla: item.talla,
       precio: Number(item.precio),
+      cantidad: Number(item.cantidad),
       completo: item.completo,
     })),
   }

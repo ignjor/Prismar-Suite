@@ -278,6 +278,8 @@ export type Database = {
           talla: string
           /** Pesos chilenos enteros; PostgreSQL usa numeric(12,0). */
           precio: number
+          /** Cantidad de unidades de la línea; entero positivo. */
+          cantidad: number
           completo: boolean
           created_at: string
         }
@@ -291,6 +293,7 @@ export type Database = {
           empresa?: string | null
           talla: string
           precio: number
+          cantidad?: number
           completo?: boolean
           created_at?: string
         }
@@ -298,6 +301,7 @@ export type Database = {
         Update: {
           medidas?: Json
           precio?: number
+          cantidad?: number
           completo?: boolean
         }
 
@@ -371,7 +375,7 @@ export type Database = {
           p_fecha_entrega: string
           p_empresa_id: string | null
           p_entregado: boolean
-          /** Array de { producto_id, variante_id, medidas, precio, completo }. */
+          /** Array de { producto_id, variante_id, medidas, precio, cantidad, completo }. */
           p_items: Json
         }
         Returns: string
@@ -384,7 +388,7 @@ export type Database = {
           p_fecha_entrega: string
           p_empresa_id: string | null
           p_entregado: boolean
-          /** Array de líneas existentes (id) o nuevas (producto_id + variante_id). */
+          /** Array de líneas existentes (id) o nuevas (producto_id + variante_id), con cantidad opcional. */
           p_items: Json
         }
         Returns: undefined

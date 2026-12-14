@@ -7,6 +7,8 @@ export const PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH = 120
 export const PEDIDO_MEDIDA_MAX_LENGTH = 60
 export const PEDIDO_MEDIDAS_MAX = 10
 export const PEDIDO_PRECIO_MAX = 999_999_999_999
+/** Rango del tipo INTEGER de PostgreSQL. */
+export const PEDIDO_CANTIDAD_MAX = 2_147_483_647
 export const PEDIDOS_PAGE_SIZE = 25
 
 export type MedidaFormValue = {
@@ -25,6 +27,8 @@ export type PedidoItemFormValue = {
   empresa: string
   talla: string
   precio: string
+  /** Cantidad de unidades de esta línea; entero positivo desde 1. */
+  cantidad: string
   completo: boolean
   medidas: MedidaFormValue[]
 }
@@ -49,6 +53,16 @@ const itemSchema = z.object({
     .min(1, 'Ingresa el precio de esta prenda.')
     .regex(/^\d+$/, 'Ingresa solo números enteros, sin puntos ni decimales.')
     .refine((value) => Number(value) <= PEDIDO_PRECIO_MAX, 'El precio supera el máximo permitido.'),
+  cantidad: z
+    .string()
+    .trim()
+    .min(1, 'Ingresa la cantidad de esta prenda.')
+    .regex(/^\d+$/, 'La cantidad debe ser un número entero.')
+    .refine((value) => Number(value) >= 1, 'La cantidad debe ser al menos 1.')
+    .refine(
+      (value) => Number(value) <= PEDIDO_CANTIDAD_MAX,
+      'La cantidad supera el máximo permitido.',
+    ),
   completo: z.boolean(),
   medidas: z.array(
     z.object({
@@ -173,6 +187,15 @@ export function findItemErrorIndexes(items: PedidoItemFormValue[]): Set<number> 
       return
     }
 
+    if (
+      !/^\d+$/.test(item.cantidad.trim()) ||
+      Number(item.cantidad) < 1 ||
+      Number(item.cantidad) > PEDIDO_CANTIDAD_MAX
+    ) {
+      invalidas.add(index)
+      return
+    }
+
     const nombres = new Set<string>()
     const medidasInvalidas =
       item.medidas.length > PEDIDO_MEDIDAS_MAX ||
@@ -199,11 +222,19 @@ export function toPrecio(value: string): number {
   return Number(value.trim())
 }
 
+export function toCantidad(value: string): number {
+  return Number(value.trim())
+}
+
+/** Total del pedido: suma de precio unitario × cantidad de cada línea. */
 export function toPrecioTotal(items: PedidoItemFormValue[]): number {
   return items.reduce((total, item) => {
     const precio = Number(item.precio.trim())
+    const cantidad = Number(item.cantidad.trim())
 
-    return Number.isFinite(precio) ? total + precio : total
+    if (!Number.isFinite(precio) || !Number.isFinite(cantidad) || cantidad < 1) return total
+
+    return total + precio * cantidad
   }, 0)
 }
 

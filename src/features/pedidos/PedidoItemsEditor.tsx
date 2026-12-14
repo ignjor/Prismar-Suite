@@ -10,6 +10,7 @@ type PedidoItemsEditorProps = {
   fields: FieldArrayWithId<PedidoFormValues, 'items', 'id'>[]
   invalidIndexes: Set<number>
   errorMessage?: string
+  hasRepeatedProducts: boolean
   disabled: boolean
   onAdd: () => void
   onRemove: (index: number) => void
@@ -83,14 +84,15 @@ function PedidoItemMedidas({
 
 /**
  * Editor de líneas del pedido. Las líneas existentes conservan sus textos
- * históricos; solo se pueden editar medidas y precio. Las nuevas muestran la
- * información del catálogo seleccionada al agregarlas.
+ * históricos; solo se pueden editar medidas, precio y cantidad. Las nuevas
+ * muestran la información del catálogo seleccionada al agregarlas.
  */
 export function PedidoItemsEditor({
   register,
   fields,
   invalidIndexes,
   errorMessage,
+  hasRepeatedProducts,
   disabled,
   onAdd,
   onRemove,
@@ -118,6 +120,13 @@ export function PedidoItemsEditor({
           Agregar producto
         </button>
       </div>
+
+      {hasRepeatedProducts && (
+        <p className="pedido-items__aviso" role="status">
+          Este producto ya está agregado a este pedido. Si no es intencional, elimina una de
+          las líneas.
+        </p>
+      )}
 
       {fields.length === 0 ? (
         <p className="pedido-items__empty">
@@ -194,6 +203,23 @@ export function PedidoItemsEditor({
                     <span className="pedido-item__hint">
                       Original: {formatCLP(field.precio ? Number(field.precio) : 0)}
                     </span>
+                  </label>
+
+                  <label className="pedido-item__field">
+                    <span className="pedido-item__label">Cantidad</span>
+
+                    <input
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      placeholder="1"
+                      aria-label={`Cantidad de ${field.nombre || 'la línea'}`}
+                      aria-invalid={hasError ? true : undefined}
+                      disabled={disabled}
+                      {...register(`items.${index}.cantidad`)}
+                    />
                   </label>
                 </div>
 

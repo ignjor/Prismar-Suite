@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(166);
+select plan(185);
 
 -- Aislamiento: la transacción termina en rollback. La identidad de numero_pedido
 -- no se reinicia: los saltos son esperados y no se usan setval ni TRUNCATE.
@@ -619,10 +619,10 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', 2))) $$,
+         'precio', 1000, 'descuento', 2))) $$,
   '22023',
   null,
-  'La RPC rechaza campos no permitidos como cantidad'
+  'La RPC rechaza campos no permitidos como descuento'
 );
 
 select is(
@@ -1460,6 +1460,261 @@ select is(
    where pedido_id = (select id from pedido_creado)),
   0,
   'Las líneas del pedido entregado se eliminan con el pedido'
+);
+
+-- Cantidad por línea (20261213000700) ----------------------------------------
+
+select col_not_null(
+  'public',
+  'pedido_items',
+  'cantidad',
+  'cantidad es obligatoria'
+);
+select col_has_default(
+  'public',
+  'pedido_items',
+  'cantidad',
+  'cantidad tiene valor predeterminado'
+);
+
+create temp table pedido_cantidad as
+select public.create_pedido_with_items(
+  'Cliente cantidades',
+  '+56977777777',
+  current_date + 30,
+  null,
+  false,
+  jsonb_build_array(
+    jsonb_build_object(
+      'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+      'variante_id', (select v.id from public.producto_variantes v
+        join public.productos p on p.id = v.producto_id
+        join public.tallas t on t.id = v.talla_id
+        where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+      'precio', 12000,
+      'cantidad', 2,
+      'medidas', jsonb_build_object('CADERA', '20CM')
+    ),
+    jsonb_build_object(
+      'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+      'variante_id', (select v.id from public.producto_variantes v
+        join public.productos p on p.id = v.producto_id
+        join public.tallas t on t.id = v.talla_id
+        where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+      'precio', 13000,
+      'cantidad', 3,
+      'medidas', jsonb_build_object('CADERA', '30CM')
+    )
+  )
+) as id;
+
+select is(
+  (select count(*)::integer from public.pedido_items
+   where pedido_id = (select id from pedido_cantidad)),
+  2,
+  'Dos líneas del mismo producto se guardan por separado'
+);
+select is(
+  (select count(distinct id)::integer from public.pedido_items
+   where pedido_id = (select id from pedido_cantidad)),
+  2,
+  'Cada línea repetida conserva su propio identificador'
+);
+select is(
+  (select array_agg(cantidad order by cantidad) from public.pedido_items
+   where pedido_id = (select id from pedido_cantidad)),
+  '{2,3}'::integer[],
+  'Cada línea guarda su propia cantidad'
+);
+select is(
+  (select array_agg(medidas ->> 'CADERA' order by medidas ->> 'CADERA')
+   from public.pedido_items
+   where pedido_id = (select id from pedido_cantidad)),
+  array['20CM', '30CM'],
+  'Las líneas repetidas conservan medidas personalizadas independientes'
+);
+select is(
+  (select total from public.list_pedidos(
+     'activos',
+     (select p.numero_pedido::text from public.pedidos p
+      where p.id = (select id from pedido_cantidad)),
+     current_date,
+     1,
+     25
+   )),
+  63000::numeric,
+  'list_pedidos calcula el total como suma de precio × cantidad'
+);
+
+create temp table item_cantidad_dos as
+select id from public.pedido_items
+where pedido_id = (select id from pedido_cantidad) and cantidad = 2;
+
+create temp table item_cantidad_tres as
+select id from public.pedido_items
+where pedido_id = (select id from pedido_cantidad) and cantidad = 3;
+
+select lives_ok(
+  $$ select public.update_pedido_with_items(
+       (select id from pedido_cantidad),
+       'Cliente cantidades',
+       '+56977777777',
+       current_date + 30,
+       null,
+       false,
+       jsonb_build_array(
+         jsonb_build_object(
+           'id', (select id from item_cantidad_dos),
+           'precio', 12000,
+           'cantidad', 5
+         ),
+         jsonb_build_object(
+           'id', (select id from item_cantidad_tres),
+           'precio', 13000
+         )
+       )
+     ) $$,
+  'La edición cambia una cantidad y conserva la otra cuando se omite'
+);
+
+select is(
+  (select cantidad from public.pedido_items
+   where id = (select id from item_cantidad_dos)),
+  5,
+  'La cantidad modificada se guarda solo en su línea'
+);
+select is(
+  (select cantidad from public.pedido_items
+   where id = (select id from item_cantidad_tres)),
+  3,
+  'La cantidad omitida en la edición se conserva'
+);
+select is(
+  (select total from public.list_pedidos(
+     'activos',
+     (select p.numero_pedido::text from public.pedidos p
+      where p.id = (select id from pedido_cantidad)),
+     current_date,
+     1,
+     25
+   )),
+  99000::numeric,
+  'El total se recalcula con las cantidades editadas'
+);
+
+create temp table pedido_cantidad_default as
+select public.create_pedido_with_items(
+  'Cliente cantidad por defecto',
+  '+56988888888',
+  current_date + 31,
+  null,
+  false,
+  jsonb_build_array(
+    jsonb_build_object(
+      'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+      'variante_id', (select v.id from public.producto_variantes v
+        join public.productos p on p.id = v.producto_id
+        join public.tallas t on t.id = v.talla_id
+        where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+      'precio', 5000
+    )
+  )
+) as id;
+
+select is(
+  (select cantidad from public.pedido_items
+   where pedido_id = (select id from pedido_cantidad_default)),
+  1,
+  'Una línea sin cantidad explícita usa 1'
+);
+
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad cero', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', 0))) $$,
+  '23514',
+  null,
+  'La RPC rechaza cantidad 0'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad negativa', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', -1))) $$,
+  '23514',
+  null,
+  'La RPC rechaza cantidades negativas'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad decimal', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', 1.5))) $$,
+  '23514',
+  null,
+  'La RPC rechaza cantidades decimales'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad texto', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', '2'))) $$,
+  '22023',
+  null,
+  'La RPC rechaza cantidades enviadas como texto'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad nula', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', null))) $$,
+  '22023',
+  null,
+  'La RPC rechaza una cantidad nula explícita'
+);
+select throws_ok(
+  $$ select public.create_pedido_with_items('Cantidad fuera de rango', '+56912345678', current_date, null, false,
+       jsonb_build_array(jsonb_build_object(
+         'producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
+         'variante_id', (select v.id from public.producto_variantes v
+           join public.productos p on p.id = v.producto_id
+           join public.tallas t on t.id = v.talla_id
+           where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
+         'precio', 1000, 'cantidad', 2147483648))) $$,
+  '23514',
+  null,
+  'La RPC rechaza cantidades fuera del rango INTEGER'
+);
+
+reset role;
+
+select throws_ok(
+  $$ update public.pedido_items set cantidad = 0
+     where pedido_id = (select id from pedido_cantidad) $$,
+  '23514',
+  null,
+  'El CHECK de cantidad rechaza el cero incluso por escritura directa'
 );
 
 select * from finish();

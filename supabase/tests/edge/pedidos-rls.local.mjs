@@ -513,6 +513,159 @@ async function main() {
     errorDetail(actualizarMedidasVacias),
   )
 
+  // Cantidad por línea y productos repetidos ----------------------------------
+
+  const crearCantidades = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: 'Cliente cantidades',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: addDays(fechaHoy, 6),
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [
+        {
+          producto_id: productoId,
+          variante_id: varianteA.id,
+          medidas: { CADERA: '20CM' },
+          precio: 12000,
+          cantidad: 2,
+        },
+        {
+          producto_id: productoId,
+          variante_id: varianteA.id,
+          medidas: { CADERA: '30CM' },
+          precio: 13000,
+          cantidad: 3,
+        },
+        { producto_id: productoId, variante_id: varianteA.id, precio: 5000 },
+      ],
+    },
+    adminToken,
+  )
+  const pedidoCantidadesId =
+    typeof crearCantidades.json === 'string' ? crearCantidades.json : null
+  if (pedidoCantidadesId) createdPedidos.push(pedidoCantidadesId)
+
+  const itemsCantidades = pedidoCantidadesId
+    ? await request(
+        `/rest/v1/pedido_items?pedido_id=eq.${pedidoCantidadesId}&select=id,cantidad,medidas,precio&order=cantidad.asc`,
+        { token: adminToken },
+      )
+    : null
+  const itemsCantidadRows = itemsCantidades?.json ?? []
+  const itemCantidadUno = itemsCantidadRows.find((row) => row.cantidad === 1)
+  const itemCantidadTres = itemsCantidadRows.find((row) => row.cantidad === 3)
+
+  check(
+    'La RPC guarda líneas repetidas independientes con su propia cantidad',
+    crearCantidades.status === 200 &&
+      itemsCantidadRows.length === 3 &&
+      new Set(itemsCantidadRows.map((row) => row.id)).size === 3 &&
+      itemsCantidadRows[0]?.cantidad === 1 &&
+      itemsCantidadRows[1]?.cantidad === 2 &&
+      itemsCantidadRows[2]?.cantidad === 3 &&
+      itemsCantidadRows[0]?.medidas?.CADERA === undefined,
+    errorDetail(itemsCantidades),
+  )
+
+  const totalCantidades = pedidoCantidadesId
+    ? await rpc(
+        'list_pedidos',
+        {
+          p_categoria: 'activos',
+          p_busqueda: '',
+          p_fecha_referencia: fechaHoy,
+          p_page: 1,
+          p_page_size: 50,
+        },
+        adminToken,
+      )
+    : null
+  const filaCantidades = (totalCantidades?.json ?? []).find(
+    (row) => row.id === pedidoCantidadesId,
+  )
+
+  check(
+    'list_pedidos totaliza precio × cantidad sin multiplicar dos veces',
+    totalCantidades?.status === 200 &&
+      Number(filaCantidades?.total) === 12000 * 2 + 13000 * 3 + 5000,
+    `${filaCantidades?.total}`,
+  )
+
+  const actualizarCantidades = await rpc(
+    'update_pedido_with_items',
+    {
+      p_pedido_id: pedidoCantidadesId,
+      p_nombre_cliente: 'Cliente cantidades',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: addDays(fechaHoy, 6),
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [
+        { id: itemCantidadTres?.id, precio: 13000, cantidad: 4 },
+        { id: itemCantidadUno?.id, precio: 5000 },
+      ],
+    },
+    adminToken,
+  )
+  const itemsCantidadesFinal = pedidoCantidadesId
+    ? await request(
+        `/rest/v1/pedido_items?pedido_id=eq.${pedidoCantidadesId}&select=id,cantidad&order=cantidad.asc`,
+        { token: adminToken },
+      )
+    : null
+  const cantidadesFinales = (itemsCantidadesFinal?.json ?? []).map((row) => row.cantidad)
+
+  check(
+    'La edición actualiza una cantidad y conserva la omitida',
+    [200, 204].includes(actualizarCantidades.status) &&
+      cantidadesFinales.length === 2 &&
+      cantidadesFinales[0] === 1 &&
+      cantidadesFinales[1] === 4,
+    errorDetail(actualizarCantidades),
+  )
+
+  const cantidadCero = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: 'Cliente cantidad cero',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: fechaHoy,
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [
+        { producto_id: productoId, variante_id: varianteA.id, precio: 1000, cantidad: 0 },
+      ],
+    },
+    adminToken,
+  )
+  check(
+    'La RPC rechaza cantidad 0 (23514)',
+    [400, 422].includes(cantidadCero.status) && cantidadCero.json?.code === '23514',
+    errorDetail(cantidadCero),
+  )
+
+  const cantidadDecimal = await rpc(
+    'create_pedido_with_items',
+    {
+      p_nombre_cliente: 'Cliente cantidad decimal',
+      p_telefono_cliente: TELEFONO,
+      p_fecha_entrega: fechaHoy,
+      p_empresa_id: null,
+      p_entregado: false,
+      p_items: [
+        { producto_id: productoId, variante_id: varianteA.id, precio: 1000, cantidad: 1.5 },
+      ],
+    },
+    adminToken,
+  )
+  check(
+    'La RPC rechaza cantidad decimal (23514)',
+    [400, 422].includes(cantidadDecimal.status) && cantidadDecimal.json?.code === '23514',
+    errorDetail(cantidadDecimal),
+  )
+
   const nombreVacio = await rpc(
     'create_pedido_with_items',
     {

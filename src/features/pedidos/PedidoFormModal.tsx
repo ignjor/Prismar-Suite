@@ -18,6 +18,7 @@ import {
   PEDIDO_NOMBRE_CLIENTE_MAX_LENGTH,
   findItemErrorIndexes,
   pedidoSchema,
+  toCantidad,
   toMedidasRecord,
   toPrecio,
   toPrecioTotal,
@@ -58,6 +59,7 @@ function toFormItem(item: PedidoItem): PedidoFormValues['items'][number] {
     empresa: item.empresa ?? '',
     talla: item.talla,
     precio: String(item.precio),
+    cantidad: String(item.cantidad),
     completo: item.completo,
     medidas: Object.entries(item.medidas).map(([nombre, valor]) => ({ nombre, valor })),
   }
@@ -180,6 +182,18 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   const watchedItems = useWatch({ control, name: 'items' })
   const itemsValues = watchedItems ?? []
   const total = toPrecioTotal(itemsValues)
+  const hayProductosRepetidos = useMemo(() => {
+    const vistos = new Set<string>()
+
+    for (const item of watchedItems ?? []) {
+      if (!item.productoId) continue
+      if (vistos.has(item.productoId)) return true
+
+      vistos.add(item.productoId)
+    }
+
+    return false
+  }, [watchedItems])
   const empresaSeleccionada =
     (empresasQuery.data ?? []).find((empresa) => empresa.id === empresaId) ?? null
 
@@ -212,6 +226,29 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
     return mapa
   }, [productosQuery.data])
 
+  // Mismo criterio que /productos: grupos según el orden del catálogo de Empresas
+  // (ya ordenado por "order") y, dentro de cada empresa, la posición del listado
+  // de productos (updated_at DESC, created_at DESC, id DESC). Sin empresa al final.
+  const ordenProducto = useMemo(() => {
+    const posicionEmpresa = new Map<string, number>(
+      (empresasQuery.data ?? []).map((empresa, index) => [empresa.id, index]),
+    )
+    const posiciones = new Map<string, { empresa: number; producto: number }>()
+
+    for (const [index, producto] of (productosQuery.data?.productos ?? []).entries()) {
+      const posicion = producto.empresaId
+        ? posicionEmpresa.get(producto.empresaId)
+        : undefined
+
+      posiciones.set(producto.id, {
+        empresa: posicion ?? Number.MAX_SAFE_INTEGER,
+        producto: index,
+      })
+    }
+
+    return posiciones
+  }, [empresasQuery.data, productosQuery.data])
+
   const catalogo = useMemo<VarianteSeleccionable[]>(() => {
     const items: VarianteSeleccionable[] = []
     const ordenTalla = (nombre: string) =>
@@ -241,12 +278,20 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
       }
     }
 
-    return items.sort(
-      (a, b) =>
-        a.nombre.localeCompare(b.nombre, 'es') ||
+    return items.sort((a, b) => {
+      const ordenA = ordenProducto.get(a.productoId)
+      const ordenB = ordenProducto.get(b.productoId)
+      const empresaA = ordenA?.empresa ?? Number.MAX_SAFE_INTEGER
+      const empresaB = ordenB?.empresa ?? Number.MAX_SAFE_INTEGER
+
+      return (
+        empresaA - empresaB ||
+        (ordenA?.producto ?? Number.MAX_SAFE_INTEGER) -
+          (ordenB?.producto ?? Number.MAX_SAFE_INTEGER) ||
         ordenTalla(a.talla) - ordenTalla(b.talla) ||
-        a.talla.localeCompare(b.talla, 'es'),
-    )
+        a.talla.localeCompare(b.talla, 'es')
+      )
+    })
   }, [
     productosQuery.data,
     variantesPorProducto,
@@ -254,6 +299,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
     empresaPorId,
     tallaPorId,
     tallasQuery.data,
+    ordenProducto,
   ])
 
   const catalogLoading =
@@ -339,6 +385,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         empresa: item.empresa ?? '',
         talla: item.talla,
         precio: String(item.precio),
+        cantidad: '1',
         completo: false,
         medidas: item.medidasTemplate.map((nombre) => ({ nombre, valor: '' })),
       },
@@ -364,6 +411,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         varianteId: item.varianteId || undefined,
         medidas: toMedidasRecord(item.medidas),
         precio: toPrecio(item.precio),
+        cantidad: toCantidad(item.cantidad),
         completo: values.entregado ? true : item.completo,
       })),
     })
@@ -562,6 +610,7 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
             fields={fields}
             invalidIndexes={invalidItemIndexes}
             errorMessage={itemsError}
+            hasRepeatedProducts={hayProductosRepetidos}
             disabled={isSaving || readOnly}
             onAdd={() => setSelector('producto')}
             onRemove={remove}
