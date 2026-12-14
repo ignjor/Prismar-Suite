@@ -11,6 +11,8 @@ select plan(185);
 -- Aislamiento: la transacción termina en rollback. La identidad de numero_pedido
 -- no se reinicia: los saltos son esperados y no se usan setval ni TRUNCATE.
 alter table public.users disable trigger users_enforce_last_admin;
+alter table public.pagos disable trigger pagos_prevent_delete;
+delete from public.pagos;
 delete from auth.users;
 delete from public.pedidos;
 delete from public.productos;
@@ -18,6 +20,7 @@ delete from public.tallas;
 delete from public.empresas;
 delete from public.tipo_prenda;
 alter table public.users enable trigger users_enforce_last_admin;
+alter table public.pagos enable trigger pagos_prevent_delete;
 
 insert into auth.users (instance_id, id, aud, role, email) values
   ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated', 'admin@prismar.test'),
@@ -147,13 +150,13 @@ select has_trigger('public', 'pedido_items', 'pedido_items_touch_pedido', 'Exist
 select has_function(
   'public',
   'create_pedido_with_items',
-  array['text', 'text', 'date', 'uuid', 'boolean', 'jsonb'],
+  array['text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb'],
   'Existe la RPC de creación transaccional'
 );
 select has_function(
   'public',
   'update_pedido_with_items',
-  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb'],
+  array['uuid', 'text', 'text', 'date', 'uuid', 'boolean', 'jsonb', 'jsonb'],
   'Existe la RPC de actualización transaccional'
 );
 select has_function(
@@ -188,7 +191,7 @@ select is(
 select ok(
   has_function_privilege(
     'authenticated',
-    'public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb)',
+    'public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb)',
     'EXECUTE'
   ),
   'authenticated puede ejecutar la RPC de creación'
@@ -196,7 +199,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'anon',
-    'public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb)',
+    'public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb)',
     'EXECUTE'
   ),
   'anon no puede ejecutar la RPC de creación'
@@ -244,7 +247,8 @@ begin
       false,
       jsonb_build_array(
         jsonb_build_object('producto_id', v_producto, 'variante_id', v_variante, 'precio', 10000)
-      )
+      ),
+      '[]'::jsonb
     );
 
     select p.numero_pedido into v_numero from public.pedidos p where p.id = v_id;
@@ -297,8 +301,9 @@ begin
     false,
     jsonb_build_array(
       jsonb_build_object('producto_id', v_producto, 'variante_id', v_variante, 'precio', 10000)
-    )
-  );
+    ),
+      '[]'::jsonb
+    );
 
   select p.numero_pedido into v_numero from public.pedidos p where p.id = v_id;
   insert into numeracion (orden, numero) values (11, v_numero);
@@ -345,8 +350,9 @@ select throws_ok(
         'variante_id', '00000000-0000-4000-8000-000000000000'::uuid,
         'precio', 1000
       )
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   '23514',
   null,
@@ -387,8 +393,9 @@ select public.create_pedido_with_items(
       'precio', 12000,
       'completo', true
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select is(
   (select p.nombre_cliente from public.pedidos p where p.id = (select id from pedido_creado)),
@@ -502,8 +509,9 @@ select public.create_pedido_with_items(
       'medidas', jsonb_build_object('LARGO', '', 'CADERAS', ''),
       'precio', 1000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select is(
   (select i.medidas from public.pedido_items i
@@ -526,8 +534,9 @@ select lives_ok(
              where i.pedido_id = (select id from pedido_medidas_vacias)),
       'medidas', jsonb_build_object('largo', ''),
       'precio', 1000
-    ))
-  )
+    )),
+      '[]'::jsonb
+    )
   $$,
   'La actualización acepta medidas con valores vacíos'
 );
@@ -563,7 +572,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'precio', 1000))) $$,
+         'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza un teléfono que no cumple E.164'
@@ -573,7 +584,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'medidas', '["CADERA"]'::jsonb, 'precio', 1000))) $$,
+         'medidas', '["CADERA"]'::jsonb, 'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '22023',
   null,
   'La RPC rechaza medidas que no son un objeto JSON'
@@ -583,7 +596,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'medidas', jsonb_build_object('cadera', '20', ' CADERA ', '30'), 'precio', 1000))) $$,
+         'medidas', jsonb_build_object('cadera', '20', ' CADERA ', '30'), 'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '23505',
   null,
   'La RPC rechaza medidas duplicadas después de normalizar'
@@ -593,7 +608,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'precio', -1))) $$,
+         'precio', -1)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza un precio negativo'
@@ -603,13 +620,15 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'precio', 1000.5))) $$,
+         'precio', 1000.5)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC exige precios en pesos enteros'
 );
 select throws_ok(
-  $$ select public.create_pedido_with_items('Cliente sin productos', '+56912345678', current_date, null, false, '[]'::jsonb) $$,
+  $$ select public.create_pedido_with_items('Cliente sin productos', '+56912345678', current_date, null, false, '[]'::jsonb, '[]'::jsonb) $$,
   '23514',
   null,
   'La RPC rechaza un pedido sin productos'
@@ -619,7 +638,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-         'precio', 1000, 'descuento', 2))) $$,
+         'precio', 1000, 'descuento', 2)),
+      '[]'::jsonb
+    ) $$,
   '22023',
   null,
   'La RPC rechaza campos no permitidos como descuento'
@@ -631,7 +652,9 @@ select is(
        'producto_id', (select id from public.productos where nombre = 'FALDA TEST'),
        'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
          join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA TEST' and t.nombre = 'S'),
-       'precio', 1000))) is not null),
+       'precio', 1000)),
+      '[]'::jsonb
+    ) is not null),
   true,
   'Se puede crear un pedido sin empresa'
 );
@@ -648,7 +671,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'POLERA HISTORICA'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'POLERA HISTORICA' and t.nombre = 'S'),
-         'precio', 1000))) $$,
+         'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'Un producto desactivado no puede agregarse a un pedido nuevo'
@@ -701,8 +726,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'POLERA HISTORICA' and t.nombre = 'S'),
       'precio', 20000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 create temp table items_creado as
 select i.id, i.talla, i.completo
@@ -725,8 +751,9 @@ select lives_ok(
         'precio', 11000,
         'completo', true
       )
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   'Admin actualiza el pedido y sincroniza sus líneas en una transacción'
 );
@@ -786,8 +813,9 @@ select lives_ok(
         'precio', 20000,
         'completo', false
       )
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   'La actualización agrega una línea nueva desde el catálogo vigente'
 );
@@ -817,8 +845,9 @@ select throws_ok(
         'id', (select i.id from public.pedido_items i where i.pedido_id = (select id from pedido_otro)),
         'precio', 1000
       )
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   '22023',
   null,
@@ -842,8 +871,9 @@ select throws_ok(
       jsonb_build_object('id', (select id from items_creado where talla = 'S'), 'precio', 11000, 'completo', true),
       jsonb_build_object('id', (select i.id from public.pedido_items i
         where i.pedido_id = (select id from pedido_creado) and i.talla = 'S' and i.completo = false), 'precio', 20000, 'completo', false)
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   '23514',
   null,
@@ -863,8 +893,9 @@ select lives_ok(
       jsonb_build_object('id', (select id from items_creado where talla = 'S'), 'precio', 11000, 'completo', true),
       jsonb_build_object('id', (select i.id from public.pedido_items i
         where i.pedido_id = (select id from pedido_creado) and i.talla = 'S' and i.completo = false), 'precio', 20000, 'completo', true)
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   'Se entrega un pedido con todos sus productos completos'
 );
@@ -883,7 +914,9 @@ select is(
 select throws_ok(
   $$ select public.update_pedido_with_items(
        (select id from pedido_creado), 'Camila', '+56987654321', current_date + 8, null, true,
-       jsonb_build_array(jsonb_build_object('id', (select id from items_creado where talla = 'S'), 'precio', 12000))) $$,
+       jsonb_build_array(jsonb_build_object('id', (select id from items_creado where talla = 'S'), 'precio', 12000)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'Un pedido entregado no puede modificarse mediante la RPC'
@@ -1000,8 +1033,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'FALDA TEST' and t.nombre = 'M'),
       'precio', 14000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select is(
   (select count(*)::integer from public.pedido_items where pedido_id = (select id from pedido_manager)),
@@ -1025,8 +1059,9 @@ select lives_ok(
         'precio', 14500,
         'completo', true
       )
+    ),
+      '[]'::jsonb
     )
-  )
   $$,
   'Manager puede editar el pedido y quitar una línea'
 );
@@ -1093,7 +1128,9 @@ select is(
 select throws_ok(
   $$ select public.create_pedido_with_items('User pedido', '+56912345678', current_date, null, false,
        jsonb_build_array(jsonb_build_object('producto_id', '00000000-0000-4000-8000-000000000000'::uuid,
-         'variante_id', '00000000-0000-4000-8000-000000000001'::uuid, 'precio', 1000))) $$,
+         'variante_id', '00000000-0000-4000-8000-000000000001'::uuid, 'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '42501',
   null,
   'User no puede crear pedidos por la RPC'
@@ -1138,8 +1175,9 @@ select public.create_pedido_with_items(
       'medidas', jsonb_build_object('LARGO', '70CM'),
       'precio', 15000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 create temp table item_historial as
 select i.id, i.nombre, i.tipo_prenda, i.empresa, i.talla, i.precio
@@ -1177,7 +1215,9 @@ select throws_ok(
        jsonb_build_array(jsonb_build_object('producto_id', (select id from public.productos where nombre = 'FALDA RENOMBRADA'),
          'variante_id', (select v.id from public.producto_variantes v join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'M'),
-         'precio', 1000))) $$,
+         'precio', 1000)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'El producto inactivo no se puede usar en nuevos pedidos'
@@ -1225,8 +1265,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
       'precio', 10000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 create temp table pedido_inactivo as
 select public.create_pedido_with_items(
@@ -1244,8 +1285,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
       'precio', 10000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select public.set_pedido_activo((select id from pedido_inactivo), false);
 
@@ -1433,8 +1475,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
       'precio', 10000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select throws_ok(
   $$ delete from public.empresas where nombre = 'COLEGIO C' $$,
@@ -1505,8 +1548,9 @@ select public.create_pedido_with_items(
       'cantidad', 3,
       'medidas', jsonb_build_object('CADERA', '30CM')
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select is(
   (select count(*)::integer from public.pedido_items
@@ -1572,8 +1616,9 @@ select lives_ok(
            'id', (select id from item_cantidad_tres),
            'precio', 13000
          )
-       )
-     ) $$,
+       ),
+      '[]'::jsonb
+    ) $$,
   'La edición cambia una cantidad y conserva la otra cuando se omite'
 );
 
@@ -1618,8 +1663,9 @@ select public.create_pedido_with_items(
         where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
       'precio', 5000
     )
-  )
-) as id;
+  ),
+      '[]'::jsonb
+    ) as id;
 
 select is(
   (select cantidad from public.pedido_items
@@ -1636,7 +1682,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', 0))) $$,
+         'precio', 1000, 'cantidad', 0)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza cantidad 0'
@@ -1649,7 +1697,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', -1))) $$,
+         'precio', 1000, 'cantidad', -1)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza cantidades negativas'
@@ -1662,7 +1712,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', 1.5))) $$,
+         'precio', 1000, 'cantidad', 1.5)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza cantidades decimales'
@@ -1675,7 +1727,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', '2'))) $$,
+         'precio', 1000, 'cantidad', '2')),
+      '[]'::jsonb
+    ) $$,
   '22023',
   null,
   'La RPC rechaza cantidades enviadas como texto'
@@ -1688,7 +1742,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', null))) $$,
+         'precio', 1000, 'cantidad', null)),
+      '[]'::jsonb
+    ) $$,
   '22023',
   null,
   'La RPC rechaza una cantidad nula explícita'
@@ -1701,7 +1757,9 @@ select throws_ok(
            join public.productos p on p.id = v.producto_id
            join public.tallas t on t.id = v.talla_id
            where p.nombre = 'FALDA RENOMBRADA' and t.nombre = 'S'),
-         'precio', 1000, 'cantidad', 2147483648))) $$,
+         'precio', 1000, 'cantidad', 2147483648)),
+      '[]'::jsonb
+    ) $$,
   '23514',
   null,
   'La RPC rechaza cantidades fuera del rango INTEGER'

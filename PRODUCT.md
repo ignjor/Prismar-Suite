@@ -1,0 +1,214 @@
+# PRISMAR SUITE · Descripción funcional del producto
+
+Documento funcional de **Prismar Suite** al estado actual del repositorio. Describe únicamente lo implementado y verificable en código y base de datos. La identidad visual se documenta en [`DESIGN.md`](./DESIGN.md).
+
+## 1. Propósito
+
+Prismar Suite es una aplicación web interna para **PRISMAR CONFECCIONES** que centraliza:
+
+- El acceso de usuarios internos con roles (`admin`, `manager`, `user`).
+- Los catálogos maestros de **Tallas**, **Empresas** y **Tipos de prenda**.
+- El catálogo comercial de **Productos** con variantes por talla.
+- La gestión de **Pedidos** con productos personalizados, copias históricas y numeración permanente.
+- El catálogo de **Cuentas Bancarias** y el registro de **Pagos** asociados a cada pedido.
+- La impresión térmica del ticket de un pedido en impresora Bluetooth MPT-II.
+
+No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un pedido, sin pasarelas de pago, conciliación bancaria ni documentos tributarios.
+
+## 2. Arquitectura general
+
+- **Frontend:** SPA React 19 + Vite + TypeScript, estilos CSS propios, TanStack Query para caché, React Hook Form + Zod para formularios y Sonner para notificaciones.
+- **Backend:** Supabase (Auth, PostgreSQL, PostgREST, RLS y una Edge Function administrativa `admin-users`). Toda la lógica de datos y permisos vive en PostgreSQL y las RPC; no hay lógica de servidor en Cloudflare Workers.
+- **Publicación:** assets estáticos de `dist/` en Cloudflare Workers con fallback SPA.
+- **Patrón de mutaciones:** las operaciones transaccionales sensibles se exponen como RPC `SECURITY DEFINER` con `search_path = ''`, validación explícita de `public.current_app_role()` y `EXECUTE` solo para `authenticated`. Los catálogos simples usan PostgREST con RLS.
+- **Caché de frontend:** las claves TanStack Query incluyen el `userId` de la sesión (`['tallas', userId]`, `['empresas', userId]`, `['tipos-prenda', userId]`, `['productos', userId]`, `['pedidos', userId, ...]`, `['cuentas-bancarias', userId]`).
+
+## 3. Módulos
+
+| Módulo | Ruta | Descripción funcional |
+|---|---|---|
+| Iniciar sesión | `/login` | Autenticación con correo y contraseña mediante Supabase Auth |
+| Tallas | `/tallas` | Catálogo con nombre normalizado, orden manual y CRUD |
+| Empresas | `/empresas` | Catálogo con nombre normalizado, orden manual y CRUD |
+| Tipos de prenda | `/tipos-de-prenda` | Catálogo con nombre y plantilla de nombres de medidas (máximo 10) |
+| Productos | `/productos` | Producto, tipo de prenda y empresa opcionales, variantes por talla con precio y stock |
+| Pedidos | `/pedidos` | Pedidos con cliente, teléfono, fecha de entrega, empresa opcional, productos históricos, pagos e impresión térmica |
+| Dashboard | `/dashboard` | Placeholder informativo; no contiene métricas ni reportes |
+| Cuentas Bancarias | `/cuentas-bancarias` | Catálogo de cuentas para pagos, con la cuenta especial EFECTIVO |
+| Gestionar usuarios | `/usuarios` | Administración de cuentas de acceso mediante la Edge Function `admin-users` |
+
+- La ruta `/cuentas` (antigua) redirige a `/dashboard`.
+- La ruta de entrada tras iniciar sesión es `/pedidos` (`DEFAULT_ROUTE`). El rol `user`, sin acceso a Pedidos, entra en `/tallas` (`FALLBACK_ROUTE`).
+- Rutas desconocidas redirigen a la ruta de entrada.
+- El orden del menú lateral es: Tallas, Empresas, Tipos de prenda, Productos, Pedidos, Dashboard, Cuentas Bancarias y Gestionar usuarios (solo Admin). Dashboard y Cuentas Bancarias son elementos independientes.
+
+## 4. Roles y permisos
+
+La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los roles válidos son `admin`, `manager` y `user`.
+
+| Capacidad | Admin | Manager | User |
+|---|---|---|---|
+| Ver su propio perfil | Sí | Sí | Sí |
+| Ver todos los perfiles | Sí (RLS) | No | No |
+| Tallas, Empresas y Tipos de prenda: leer | Sí | Sí | Sí |
+| Tallas, Empresas y Tipos de prenda: crear, editar, eliminar y reordenar | Sí | Sí | No |
+| Productos: leer, crear y editar | Sí | Sí | No |
+| Productos: eliminar | Sí | No | No |
+| Pedidos: leer, crear, editar, desactivar y reactivar | Sí | Sí | No |
+| Pedidos: eliminar | Sí | No | No |
+| Cuentas Bancarias: leer, crear, editar, reordenar y eliminar | Sí | Sí | No |
+| Pagos: leer, registrar, editar y anular | Sí | Sí | No |
+| Gestionar usuarios (crear, editar, eliminar cuentas y roles) | Sí | No | No |
+
+- Ocultar botones o rutas es solo presentación. La autorización real la aplican RLS, privilegios SQL y las RPC; la Edge Function `admin-users` valida el JWT y vuelve a leer el rol con el cliente de servidor.
+- `anon` no tiene privilegios de tabla ni EXECUTE sobre RPC de negocio.
+- El último Admin no puede degradarse ni eliminarse (trigger `enforce_last_admin`).
+
+## 5. Productos y variantes
+
+- `public.productos`: nombre único y canónico (MAYÚSCULAS, 1–120), tipo de prenda y empresa opcionales, `activo` y `updated_at`.
+- `public.producto_variantes`: una fila por talla del producto, `UNIQUE (producto_id, talla_id)`, precio CLP entero `>= 0` y stock entero `>= 0` o `NULL` (sin dato).
+- Un producto debe tener al menos una variante; la regla se comprueba con constraint triggers diferidos.
+- El listado agrupa por empresa según el `"order"` de Empresas (grupos cerrados por defecto) y ordena los productos por `updated_at DESC`.
+- Desactivar un producto no libera su nombre y lo excluye de los selectores de pedidos nuevos; las líneas históricas no se alteran.
+- La eliminación definitiva está reservada a Admin y elimina las variantes en cascada.
+
+## 6. Pedidos y copias históricas
+
+- `public.pedidos`: `numero_pedido` comercial permanente, asignado por PostgreSQL con `IDENTITY ALWAYS` desde 100001, único e inmutable; el prefijo visible `PED-` no se almacena. Nombre de cliente (MAYÚSCULAS, 1–120), teléfono E.164, `fecha_entrega date`, `entregado`, `empresa_id` opcional (`ON DELETE RESTRICT`) y `activo`.
+- `public.pedido_items`: copias históricas e independientes de cada línea (`nombre`, `tipo_prenda`, `empresa`, `talla`, `medidas`, `precio`, `cantidad`, `completo`). No hay FK al catálogo de productos, tallas, tipos ni empresas; cambiar o eliminar un producto no altera un pedido existente. `pedido_id` usa `ON DELETE CASCADE`.
+- Al crear un pedido o agregar una línea nueva, PostgreSQL valida que el producto esté activo, que la variante pertenezca al producto y que la talla exista, y construye la copia desde el catálogo.
+- En líneas existentes solo se pueden editar `medidas`, `precio`, `cantidad` y `completo`.
+- Las líneas repetidas del mismo producto se guardan por separado, cada una con su cantidad, medidas y precio.
+- `medidas` es un objeto JSONB con claves UPPERCASE sin espacios externos, sin duplicados, valores de texto de hasta 60 caracteres (pueden estar vacíos) y máximo 10 medidas.
+- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. No se puede entregar un pedido con líneas incompletas ni dejar un pedido sin líneas.
+- Categorías derivadas y excluyentes del listado: Inactivos (`activo = false`) > Entregados (`activo` y `entregado`) > Atrasados (`activo`, pendiente, fecha anterior a hoy en Santiago) > Activos (resto).
+- Búsqueda por cliente, empresa o número (`PED-100001` o `100001`), paginación de 25, orden `fecha_entrega ASC, numero_pedido DESC`.
+- Fecha de entrega: fecha calendario de `America/Santiago` (`DATE`, sin hora).
+- `activo` permite ocultar un pedido sin borrar datos; `delete_pedido` (solo Admin) solo es posible si el pedido no tiene pagos registrados.
+- El pedido entregado restringe `update_pedido_with_items`; desactivar/reactivar no modifica productos ni pagos.
+
+## 7. Cálculo de totales del pedido
+
+- **Total oficial del pedido:** `SUM(pedido_items.precio * pedido_items.cantidad)`. Se calcula en SQL (listado y RPC) y en el formulario con la misma fórmula (`toPrecioTotal`). No existe una columna total duplicada.
+- **Total abonado:** `SUM(pagos.monto)` considerando exclusivamente los pagos con `anulado = false`.
+- **Total pendiente del pedido:** `total del pedido - total abonado`.
+- El formulario de pedido muestra el total oficial y, cuando hay pagos activos, el total abonado y el total pendiente en jerarquía secundaria. Los cambios locales de pagos actualizan el resumen sin consultar la base de datos.
+- No se permite guardar si el total abonado resultante supera el total del pedido. La regla se valida en el formulario, en las RPC y en un constraint trigger diferido.
+
+## 8. Cuentas Bancarias
+
+- Ruta `/cuentas-bancarias` (Admin y Manager). Catálogo `public.cuentas_bancarias` ordenado por `"order"` persistido; nunca se ordena alfabéticamente al abrir la página.
+- Campos: `nombre`, `banco`, `tipo_cuenta`, `numero_cuenta` (texto, conserva ceros iniciales), `rut_titular` (texto), `nombre_titular`, `correo` (opcional), `activo`, `es_efectivo`, `"order"`, `created_at` y `updated_at`.
+- Normalización: `nombre` se guarda en MAYÚSCULAS sin espacios externos, es único tras normalizar y admite 1–120 caracteres. `correo` se guarda en minúsculas o `NULL` si está vacío; se valida formato cuando tiene contenido.
+- Listas estáticas centralizadas en `src/features/cuentas-bancarias/cuentas-bancarias-options.ts` y en las funciones `cuenta_bancaria_banco_valido` / `cuenta_bancaria_tipo_valido`:
+  - 19 bancos: Banco de Chile, Banco del Estado de Chile (BancoEstado), Banco Internacional, Scotiabank Chile, Banco de Crédito e Inversiones (BCI), Banco BICE, HSBC Bank (Chile), Banco Santander-Chile, Banco Itaú Chile, Banco Falabella, Banco Ripley, Banco Consorcio, Banco BTG Pactual Chile, Tanner Banco Digital, Tenpo Bank Chile, JPMorgan Chase Bank, N.A. (Agencia en Chile), China Construction Bank (Agencia en Chile), Bank of China (Agencia en Chile) y Otro.
+  - 5 tipos: Cuenta Corriente, Cuenta Vista, Cuenta de Ahorro, Cuenta RUT y Otro.
+- La tabla principal muestra solo **Nombre**, **Banco** y **Tipo de cuenta** (más la columna de acciones para Admin/Manager). No muestra número de cuenta, RUT, titular, correo, UUID ni fechas.
+- Alta: todos los campos bancarios son obligatorios salvo el correo; una cuenta nueva siempre comienza activa y no puede marcarse como EFECTIVO desde el formulario.
+- Edición: permite modificar todos los datos, incluido `activo`. El UUID y `"order"` no se modifican desde el formulario; el orden solo cambia con las acciones del menú contextual (Subir, Bajar, Subir al principio y Bajar al final), que llaman a `reorder_cuenta_bancaria` y reutilizan el patrón de Tallas/Empresas.
+- Una cuenta inactiva sigue existiendo, conserva su UUID y sus pagos históricos, no se ofrece para pagos nuevos y no altera pagos anteriores.
+- Eliminación: permitida solo si la cuenta no tiene pagos asociados (activos o anulados). La interfaz deshabilita la acción usando la consulta agregada `cuentas_bancarias_con_pagos` y PostgreSQL la bloquea con la FK `ON DELETE RESTRICT`.
+
+### Cuenta especial EFECTIVO
+
+- Existe una única fila predeterminada con `nombre = 'EFECTIVO'`, `es_efectivo = true`, `activo = true` y todos los datos bancarios en `NULL` (banco, tipo, número, RUT, titular y correo).
+- Un índice único parcial sobre `es_efectivo` garantiza que no exista más de una cuenta EFECTIVO.
+- EFECTIVO no puede editarse, desactivarse, convertirse en cuenta normal ni eliminarse; las protecciones viven en triggers y restricciones de PostgreSQL, no solo en React.
+- EFECTIVO sí puede reordenarse como cualquier otra cuenta.
+- Si el registro se perdiera por una intervención manual, `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` lo recrea de forma segura e idempotente (herramienta manual, fuera del pipeline).
+
+## 9. Pagos de pedidos
+
+- Tabla `public.pagos`: `id` UUID, `pedido_id` (FK a `pedidos.id`, `ON DELETE RESTRICT`), `cuenta_bancaria_id` (FK a `cuentas_bancarias.id`, `ON DELETE RESTRICT`), `monto numeric(12,0) > 0`, `fecha_pago date` (predeterminada al día actual de `America/Santiago`), `anulado`, `anulado_at`, `anulado_by`, `created_by`, `updated_by`, `created_at` y `updated_at`.
+- Un pedido puede tener múltiples pagos; no hay relación uno a uno ni unicidad sobre `pedido_id`. Cada pago conserva su cuenta, monto y fecha propios y no se fusiona.
+- Montos en pesos chilenos enteros (sin decimales); se rechazan cero, negativos y decimales.
+- Registro en la interfaz: dentro del modal Nuevo Pedido o Editar Pedido, el botón **Pagos** (a la izquierda del pie) abre un panel flotante hacia arriba con los pagos activos del borrador. Cada fila muestra nombre de cuenta (truncado con elipsis si es extenso), monto en CLP, fecha secundaria y un botón de tres puntos con las acciones **Editar pago** y **Eliminar pago**; al pie está **+ Nuevo pago**.
+- Modal Nuevo Pago: cuenta bancaria (solo cuentas activas en el orden persistido, incluida EFECTIVO), monto del pago y fecha del pago (por defecto hoy en Santiago). Modal Editar Pago: mismos campos; si el pago histórico usa una cuenta hoy inactiva, se conserva y muestra como opción, y puede cambiarse por una cuenta activa.
+- Validación del monto máximo:
+  - Pago nuevo: `total del pedido - total abonado actual`.
+  - Edición: `total del pedido - total abonado actual + monto del pago editado`.
+  - Superar el máximo muestra validación y bloquea la confirmación; PostgreSQL aplica la misma regla al guardar el pedido.
+- Los cambios de pagos dentro de los modales viven primero en el estado local del formulario principal. No se persisten hasta pulsar **Guardar pedido**; **Cancelar** descarta todos los cambios no guardados de pedido, productos y pagos.
+- Eliminar un pago persistido marca el pago para anulación lógica: al guardar el pedido se establece `anulado = true`, `anulado_at` y `anulado_by`, conservando UUID, pedido y cuenta. El pago deja de mostrarse en el panel y de contabilizarse. Un pago anulado no puede volver a activarse ni editarse.
+- Eliminar un pago que aún es un borrador local solo lo quita del estado; no crea registros anulados.
+- Antes de eliminar se muestra un modal de confirmación con la cuenta, el monto y la advertencia de que dejará de contabilizarse.
+
+## 10. Relaciones e integridad financiera
+
+Relaciones efectivas:
+
+- `pedidos.empresa_id → empresas.id` (`ON DELETE RESTRICT`).
+- `pedido_items.pedido_id → pedidos.id` (`ON DELETE CASCADE`).
+- `pagos.pedido_id → pedidos.id` (`ON DELETE RESTRICT`).
+- `pagos.cuenta_bancaria_id → cuentas_bancarias.id` (`ON DELETE RESTRICT`).
+- `pagos.anulado_by`, `pagos.created_by` y `pagos.updated_by → auth.users.id` (`ON DELETE SET NULL`).
+- `pedido_items` mantiene copias históricas sin FK al catálogo; `productos` relaciona `tipo_prenda` y `empresas`, y `producto_variantes` relaciona `tallas`.
+
+| Situación | Comportamiento |
+|---|---|
+| Cuenta normal sin pagos | Puede eliminarse |
+| Cuenta con pagos activos | No puede eliminarse |
+| Cuenta con pagos anulados | No puede eliminarse mientras existan referencias históricas |
+| Cuenta inactiva | No es seleccionable para pagos nuevos |
+| Cuenta inactiva con pagos históricos | Los pagos permanecen intactos y la cuenta se conserva en la edición de esos pagos |
+| EFECTIVO | Siempre existe, permanece activo y no puede editarse ni eliminarse; solo puede reordenarse |
+| Pedido sin pagos | Puede existir normalmente |
+| Pedido con uno o varios pagos | Se conservan todos los pagos activos |
+| Pedido con pago completo | Saldo pendiente cero |
+| Pedido con abono parcial | Mantiene saldo pendiente |
+| Pedido con total inferior a lo abonado | No se puede guardar (formulario y PostgreSQL) |
+| Eliminar pedido con pagos | PostgreSQL lo bloquea (`ON DELETE RESTRICT`) |
+| Eliminar pago persistido | Anulación lógica (`anulado = true`, `anulado_at`, `anulado_by`) |
+| Editar o reactivar un pago anulado | Rechazado en PostgreSQL |
+| Borrar físicamente un pago | Rechazado por trigger |
+
+Reglas de creación, edición y eliminación de pagos:
+
+- Se permiten abonos parciales positivos hasta cubrir el saldo pendiente, un pago único por el total y varios pagos por pedido con cuentas y fechas independientes.
+- Se rechazan pagos con monto cero, negativo, decimal o superior al saldo pendiente; cuentas inexistentes o inactivas para pagos nuevos; fechas inválidas; pagos de otro pedido; y usuarios sin permisos.
+- Las operaciones sobre pagos ocurren en la misma transacción que el pedido y sus productos. Si cualquier validación falla, no queda pedido, línea ni pago parcial.
+- Editar un pedido solo envía las operaciones explícitas de pago (`insert`, `update`, `anular`). Los pagos existentes omitidos permanecen intactos; no se reinserta el historial completo ni se duplican pagos.
+- La fila del pedido se bloquea con `SELECT ... FOR UPDATE` al editar; el total oficial y el total abonado se recalculan dentro de la transacción, evitando sobrepagos concurrentes.
+- El sistema no implementa pasarelas de pago, cobros automáticos, integración bancaria ni almacenamiento de tarjetas o credenciales bancarias: solo registra cómo se recibió el dinero.
+
+## 11. RPC y transacciones
+
+| RPC | Rol requerido | Comportamiento |
+|---|---|---|
+| `create_pedido_with_items(p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos)` | Admin / Manager | Crea pedido, líneas y pagos nuevos en una transacción; valida cuentas activas y saldo; devuelve el UUID del pedido |
+| `update_pedido_with_items(p_pedido_id, p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos)` | Admin / Manager | Bloquea el pedido, sincroniza líneas y aplica `insert`/`update`/`anular` de pagos; valida que el total no quede bajo lo abonado |
+| `set_pedido_activo(p_pedido_id, p_activo)` | Admin / Manager | Desactiva o reactiva sin tocar productos ni pagos |
+| `delete_pedido(p_pedido_id)` | Admin | Elimina el pedido y sus líneas; falla si existen pagos |
+| `list_pedidos(...)` / `pedidos_resumen(...)` | Admin / Manager | Listado paginado con total y contadores por categoría |
+| `reorder_cuenta_bancaria(p_cuenta_bancaria_id, p_action)` | Admin / Manager | Mueve una cuenta con `up`, `down`, `first` o `last`; incluye EFECTIVO |
+| `cuentas_bancarias_con_pagos()` | Admin / Manager | Devuelve las cuentas con cualquier pago histórico asociado |
+
+- Las firmas antiguas sin `p_pagos` de `create_pedido_with_items` y `update_pedido_with_items` fueron retiradas para que no exista un camino que omita la validación financiera.
+- Los pagos solo se escriben a través de estas RPC: `authenticated` tiene únicamente `SELECT` sobre `public.pagos`.
+- `cuentas_bancarias` usa el patrón de catálogos: `authenticated` conserva privilegios de tabla y RLS restringe lectura y escritura a Admin/Manager.
+
+## 12. Funcionalidades actuales y limitaciones pendientes
+
+Implementado:
+
+- Login, RBAC de tres roles, rutas protegidas y menú filtrado.
+- Catálogos Tallas, Empresas y Tipos de prenda con orden manual.
+- Gestionar usuarios mediante Edge Function.
+- Productos con variantes por talla.
+- Pedidos con copias históricas, estados, filtros, búsqueda, paginación, impresión térmica MPT-II y pagos.
+- Cuentas Bancarias con EFECTIVO protegido.
+- Migración incremental `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, snippet idempotente `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y recuperación manual de EFECTIVO.
+- Pruebas pgTAP (11 archivos; 684 aserciones en local) e integraciones HTTP locales.
+
+Pendiente o fuera de alcance:
+
+- Dashboard financiero, indicadores, gráficos, reportes, exportaciones y comprobantes.
+- Vista de detalle del pedido («Ver pedido» permanece visible y deshabilitada).
+- Historial visual completo de pagos anulados.
+- Inclusión de pagos o saldos en la impresión del ticket térmico.
+- Clientes como entidad independiente, inventario, movimientos de stock y notificaciones.
+- Recuperación de contraseña, MFA y auditoría funcional.
+- Aplicación de migraciones y snippets en el proyecto remoto de Supabase (solo validado en local).
+- Prueba física de impresión pendiente y verificación visual autenticada de los nuevos modales contra el stack real.
+

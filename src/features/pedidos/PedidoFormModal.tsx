@@ -1,17 +1,21 @@
-import { useMemo, useState, type ChangeEvent, type FocusEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent } from 'react'
 import { useFieldArray, useForm, useWatch, type FieldError } from 'react-hook-form'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, CreditCard, X } from 'lucide-react'
 
 import { Modal } from '../../components/Modal'
 import { formatCLP } from '../../lib/currency'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { useAuth } from '../auth/auth-context'
+import { useCuentasBancariasQuery } from '../cuentas-bancarias/use-cuentas-bancarias'
 import { useEmpresasQuery } from '../empresas/use-empresas'
 import { useProductosQuery } from '../productos/use-productos'
 import type { ProductoVariante } from '../productos/productos-api'
 import { ProductoSelectModal } from '../productos/ProductoSelectModal'
 import { useTallasQuery } from '../tallas/use-tallas'
 import { useTiposPrendaQuery } from '../tipos-prenda/use-tipos-prenda'
+import { PagoDeleteModal, type PagoEliminar } from './PagoDeleteModal'
+import { PagoFormModal } from './PagoFormModal'
+import { PagosPanel, type PagoPanelItem } from './PagosPanel'
 import { PedidoItemsEditor } from './PedidoItemsEditor'
 import { PedidoProductoSelectModal, type VarianteSeleccionable } from './PedidoProductoSelectModal'
 import {
@@ -32,8 +36,8 @@ import {
   normalizeNombreCliente,
   toE164,
 } from './pedido-utils'
-import type { PedidoDetalle, PedidoInput, PedidoItem } from './pedidos-api'
-import { usePedidoDetalleQuery } from './use-pedidos'
+import type { PedidoDetalle, PedidoInput, PedidoItem, PedidoPago } from './pedidos-api'
+import { usePagosPedidoQuery, usePedidoDetalleQuery } from './use-pedidos'
 
 type PedidoFormModalProps = {
   /** `null` crea un pedido; un id abre el modo edición. */
@@ -72,8 +76,9 @@ function toFormItem(item: PedidoItem): PedidoFormValues['items'][number] {
 export function PedidoFormModal({ pedidoId, isSaving, onClose, onSave }: PedidoFormModalProps) {
   const { session } = useAuth()
   const detalleQuery = usePedidoDetalleQuery(session?.user.id, pedidoId)
+  const pagosQuery = usePagosPedidoQuery(session?.user.id, pedidoId)
 
-  if (pedidoId && detalleQuery.isPending) {
+  if (pedidoId && (detalleQuery.isPending || pagosQuery.isPending)) {
     return (
       <Modal
         title="Editar pedido"
@@ -95,7 +100,9 @@ export function PedidoFormModal({ pedidoId, isSaving, onClose, onSave }: PedidoF
     )
   }
 
-  if (pedidoId && detalleQuery.isError) {
+  if (pedidoId && (detalleQuery.isError || pagosQuery.isError)) {
+    const error = detalleQuery.error ?? pagosQuery.error
+
     return (
       <Modal
         title="Editar pedido"
@@ -108,12 +115,15 @@ export function PedidoFormModal({ pedidoId, isSaving, onClose, onSave }: PedidoF
         }
       >
         <div className="banner banner--error" role="alert">
-          <span>{mensaje(detalleQuery.error, 'No se pudo cargar el pedido.')}</span>
+          <span>{mensaje(error, 'No se pudo cargar el pedido.')}</span>
 
           <button
             type="button"
             className="btn btn--sm btn--secondary"
-            onClick={() => void detalleQuery.refetch()}
+            onClick={() => {
+              if (detalleQuery.isError) void detalleQuery.refetch()
+              if (pagosQuery.isError) void pagosQuery.refetch()
+            }}
           >
             Reintentar
           </button>
@@ -126,6 +136,7 @@ export function PedidoFormModal({ pedidoId, isSaving, onClose, onSave }: PedidoF
     <PedidoFormContent
       key={pedidoId ?? 'nuevo-pedido'}
       detalle={detalleQuery.data ?? null}
+      pagosExistentes={pagosQuery.data ?? []}
       isSaving={isSaving}
       onClose={onClose}
       onSave={onSave}
@@ -135,12 +146,19 @@ export function PedidoFormModal({ pedidoId, isSaving, onClose, onSave }: PedidoF
 
 type PedidoFormContentProps = {
   detalle: PedidoDetalle | null
+  pagosExistentes: PedidoPago[]
   isSaving: boolean
   onClose: () => void
   onSave: (input: PedidoInput) => void
 }
 
-function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormContentProps) {
+function PedidoFormContent({
+  detalle,
+  pagosExistentes,
+  isSaving,
+  onClose,
+  onSave,
+}: PedidoFormContentProps) {
   const { session } = useAuth()
   const userId = session?.user.id
   const [selector, setSelector] = useState<SelectorAbierto>(null)
@@ -149,8 +167,47 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   const tallasQuery = useTallasQuery(userId)
   const tiposPrendaQuery = useTiposPrendaQuery(userId)
   const empresasQuery = useEmpresasQuery(userId)
+  const cuentasBancariasQuery = useCuentasBancariasQuery(userId)
 
   const readOnly = detalle?.entregado === true
+
+  // Pagos en el estado del formulario principal. Los cambios solo se
+  // persisten al pulsar «Guardar pedido».
+  type PagoLocal = {
+    key: string
+    id?: string
+    cuentaBancariaId: string
+    monto: number
+    fechaPago: string
+  }
+
+  const [pagos, setPagos] = useState<PagoLocal[]>(() =>
+    pagosExistentes.map((pago) => ({
+      key: pago.id,
+      id: pago.id,
+      cuentaBancariaId: pago.cuentaBancariaId,
+      monto: pago.monto,
+      fechaPago: pago.fechaPago,
+    })),
+  )
+  const [pagosAnulados, setPagosAnulados] = useState<string[]>([])
+  const [pagosOpen, setPagosOpen] = useState(false)
+  const [pagoFormTarget, setPagoFormTarget] = useState<{ key: string | null } | null>(null)
+  const [pagoDeleteTarget, setPagoDeleteTarget] = useState<PagoLocal | null>(null)
+  const [pagosError, setPagosError] = useState<string | null>(null)
+  const pagosButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Al cerrar un modal secundario de pagos, devuelve el foco al botón Pagos.
+  const pagoModalAbierto = pagoFormTarget !== null || pagoDeleteTarget !== null
+  const previoPagoModalAbierto = useRef(false)
+
+  useEffect(() => {
+    if (previoPagoModalAbierto.current && !pagoModalAbierto) {
+      pagosButtonRef.current?.focus()
+    }
+
+    previoPagoModalAbierto.current = pagoModalAbierto
+  }, [pagoModalAbierto])
 
   const defaultValues = useMemo<PedidoFormValues>(
     () => ({
@@ -196,6 +253,39 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
   }, [watchedItems])
   const empresaSeleccionada =
     (empresasQuery.data ?? []).find((empresa) => empresa.id === empresaId) ?? null
+
+  const cuentasBancarias = useMemo(
+    () => cuentasBancariasQuery.data ?? [],
+    [cuentasBancariasQuery.data],
+  )
+  const cuentaNombrePorId = useMemo(
+    () => new Map(cuentasBancarias.map((cuenta) => [cuenta.id, cuenta.nombre])),
+    [cuentasBancarias],
+  )
+
+  const totalAbonado = pagos.reduce((acumulado, pago) => acumulado + pago.monto, 0)
+  const totalPendiente = Math.max(0, total - totalAbonado)
+  const pagosExcedenTotal = pagos.length > 0 && totalAbonado > total
+  const pagosPanelItems: PagoPanelItem[] = pagos.map((pago) => ({
+    key: pago.key,
+    id: pago.id,
+    cuentaNombre: cuentaNombrePorId.get(pago.cuentaBancariaId) ?? 'CUENTA NO DISPONIBLE',
+    monto: pago.monto,
+    fechaPago: pago.fechaPago,
+  }))
+  const pagoEditando = pagoFormTarget?.key
+    ? pagos.find((pago) => pago.key === pagoFormTarget.key) ?? null
+    : null
+  const montoMaxPago = pagoEditando
+    ? Math.max(0, total - totalAbonado + pagoEditando.monto)
+    : Math.max(0, total - totalAbonado)
+  const pagoDeleteVisible: PagoEliminar | null = pagoDeleteTarget
+    ? {
+        id: pagoDeleteTarget.id,
+        cuentaNombre: cuentaNombrePorId.get(pagoDeleteTarget.cuentaBancariaId) ?? 'CUENTA NO DISPONIBLE',
+        monto: pagoDeleteTarget.monto,
+      }
+    : null
 
   const itemsError = (errors.items as FieldError | undefined)?.message
   const invalidItemIndexes = itemsError ? findItemErrorIndexes(itemsValues) : new Set<number>()
@@ -306,7 +396,8 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
     productosQuery.isPending ||
     tallasQuery.isPending ||
     tiposPrendaQuery.isPending ||
-    empresasQuery.isPending
+    empresasQuery.isPending ||
+    cuentasBancariasQuery.isPending
 
   const catalogError = empresasQuery.isError
     ? mensaje(empresasQuery.error, 'No se pudieron cargar las empresas.')
@@ -316,17 +407,23 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         ? mensaje(tallasQuery.error, 'No se pudieron cargar las tallas.')
         : tiposPrendaQuery.isError
           ? mensaje(tiposPrendaQuery.error, 'No se pudieron cargar los tipos de prenda.')
-          : null
+          : cuentasBancariasQuery.isError
+            ? mensaje(
+                cuentasBancariasQuery.error,
+                'No se pudieron cargar las cuentas bancarias.',
+              )
+            : null
 
   const retryCatalogs = () => {
     void empresasQuery.refetch()
     void productosQuery.refetch()
     void tallasQuery.refetch()
     void tiposPrendaQuery.refetch()
+    void cuentasBancariasQuery.refetch()
   }
 
   const handleFormClose = () => {
-    if (selector) return
+    if (selector || pagosOpen || pagoFormTarget || pagoDeleteTarget) return
 
     onClose()
   }
@@ -394,10 +491,73 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
     setSelector(null)
   }
 
+  const handlePagoSave = (values: {
+    cuentaBancariaId: string
+    monto: number
+    fechaPago: string
+  }) => {
+    if (readOnly) return
+
+    if (pagoFormTarget?.key) {
+      setPagos((actuales) =>
+        actuales.map((pago) =>
+          pago.key === pagoFormTarget.key
+            ? {
+                ...pago,
+                cuentaBancariaId: values.cuentaBancariaId,
+                monto: values.monto,
+                fechaPago: values.fechaPago,
+              }
+            : pago,
+        ),
+      )
+    } else {
+      setPagos((actuales) => [
+        ...actuales,
+        {
+          key: `nuevo-${crypto.randomUUID()}`,
+          cuentaBancariaId: values.cuentaBancariaId,
+          monto: values.monto,
+          fechaPago: values.fechaPago,
+        },
+      ])
+    }
+
+    setPagosError(null)
+    setPagoFormTarget(null)
+  }
+
+  const handlePagoDeleteConfirm = () => {
+    if (!pagoDeleteTarget) return
+
+    if (pagoDeleteTarget.id) {
+      const pagoId = pagoDeleteTarget.id
+      setPagosAnulados((actuales) =>
+        actuales.includes(pagoId) ? actuales : [...actuales, pagoId],
+      )
+    }
+
+    setPagos((actuales) => actuales.filter((pago) => pago.key !== pagoDeleteTarget.key))
+    setPagosError(null)
+    setPagoDeleteTarget(null)
+  }
+
   const submitForm = (values: PedidoFormValues) => {
     const telefono = toE164(values.telefonoCliente)
 
     if (!telefono) return
+
+    const totalPedido = toPrecioTotal(values.items)
+    const abonado = pagos.reduce((acumulado, pago) => acumulado + pago.monto, 0)
+
+    if (abonado > totalPedido) {
+      setPagosError(
+        'El nuevo total del pedido es inferior al total abonado. Ajusta los pagos antes de guardar.',
+      )
+      return
+    }
+
+    setPagosError(null)
 
     onSave({
       nombreCliente: normalizeNombreCliente(values.nombreCliente),
@@ -414,6 +574,13 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
         cantidad: toCantidad(item.cantidad),
         completo: values.entregado ? true : item.completo,
       })),
+      pagos: pagos.map((pago) => ({
+        id: pago.id,
+        cuentaBancariaId: pago.cuentaBancariaId,
+        monto: pago.monto,
+        fechaPago: pago.fechaPago,
+      })),
+      pagosAnulados,
     })
   }
 
@@ -441,6 +608,20 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
             </button>
           ) : (
             <>
+              <button
+                ref={pagosButtonRef}
+                type="button"
+                className="btn btn--secondary pedido-pagos-trigger"
+                onClick={() => setPagosOpen((abierto) => !abierto)}
+                disabled={isSaving}
+                aria-haspopup="dialog"
+                aria-expanded={pagosOpen}
+              >
+                <CreditCard size={15} strokeWidth={1.75} aria-hidden="true" />
+                Pagos
+                {pagos.length > 0 && <span className="btn__count">{pagos.length}</span>}
+              </button>
+
               <button
                 type="button"
                 className="btn btn--secondary"
@@ -637,10 +818,38 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
               {entregadoError && <p className="field__error">{entregadoError}</p>}
             </div>
 
-            <p className="pedido-total">
-              <span className="pedido-total__label">Total del pedido</span>
-              <strong className="pedido-total__value">{formatCLP(total)}</strong>
-            </p>
+            <div className="pedido-resumen__totales">
+              <p className="pedido-total">
+                <span className="pedido-total__label">Total del pedido</span>
+                <strong className="pedido-total__value">{formatCLP(total)}</strong>
+              </p>
+
+              {pagos.length > 0 && (
+                <div className="pedido-pagos-resumen" aria-live="polite">
+                  <p className="pedido-pagos-resumen__row">
+                    <span className="pedido-pagos-resumen__label">Total abonado</span>
+                    <span className="pedido-pagos-resumen__value">{formatCLP(totalAbonado)}</span>
+                  </p>
+
+                  <p className="pedido-pagos-resumen__row pedido-pagos-resumen__row--pendiente">
+                    <span className="pedido-pagos-resumen__label">
+                      Total pendiente del pedido
+                    </span>
+                    <strong className="pedido-pagos-resumen__value">
+                      {formatCLP(totalPendiente)}
+                    </strong>
+                  </p>
+                </div>
+              )}
+
+              {(pagosExcedenTotal || pagosError) && (
+                <p className="field__error pedido-pagos-error" role="alert">
+                  {pagosExcedenTotal
+                    ? 'El total abonado supera el total del pedido. Ajusta los pagos o los productos antes de guardar.'
+                    : pagosError}
+                </p>
+              )}
+            </div>
           </div>
         </form>
       </Modal>
@@ -680,6 +889,49 @@ function PedidoFormContent({ detalle, isSaving, onClose, onSave }: PedidoFormCon
           onRetry={retryCatalogs}
           onSelect={handleAgregarProducto}
           onClose={() => setSelector(null)}
+        />
+      )}
+
+      {pagosOpen && !readOnly && (
+        <PagosPanel
+          anchorRef={pagosButtonRef}
+          pagos={pagosPanelItems}
+          puedeAgregar={totalPendiente > 0}
+          onEdit={(key) => {
+            setPagosOpen(false)
+            setPagoFormTarget({ key })
+          }}
+          onDelete={(key) => {
+            const pago = pagos.find((item) => item.key === key)
+
+            if (!pago) return
+
+            setPagosOpen(false)
+            setPagoDeleteTarget(pago)
+          }}
+          onAdd={() => {
+            setPagosOpen(false)
+            setPagoFormTarget({ key: null })
+          }}
+          onClose={() => setPagosOpen(false)}
+        />
+      )}
+
+      {pagoFormTarget && (
+        <PagoFormModal
+          pago={pagoEditando}
+          cuentas={cuentasBancarias}
+          montoMax={montoMaxPago}
+          onClose={() => setPagoFormTarget(null)}
+          onSave={handlePagoSave}
+        />
+      )}
+
+      {pagoDeleteVisible && (
+        <PagoDeleteModal
+          pago={pagoDeleteVisible}
+          onClose={() => setPagoDeleteTarget(null)}
+          onConfirm={handlePagoDeleteConfirm}
         />
       )}
     </>

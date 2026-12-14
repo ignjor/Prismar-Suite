@@ -1,0 +1,93 @@
+/* ---------------------------------------------------------
+   Módulo Cuentas Bancarias
+   --------------------------------------------------------- */
+.cuentas-panel {
+    min-width: 0;
+}
+
+.cuentas-table th {
+    padding: 10px 16px;
+}
+
+.cuentas-table td {
+    padding: 11px 16px;
+}
+
+.cuentas-table .cell-primary {
+    display: inline-block;
+    overflow-wrap: anywhere;
+    text-transform: uppercase;
+}
+
+.cuentas-table__texto {
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+}
+
+.cuentas-feedback {
+    padding: var(--sp-4);
+}
+
+.cuentas-skeleton .table-skeleton__row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 28px;
+    align-items: center;
+}
+
+.cuentas-skeleton .table-skeleton__cell:first-child {
+    width: 70%;
+}
+
+.cuentas-skeleton .table-skeleton__cell:last-child {
+    justify-self: end;
+    width: 16px;
+}
+
+/* Casilla de estado activo del formulario */
+.cuenta-activa {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--ink-2);
+    font-weight: 500;
+}
+
+.cuenta-activa input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.cuenta-activa input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+    /* Tres columnas de datos más acciones: se conserva la tabla y se permite
+       el desplazamiento horizontal dentro de .table-scroll en lugar de
+       comprimir el texto. */
+    .cuentas-table {
+        min-width: 560px;
+    }
+
+    .cuentas-table th {
+        padding: 9px 12px;
+    }
+
+    .cuentas-table td {
+        padding: 10px 12px;
+    }
+
+    .cuentas-feedback {
+        padding: var(--sp-3);
+    }
+
+    .cuentas-skeleton .table-skeleton__row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 28px;
+    }
+
+    .cuentas-skeleton .table-skeleton__cell:nth-child(3) {
+        display: none;
+    }
+}

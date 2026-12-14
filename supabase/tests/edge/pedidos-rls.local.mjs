@@ -176,7 +176,16 @@ async function deleteAuthUser(id) {
 }
 
 async function rpc(name, body, token) {
-  return request(`/rest/v1/rpc/${name}`, { method: 'POST', token, body })
+  // Las RPC de Pedidos reciben los pagos en la misma transacción. Los casos sin
+  // pagos de estas pruebas envían una lista vacía de operaciones.
+  const finalBody =
+    (name === 'create_pedido_with_items' || name === 'update_pedido_with_items') &&
+    body &&
+    !('p_pagos' in body)
+      ? { ...body, p_pagos: [] }
+      : body
+
+  return request(`/rest/v1/rpc/${name}`, { method: 'POST', token, body: finalBody })
 }
 
 async function deleteRow(table, id, token = adminToken) {

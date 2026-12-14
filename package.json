@@ -12,7 +12,8 @@
     "test:functions:local": "node supabase/tests/edge/admin-users.local.mjs",
     "test:catalogs:local": "node supabase/tests/edge/catalogs-rls.local.mjs",
     "test:productos:local": "node supabase/tests/edge/productos-rls.local.mjs",
-    "test:pedidos:local": "node supabase/tests/edge/pedidos-rls.local.mjs"
+    "test:pedidos:local": "node supabase/tests/edge/pedidos-rls.local.mjs",
+    "test:cuentas-pagos:local": "node supabase/tests/edge/cuentas-pagos-rls.local.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
