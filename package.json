@@ -20,6 +20,7 @@
     "date-fns": "^4.4.0",
     "libphonenumber-js": "^1.13.18",
     "lucide-react": "^1.90.0",
+    "qrcode-generator": "^1.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",

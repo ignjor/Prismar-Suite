@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 
 type ModalProps = {
   title: string
+  /** Línea secundaria bajo el título, por ejemplo el número de pedido. */
+  description?: string
   children: ReactNode
   footer: ReactNode
   onClose: () => void
@@ -21,6 +23,7 @@ const FOCUSABLE_SELECTOR =
 
 export function Modal({
   title,
+  description,
   children,
   footer,
   onClose,
@@ -29,6 +32,7 @@ export function Modal({
   initialFocus = 'first-control',
 }: ModalProps) {
   const titleId = useId()
+  const descriptionId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const isBusyRef = useRef(isBusy)
   const onCloseRef = useRef(onClose)
@@ -113,6 +117,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={initialFocus === 'dialog' ? -1 : undefined}
         ref={panelRef}
       >
@@ -120,6 +125,12 @@ export function Modal({
           <h2 className="modal__title" id={titleId}>
             {title}
           </h2>
+
+          {description && (
+            <p className="modal__subtitle" id={descriptionId}>
+              {description}
+            </p>
+          )}
         </div>
 
         <div className="modal__body">{children}</div>

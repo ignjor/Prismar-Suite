@@ -593,6 +593,11 @@ textarea {
     color: var(--ink-3);
 }
 
+.pill--danger {
+    background-color: var(--danger-surface);
+    color: var(--danger-strong);
+}
+
 @media (min-width: 960px) {
     .table-scroll--sticky {
         max-height: calc(100vh - 300px);

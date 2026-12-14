@@ -1049,6 +1049,42 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 
 
 
+## 26.8 Impresión térmica de pedidos MPT-II (2026-12-14)
+
+### 26.8.1 Alcance implementado
+
+- Opción «Imprimir pedido» en el menú de acciones de `/pedidos` y modal `PedidoImpresionModal`. No se modificó el resto del listado ni sus consultas, filtros, orden, paginación o acciones.
+- Modelo único del ticket (`src/features/pedidos/impresion/ticket-model.ts`) consumido por la vista previa (`PedidoTicketPreview.tsx`) y por la serialización ESC/POS (`escpos.ts`). El encabezado gráfico (`encabezado.ts`) genera el canvas de 384 × 84 y su raster monocromo una sola vez por apertura.
+- Transportes separados en `transporte.ts`: Web Serial (SPP, 9600 baudios, bloques de 256 bytes con 30 ms) en Windows y Web Bluetooth (BLE, servicio `000018f0-0000-1000-8000-00805f9b34fb`, bloques de 20 bytes con 25 ms) en Android. La característica de escritura se descubre con `getCharacteristics()` sin UUID fija.
+- CP850 con mapa explícito (`cp850.ts`), comandos QR nativos, total oficial del listado y exclusión de medidas, abonos y saldos. Los pedidos históricos sin `cantidad` se muestran como 1 unidad.
+- Desconexión en `finally` después de imprimir, al cerrar el modal y ante errores; bloqueo de operaciones simultáneas y mensaje explícito de que la API no garantiza la salida física del papel.
+- Dependencia nueva: `qrcode-generator@1.5.2` (MIT, sin dependencias) solo para el QR de la vista previa.
+
+### 26.8.2 Decisiones
+
+- Windows usa Web Serial/SPP y Android usa Web Bluetooth/BLE por las pruebas físicas del informe; no se intenta el transporte alternativo en cada plataforma.
+- No se agregó backend, tabla, RPC, cola de impresión, persistencia de permisos ni registro de impresiones.
+- La vista previa no es una maqueta: usa el mismo modelo que el flujo ESC/POS. El tamaño de módulo del QR (6) y el nivel de corrección M son parámetros únicos para ambos.
+
+### 26.8.3 Verificaciones
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | PASS |
+| `npx tsc -b` | PASS |
+| `npm run build` | PASS (JS 1.038,68 kB, gzip 288,02 kB; CSS 43,94 kB, gzip 8,21 kB) |
+| Modelo y ESC/POS (Node con esbuild, archivos temporales) | Líneas ≤ 32 columnas; CP850 `É=0x90`, `Ñ=0xA5`, `Ó=0xE0`, `Ü=0x9A`; inicio `1B 40 1B 74 02`; QR con la URL exacta; fin `1B 64 04` |
+| Vista previa | Fixture con el CSS compilado a 1440, 768, 500, 390 y 320 px; sin desbordes y separadores en una sola línea |
+| Prueba física | **No ejecutada** desde este entorno; pendiente en Windows (Web Serial) y Android (Web Bluetooth) |
+| Pruebas pgTAP / HTTP | No aplica: no se modificó base de datos ni backend |
+
+### 26.8.4 Pendientes y limitaciones
+
+- Hardware: confirmar en la MPT-II real los caracteres españoles, el QR, el encabezado, las alineaciones y el cierre de puerto/GATT; verificar que el otro host pueda conectarse después de imprimir.
+- El informe de pruebas no incluía el HTML de referencia ni el tamaño de módulo exacto; se fijó 6 (198 de 384 puntos) porque cabe en el ancho y coincide con la vista previa. Validar en hardware.
+- La impresora admite un host activo a la vez; no hay reconexión automática ni almacenamiento de dispositivos.
+- El QR agrega ~14 kB gzip al bundle, que no tiene code splitting.
+
 ## 26. Historial de auditorías y cambios
 
 ### 26.1 Registro

@@ -1,4 +1,4 @@
-import { Eye, Pencil, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Eye, Pencil, Printer, Trash2, ToggleLeft, ToggleRight } from 'lucide-react'
 
 import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
 import { formatCLP } from '../../lib/currency'
@@ -17,6 +17,7 @@ type PedidoRowProps = {
   isBusy: boolean
   canDelete: boolean
   onEdit: () => void
+  onPrint: () => void
   onToggleActivo: () => void
   onDelete: () => void
 }
@@ -37,6 +38,7 @@ export function PedidoRow({
   isBusy,
   canDelete,
   onEdit,
+  onPrint,
   onToggleActivo,
   onDelete,
 }: PedidoRowProps) {
@@ -49,6 +51,12 @@ export function PedidoRow({
       icon: Eye,
       disabled: true,
       onSelect: () => undefined,
+    },
+    {
+      label: 'Imprimir pedido',
+      icon: Printer,
+      disabled: isBusy,
+      onSelect: onPrint,
     },
     {
       label: 'Editar pedido',

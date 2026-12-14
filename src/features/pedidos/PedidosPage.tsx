@@ -7,6 +7,7 @@ import { canManageBusinessData } from '../auth/roles'
 import { PedidoDeleteModal } from './PedidoDeleteModal'
 import { PedidoEstadoModal } from './PedidoEstadoModal'
 import { PedidoFormModal } from './PedidoFormModal'
+import { PedidoImpresionModal } from './PedidoImpresionModal'
 import { PedidosTable } from './PedidosTable'
 import type { PedidoCategoria, PedidoInput, PedidoListado } from './pedidos-api'
 import { PEDIDOS_PAGE_SIZE } from './pedido-schema'
@@ -63,6 +64,7 @@ export function PedidosPage() {
   const [formTarget, setFormTarget] = useState<{ pedidoId: string | null } | null>(null)
   const [estadoTarget, setEstadoTarget] = useState<PedidoListado | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<PedidoListado | null>(null)
+  const [printTarget, setPrintTarget] = useState<PedidoListado | null>(null)
 
   const pedidosQuery = usePedidosQuery(userId, {
     categoria,
@@ -189,6 +191,7 @@ export function PedidosPage() {
             isBusy={isBusy}
             canDelete={canDelete}
             onEdit={(pedido) => setFormTarget({ pedidoId: pedido.id })}
+            onPrint={setPrintTarget}
             onToggleActivo={setEstadoTarget}
             onDelete={setDeleteTarget}
           />
@@ -366,6 +369,14 @@ export function PedidosPage() {
           isDeleting={deleteMutation.isPending}
           onClose={() => setDeleteTarget(null)}
           onConfirm={() => void handleDelete()}
+        />
+      )}
+
+      {printTarget && (
+        <PedidoImpresionModal
+          key={printTarget.id}
+          pedido={printTarget}
+          onClose={() => setPrintTarget(null)}
         />
       )}
     </>
