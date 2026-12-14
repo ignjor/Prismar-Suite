@@ -11,6 +11,7 @@ import {
 } from './features/auth/RouteGuards'
 import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
+import { CuentasBancariasPage } from './features/cuentas-bancarias/CuentasBancariasPage'
 import { EmpresasPage } from './features/empresas/EmpresasPage'
 import { PedidosPage } from './features/pedidos/PedidosPage'
 import { ProductosPage } from './features/productos/ProductosPage'
@@ -24,9 +25,9 @@ import { UsersPage } from './features/users/UsersPage'
  */
 const PENDING_MODULES = [
   {
-    path: '/cuentas',
-    title: 'Cuentas',
-    description: 'Administra las cuentas bancarias y los movimientos de la empresa.',
+    path: '/dashboard',
+    title: 'Dashboard',
+    description: 'Resumen general de la operación de Prismar.',
   },
 ]
 
@@ -60,6 +61,11 @@ function App() {
                   }
                 />
               ))}
+
+              <Route path="/cuentas-bancarias" element={<CuentasBancariasPage />} />
+
+              {/* Compatibilidad: la antigua ruta /cuentas ahora es Dashboard. */}
+              <Route path="/cuentas" element={<Navigate to="/dashboard" replace />} />
             </Route>
 
             <Route element={<RequireRole allow={ADMIN_ROLES} />}>

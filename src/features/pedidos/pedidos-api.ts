@@ -57,6 +57,23 @@ export type PedidoDetalle = {
   items: PedidoItem[]
 }
 
+/** Pago activo ya persistido de un pedido. Los anulados se excluyen. */
+export type PedidoPago = {
+  id: string
+  cuentaBancariaId: string
+  monto: number
+  /** Fecha calendario YYYY-MM-DD. */
+  fechaPago: string
+}
+
+export type PedidoPagoInput = {
+  /** Presente solo en pagos ya guardados. */
+  id?: string
+  cuentaBancariaId: string
+  monto: number
+  fechaPago: string
+}
+
 export type PedidoItemInput = {
   /** Presente solo en líneas ya guardadas. */
   id?: string
@@ -76,6 +93,10 @@ export type PedidoInput = {
   empresaId: string | null
   entregado: boolean
   items: PedidoItemInput[]
+  /** Pagos activos deseados: existentes (con id) y nuevos (sin id). */
+  pagos: PedidoPagoInput[]
+  /** Pagos persistidos que se anulan lógicamente al guardar. */
+  pagosAnulados: string[]
 }
 
 export type PedidosQueryParams = {
@@ -104,6 +125,30 @@ const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
 
 function describePedidosError(error: PostgrestError, scope: ErrorScope): string {
   if (error.code === '23514') {
+    if (/cuenta bancaria.*inactiva|inactiva.*pago/i.test(error.message)) {
+      return 'La cuenta bancaria seleccionada está inactiva y no admite pagos nuevos.'
+    }
+
+    if (/total abonado/i.test(error.message)) {
+      return 'El total abonado no puede superar el total del pedido. Ajusta los pagos o el total antes de guardar.'
+    }
+
+    if (/monto del pago/i.test(error.message)) {
+      return 'El monto del pago debe ser un número entero mayor que cero.'
+    }
+
+    if (/pago anulado/i.test(error.message)) {
+      return 'Un pago anulado no puede modificarse ni reactivarse.'
+    }
+
+    if (/pago a anular/i.test(error.message)) {
+      return 'El pago ya no está activo. Actualiza el pedido e inténtalo de nuevo.'
+    }
+
+    if (/pagos/i.test(error.message)) {
+      return 'Revisa los pagos del pedido antes de guardarlo.'
+    }
+
     if (/entregar.*incomplet|incomplet/i.test(error.message)) {
       return 'No puedes entregar un pedido con productos incompletos. Marca todos los productos como completos.'
     }
@@ -148,6 +193,14 @@ function describePedidosError(error: PostgrestError, scope: ErrorScope): string 
   }
 
   if (error.code === '23503') {
+    if (/cuenta bancaria/i.test(error.message)) {
+      return 'La cuenta bancaria seleccionada ya no existe. Actualiza la página.'
+    }
+
+    if (/pago/i.test(error.message)) {
+      return 'No se puede eliminar el pedido porque tiene pagos registrados.'
+    }
+
     return 'La empresa seleccionada ya no existe. Actualiza la página e inténtalo de nuevo.'
   }
 
@@ -160,6 +213,10 @@ function describePedidosError(error: PostgrestError, scope: ErrorScope): string 
   }
 
   if (error.code === '22023') {
+    if (/pago/i.test(error.message)) {
+      return 'Uno de los pagos no pertenece a este pedido o no es válido. Actualiza la página.'
+    }
+
     if (/no pertenece a este pedido/i.test(error.message)) {
       return 'Una de las líneas ya no pertenece a este pedido. Actualiza la página.'
     }
@@ -308,6 +365,59 @@ export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetall
   }
 }
 
+/** Pagos activos (no anulados) de un pedido, en una sola consulta. */
+export async function fetchPagosPedido(pedidoId: string): Promise<PedidoPago[]> {
+  const { data, error } = await supabase
+    .from('pagos')
+    .select('id, cuenta_bancaria_id, monto, fecha_pago')
+    .eq('pedido_id', pedidoId)
+    .eq('anulado', false)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+
+  if (error) throw new Error(describePedidosError(error, 'load'))
+
+  return (data ?? []).map((pago) => ({
+    id: pago.id,
+    cuentaBancariaId: pago.cuenta_bancaria_id,
+    monto: Number(pago.monto),
+    fechaPago: pago.fecha_pago,
+  }))
+}
+
+/**
+ * Operaciones explícitas para la RPC: altas, ediciones y anulaciones. Los pagos
+ * existentes que no se envían permanecen intactos (no se anulan por omisión).
+ */
+function toPagosPayload(input: PedidoInput): Json {
+  const operaciones: Json[] = []
+
+  for (const pago of input.pagos) {
+    if (pago.id) {
+      operaciones.push({
+        op: 'update',
+        id: pago.id,
+        cuenta_bancaria_id: pago.cuentaBancariaId,
+        monto: pago.monto,
+        fecha_pago: pago.fechaPago,
+      })
+    } else {
+      operaciones.push({
+        op: 'insert',
+        cuenta_bancaria_id: pago.cuentaBancariaId,
+        monto: pago.monto,
+        fecha_pago: pago.fechaPago,
+      })
+    }
+  }
+
+  for (const pagoId of input.pagosAnulados) {
+    operaciones.push({ op: 'anular', id: pagoId })
+  }
+
+  return operaciones
+}
+
 export async function createPedido(input: PedidoInput): Promise<string> {
   const { data, error } = await supabase.rpc('create_pedido_with_items', {
     p_nombre_cliente: normalizeNombreCliente(input.nombreCliente),
@@ -316,6 +426,7 @@ export async function createPedido(input: PedidoInput): Promise<string> {
     p_empresa_id: input.empresaId,
     p_entregado: input.entregado,
     p_items: toItemsPayload(input.items),
+    p_pagos: toPagosPayload(input),
   })
 
   if (error) throw new Error(describePedidosError(error, 'create'))
@@ -334,6 +445,7 @@ export async function updatePedido(pedidoId: string, input: PedidoInput): Promis
     p_empresa_id: input.empresaId,
     p_entregado: input.entregado,
     p_items: toItemsPayload(input.items),
+    p_pagos: toPagosPayload(input),
   })
 
   if (error) throw new Error(describePedidosError(error, 'update'))

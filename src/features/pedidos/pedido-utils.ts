@@ -47,6 +47,11 @@ export function formatFechaEntrega(fecha: string): string {
   return format(date, 'd MMM yyyy', { locale: es })
 }
 
+/** Fecha calendario de un pago en el mismo formato español del restante de Pedidos. */
+export function formatFechaPago(fecha: string): string {
+  return formatFechaEntrega(fecha)
+}
+
 /** Diferencia por días calendario de Santiago: positivo = futuro. */
 export function diasHasta(fecha: string, hoy: string = getSantiagoToday()): number {
   return differenceInCalendarDays(parseISO(fecha), parseISO(hoy))

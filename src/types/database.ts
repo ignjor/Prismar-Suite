@@ -315,6 +315,117 @@ export type Database = {
           },
         ]
       }
+
+      cuentas_bancarias: {
+        Row: {
+          id: string
+          nombre: string
+          banco: string | null
+          tipo_cuenta: string | null
+          /** Texto para conservar ceros iniciales. NULL solo en EFECTIVO. */
+          numero_cuenta: string | null
+          rut_titular: string | null
+          nombre_titular: string | null
+          correo: string | null
+          activo: boolean
+          es_efectivo: boolean
+          order: number
+          created_at: string
+          updated_at: string
+        }
+
+        Insert: {
+          id?: string
+          nombre: string
+          banco?: string | null
+          tipo_cuenta?: string | null
+          numero_cuenta?: string | null
+          rut_titular?: string | null
+          nombre_titular?: string | null
+          correo?: string | null
+          activo?: boolean
+          es_efectivo?: boolean
+          /** Lo asigna el trigger de PostgreSQL con MAX("order") + 1. */
+          order?: number
+          created_at?: string
+          updated_at?: string
+        }
+
+        Update: {
+          nombre?: string
+          banco?: string | null
+          tipo_cuenta?: string | null
+          numero_cuenta?: string | null
+          rut_titular?: string | null
+          nombre_titular?: string | null
+          correo?: string | null
+          activo?: boolean
+          order?: number
+        }
+
+        Relationships: []
+      }
+
+      pagos: {
+        Row: {
+          id: string
+          pedido_id: string
+          cuenta_bancaria_id: string
+          /** Pesos chilenos enteros; PostgreSQL usa numeric(12,0). */
+          monto: number
+          /** Fecha calendario YYYY-MM-DD. */
+          fecha_pago: string
+          anulado: boolean
+          anulado_at: string | null
+          anulado_by: string | null
+          created_by: string | null
+          updated_by: string | null
+          created_at: string
+          updated_at: string
+        }
+
+        Insert: {
+          id?: string
+          pedido_id: string
+          cuenta_bancaria_id: string
+          monto: number
+          fecha_pago?: string
+          anulado?: boolean
+          anulado_at?: string | null
+          anulado_by?: string | null
+          created_by?: string | null
+          updated_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+
+        Update: {
+          cuenta_bancaria_id?: string
+          monto?: number
+          fecha_pago?: string
+          anulado?: boolean
+          anulado_at?: string | null
+          anulado_by?: string | null
+          updated_by?: string | null
+        }
+
+        Relationships: [
+          {
+            foreignKeyName: 'pagos_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'pedidos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pagos_cuenta_bancaria_id_fkey'
+            columns: ['cuenta_bancaria_id']
+            isOneToOne: false
+            referencedRelation: 'cuentas_bancarias'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
 
     Views: {
@@ -377,6 +488,8 @@ export type Database = {
           p_entregado: boolean
           /** Array de { producto_id, variante_id, medidas, precio, cantidad, completo }. */
           p_items: Json
+          /** Array de operaciones { op: 'insert', cuenta_bancaria_id, monto, fecha_pago }. */
+          p_pagos: Json
         }
         Returns: string
       }
@@ -390,8 +503,23 @@ export type Database = {
           p_entregado: boolean
           /** Array de líneas existentes (id) o nuevas (producto_id + variante_id), con cantidad opcional. */
           p_items: Json
+          /** Array de operaciones insert/update/anular; los pagos omitidos no cambian. */
+          p_pagos: Json
         }
         Returns: undefined
+      }
+      reorder_cuenta_bancaria: {
+        Args: {
+          p_cuenta_bancaria_id: string
+          p_action: string
+        }
+        Returns: undefined
+      }
+      cuentas_bancarias_con_pagos: {
+        Args: Record<string, never>
+        Returns: {
+          cuenta_bancaria_id: string
+        }[]
       }
       set_pedido_activo: {
         Args: {

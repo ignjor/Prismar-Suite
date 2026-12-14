@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createPedido,
   deletePedido,
+  fetchPagosPedido,
   fetchPedidoDetalle,
   fetchPedidos,
   fetchPedidosResumen,
@@ -15,7 +16,8 @@ import {
 
 /**
  * Las claves incluyen el usuario y todos los filtros que cambian el resultado.
- * Invalidar la raíz `['pedidos', userId]` refresca listado, contadores y detalle.
+ * Invalidar la raíz `['pedidos', userId]` refresca listado, contadores, detalle
+ * y pagos del pedido.
  */
 export const pedidosKeys = {
   all: (userId: string | undefined) => ['pedidos', userId ?? 'sin-sesion'] as const,
@@ -38,6 +40,8 @@ export const pedidosKeys = {
     [...pedidosKeys.all(userId), 'resumen', fechaReferencia] as const,
   detail: (userId: string | undefined, pedidoId: string) =>
     [...pedidosKeys.all(userId), 'detail', pedidoId] as const,
+  pagos: (userId: string | undefined, pedidoId: string) =>
+    [...pedidosKeys.all(userId), 'pagos', pedidoId] as const,
 }
 
 export function usePedidosQuery(userId: string | undefined, params: PedidosQueryParams) {
@@ -69,6 +73,14 @@ export function usePedidoDetalleQuery(userId: string | undefined, pedidoId: stri
   return useQuery({
     queryKey: pedidosKeys.detail(userId, pedidoId ?? 'sin-pedido'),
     queryFn: () => fetchPedidoDetalle(pedidoId as string),
+    enabled: Boolean(userId) && Boolean(pedidoId),
+  })
+}
+
+export function usePagosPedidoQuery(userId: string | undefined, pedidoId: string | null) {
+  return useQuery({
+    queryKey: pedidosKeys.pagos(userId, pedidoId ?? 'sin-pedido'),
+    queryFn: () => fetchPagosPedido(pedidoId as string),
     enabled: Boolean(userId) && Boolean(pedidoId),
   })
 }
