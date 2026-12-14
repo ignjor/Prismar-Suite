@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { Navigate, Outlet } from 'react-router'
 
 import { useAuth } from './auth-context'
-import type { AppRole } from './roles'
+import { BUSINESS_ROLES, type AppRole } from './roles'
 
-export const DEFAULT_ROUTE = '/tallas'
+/** Vista de entrada tras iniciar sesión. */
+export const DEFAULT_ROUTE = '/pedidos'
+
+/** Vista accesible para todos los roles; evita bucles de redirección. */
+const FALLBACK_ROUTE = '/tallas'
 
 function SessionLoader({ label = 'Verificando sesión…' }: { label?: string }) {
   return (
@@ -117,7 +121,10 @@ export function RequireRole({ allow }: { allow: AppRole[] }) {
   const { role } = useAuth()
 
   if (!role || !allow.includes(role)) {
-    return <Navigate to={DEFAULT_ROUTE} replace />
+    // Los roles sin acceso a la vista de entrada van a una ruta abierta a todos.
+    const target = role && BUSINESS_ROLES.includes(role) ? DEFAULT_ROUTE : FALLBACK_ROUTE
+
+    return <Navigate to={target} replace />
   }
 
   return <Outlet />
