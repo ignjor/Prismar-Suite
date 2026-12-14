@@ -214,7 +214,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
           <dl className="pedido-impresion__datos">
             <div className="pedido-impresion__dato">
               <dt>Impresora</dt>
-              <dd>MPT-II</dd>
+              <dd>SIN CONEXIÓN</dd>
             </div>
 
             <div className="pedido-impresion__dato">
@@ -242,7 +242,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
                 {estado === 'conectando'
                   ? 'Conectando…'
                   : estado === 'conectada'
-                    ? 'MPT-II conectada'
+                    ? 'Impresora conectada'
                     : 'Conectar impresora'}
               </button>
 
@@ -265,7 +265,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
           {enviado && (
             <div className="banner banner--success" role="status">
               <span>
-                Ticket enviado a la impresora. La API confirma el envío de los datos, no la salida
+                Ticket enviado correctamente a la impresora. El sistema confirma el envío de los datos, no la salida
                 física del papel.
               </span>
             </div>
