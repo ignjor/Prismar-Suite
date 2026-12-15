@@ -127,10 +127,9 @@ export function PedidoDetallePagos({
           ) : (
             <div className="pedido-detalle-pagos">
               <div className="pedido-detalle-pagos__head" aria-hidden="true">
-                <span>Cuenta bancaria</span>
+                <span>C. bancaria</span>
                 <span>Fecha</span>
                 <span className="is-num">Monto</span>
-                <span className="is-actions">Acciones</span>
               </div>
 
               <ul className="pedido-detalle-pagos__list">
