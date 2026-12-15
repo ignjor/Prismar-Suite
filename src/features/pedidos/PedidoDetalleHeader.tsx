@@ -112,7 +112,7 @@ export function PedidoDetalleHeader({
             disabled={isBusy || entregarDeshabilitado}
           >
             <Check size={16} strokeWidth={2} aria-hidden="true" />
-            Marcar como entregado
+            Marcar entregado
           </button>
         )}
       </header>

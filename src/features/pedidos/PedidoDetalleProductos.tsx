@@ -62,7 +62,9 @@ function FilaProducto({
     <li className="pedido-detalle-item">
       <div className="pedido-detalle-item__producto">
         <div className="pedido-detalle-item__info">
-          <span className="pedido-detalle-item__nombre">{item.nombre}</span>
+          <span className="pedido-detalle-item__nombre" title={item.nombre}>
+            {item.nombre}
+          </span>
 
           <div className="pedido-detalle-item__tags">
             <span className="pedido-detalle-item__tag">Talla {item.talla}</span>
@@ -72,7 +74,9 @@ function FilaProducto({
 
       <div className="pedido-detalle-item__empresa">
         {item.empresa ? (
-          <span className="pedido-row__empresa-nombre">{item.empresa}</span>
+          <span className="pedido-row__empresa-nombre" title={item.empresa}>
+            {item.empresa}
+          </span>
         ) : (
           <span className="pedido-row__vacio">Sin empresa</span>
         )}
@@ -84,7 +88,15 @@ function FilaProducto({
         </span>
       </div>
 
-      <div className="pedido-row__total pedido-detalle-item__total">{formatCLP(subtotal)}</div>
+      <div className="pedido-detalle-item__total">
+        <span className="pedido-detalle-item__cantidad">
+          {item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'}
+        </span>
+
+        <span className="pedido-row__total pedido-detalle-item__importe">
+          {formatCLP(subtotal)}
+        </span>
+      </div>
 
       <div className="pedido-detalle-item__acciones">
         <RowActionsMenu
@@ -248,13 +260,6 @@ export function PedidoDetalleProductos({
           <span className={`pedido-tiempo ${claseTiempo}`}>{textoTiempo}</span>.
         </p>
       </div>
-
-      <div className="pedido-detalle__card-head">
-        <h2 className="pedido-detalle__card-title" id="pedido-productos-title">
-          Productos del pedido
-        </h2>
-      </div>
-
       <div className="toolbar pedido-detalle__toolbar">
         <div className="toolbar__search pedido-detalle__search">
           <Search
