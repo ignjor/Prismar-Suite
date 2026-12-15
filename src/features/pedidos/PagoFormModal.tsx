@@ -21,11 +21,20 @@ type PagoFormModalProps = {
   cuentas: CuentaBancaria[]
   /** Monto máximo permitido según el saldo pendiente. */
   montoMax: number
+  /** Deshabilita el formulario y bloquea el cierre mientras se guarda. */
+  isBusy?: boolean
   onClose: () => void
   onSave: (values: { cuentaBancariaId: string; monto: number; fechaPago: string }) => void
 }
 
-export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: PagoFormModalProps) {
+export function PagoFormModal({
+  pago,
+  cuentas,
+  montoMax,
+  isBusy = false,
+  onClose,
+  onSave,
+}: PagoFormModalProps) {
   const isEditing = pago !== null
 
   // Cuentas activas en el orden persistido. Si el pago editado usa una cuenta
@@ -54,6 +63,8 @@ export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: Pago
   })
 
   const submitForm = (values: PagoFormValues) => {
+    if (isBusy) return
+
     const monto = Number(values.monto.trim())
 
     if (monto > montoMax) {
@@ -78,15 +89,21 @@ export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: Pago
   return (
     <Modal
       title={pago ? 'Editar pago' : 'Nuevo pago'}
+      isBusy={isBusy}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn--secondary" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={onClose}
+            disabled={isBusy}
+          >
             Cancelar
           </button>
 
-          <button type="submit" form="pago-form" className="btn btn--primary">
-            {isEditing ? 'Guardar cambios' : 'Agregar pago'}
+          <button type="submit" form="pago-form" className="btn btn--primary" disabled={isBusy}>
+            {isBusy ? 'Guardando…' : isEditing ? 'Guardar cambios' : 'Agregar pago'}
           </button>
         </>
       }
@@ -101,6 +118,7 @@ export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: Pago
             id="pago-cuenta"
             className="select"
             data-autofocus
+            disabled={isBusy}
             aria-required="true"
             aria-invalid={cuentaError ? true : undefined}
             aria-describedby={cuentaError ? 'pago-cuenta-error' : undefined}
@@ -133,6 +151,7 @@ export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: Pago
               type="text"
               inputMode="numeric"
               placeholder="Ej: 20000"
+              disabled={isBusy}
               autoComplete="off"
               aria-required="true"
               aria-invalid={montoError ? true : undefined}
@@ -174,6 +193,7 @@ export function PagoFormModal({ pago, cuentas, montoMax, onClose, onSave }: Pago
               id="pago-fecha"
               className="input"
               type="date"
+              disabled={isBusy}
               aria-required="true"
               aria-invalid={fechaError ? true : undefined}
               aria-describedby={fechaError ? 'pago-fecha-error' : undefined}

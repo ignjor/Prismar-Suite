@@ -16,6 +16,7 @@ type PedidoRowProps = {
   hoy: string
   isBusy: boolean
   canDelete: boolean
+  onView: () => void
   onEdit: () => void
   onPrint: () => void
   onToggleActivo: () => void
@@ -37,6 +38,7 @@ export function PedidoRow({
   hoy,
   isBusy,
   canDelete,
+  onView,
   onEdit,
   onPrint,
   onToggleActivo,
@@ -47,10 +49,9 @@ export function PedidoRow({
 
   const acciones: RowMenuItem[] = [
     {
-      label: 'Ver pedido (próximamente)',
+      label: 'Ver pedido',
       icon: Eye,
-      disabled: true,
-      onSelect: () => undefined,
+      onSelect: onView,
     },
     {
       label: 'Imprimir pedido',

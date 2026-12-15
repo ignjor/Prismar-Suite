@@ -2,6 +2,37 @@
 
 Documento funcional de **Prismar Suite** al estado actual del repositorio. Describe únicamente lo implementado y verificable en código y base de datos. La identidad visual se documenta en [`DESIGN.md`](./DESIGN.md).
 
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Positioning
+
+Aplicación web interna de **PRISMAR CONFECCIONES** que centraliza en un solo lugar los catálogos maestros, el catálogo comercial de productos con variantes por talla, los pedidos con copias históricas, el catálogo de cuentas bancarias y los pagos asociados a cada pedido. No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un pedido, sin pasarelas de pago, conciliación bancaria ni documentos tributarios.
+
+## Operating Context
+
+- Uso interno por usuarios autenticados con roles `admin`, `manager` y `user`; la fuente de verdad del rol es `public.users.role` (nunca `user_metadata`).
+- Operación diaria desde una SPA React 19 + Vite + TypeScript con Supabase (Auth, PostgreSQL, PostgREST, RLS y la Edge Function `admin-users`).
+- Montos en pesos chilenos enteros (CLP); fechas de entrega y de pago según el calendario de `America/Santiago`.
+- La impresión térmica del ticket de un pedido se realiza en impresora Bluetooth MPT-II.
+- Publicación de assets estáticos de `dist/` en Cloudflare Workers con fallback SPA.
+
+## Evidence on Hand
+
+- Código y documentación versionados en el repositorio: frontend en `src/` (componentes compartidos, módulos por feature y estilos propios), esquema y RPC en `supabase/migrations/`, snippets en `supabase/snippets/`, pruebas pgTAP en `supabase/tests/` e integraciones HTTP locales.
+- Documento funcional `PRODUCT.md` y sistema visual `DESIGN.md` en la raíz del repositorio.
+- No existen testimonios, clientes públicos, benchmarks ni material de marketing en el repositorio; no deben fabricarse.
+
+## Product Principles
+
+- La base de datos es la autoridad: permisos, validaciones e integridad financiera viven en RLS, privilegios SQL, constraints y RPC; ocultar botones o rutas es solo presentación.
+- Los pedidos conservan copias históricas independientes: cambiar o eliminar un producto del catálogo no altera un pedido existente.
+- Toda operación que afecta pedido, líneas y pagos es transaccional: si una validación falla no queda ningún cambio parcial.
+- Lo no implementado se documenta como pendiente o fuera de alcance; el producto no simula funciones ausentes (por ejemplo, Dashboard es un placeholder informativo).
+
 ## 1. Propósito
 
 Prismar Suite es una aplicación web interna para **PRISMAR CONFECCIONES** que centraliza:

@@ -521,6 +521,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_pedido_entregado: {
+        Args: {
+          p_pedido_id: string
+        }
+        Returns: undefined
+      }
       delete_pedido: {
         Args: {
           p_pedido_id: string

@@ -9,6 +9,10 @@ export type PagoEliminar = {
 
 type PagoDeleteModalProps = {
   pago: PagoEliminar
+  /** Deshabilita las acciones y bloquea el cierre mientras se elimina. */
+  isBusy?: boolean
+  /** Reemplaza el aviso inferior cuando la eliminación se confirma al momento. */
+  aviso?: string
   onClose: () => void
   onConfirm: () => void
 }
@@ -18,21 +22,41 @@ type PagoDeleteModalProps = {
  * datos se eliminará físicamente al guardar el pedido; si aún es un borrador
  * local, solo se quita del estado del formulario.
  */
-export function PagoDeleteModal({ pago, onClose, onConfirm }: PagoDeleteModalProps) {
+export function PagoDeleteModal({
+  pago,
+  isBusy = false,
+  aviso,
+  onClose,
+  onConfirm,
+}: PagoDeleteModalProps) {
   const esNuevo = !pago.id
+  const textoAviso = aviso ?? (esNuevo
+    ? 'El pago aún no ha sido guardado: se quitará de este pedido.'
+    : 'El pago se eliminará definitivamente al pulsar «Guardar pedido».')
 
   return (
     <Modal
       title="Eliminar pago"
+      isBusy={isBusy}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn--secondary" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={onClose}
+            disabled={isBusy}
+          >
             Cancelar
           </button>
 
-          <button type="button" className="btn btn--danger" onClick={onConfirm}>
-            Eliminar pago
+          <button
+            type="button"
+            className="btn btn--danger"
+            onClick={onConfirm}
+            disabled={isBusy}
+          >
+            {isBusy ? 'Eliminando…' : 'Eliminar pago'}
           </button>
         </>
       }
@@ -48,11 +72,7 @@ export function PagoDeleteModal({ pago, onClose, onConfirm }: PagoDeleteModalPro
         </p>
 
         <div className="banner banner--warning" role="note">
-          <span>
-            {esNuevo
-              ? 'El pago aún no ha sido guardado: se quitará de este pedido.'
-              : 'El pago se eliminará definitivamente al pulsar «Guardar pedido».'}
-          </span>
+          <span>{textoAviso}</span>
         </div>
       </div>
     </Modal>

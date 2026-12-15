@@ -6,6 +6,7 @@ type PedidosTableProps = {
   hoy: string
   isBusy: boolean
   canDelete: boolean
+  onView: (pedido: PedidoListado) => void
   onEdit: (pedido: PedidoListado) => void
   onPrint: (pedido: PedidoListado) => void
   onToggleActivo: (pedido: PedidoListado) => void
@@ -21,6 +22,7 @@ export function PedidosTable({
   hoy,
   isBusy,
   canDelete,
+  onView,
   onEdit,
   onPrint,
   onToggleActivo,
@@ -45,6 +47,7 @@ export function PedidosTable({
             hoy={hoy}
             isBusy={isBusy}
             canDelete={canDelete}
+            onView={() => onView(pedido)}
             onEdit={() => onEdit(pedido)}
             onPrint={() => onPrint(pedido)}
             onToggleActivo={() => onToggleActivo(pedido)}
