@@ -3,7 +3,7 @@ import type { PedidoListado } from './pedidos-api'
 import { formatNumeroPedido } from './pedido-utils'
 
 type PedidoDeleteModalProps = {
-  pedido: PedidoListado
+  pedido: Pick<PedidoListado, 'numeroPedido' | 'nombreCliente'>
   isDeleting: boolean
   onClose: () => void
   onConfirm: () => void

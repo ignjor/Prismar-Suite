@@ -3,7 +3,7 @@ import type { PedidoListado } from './pedidos-api'
 import { formatNumeroPedido } from './pedido-utils'
 
 type PedidoEstadoModalProps = {
-  pedido: PedidoListado
+  pedido: Pick<PedidoListado, 'numeroPedido' | 'nombreCliente' | 'activo'>
   isPending: boolean
   onClose: () => void
   onConfirm: () => void

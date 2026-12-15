@@ -8,6 +8,7 @@ import {
   fetchPedidos,
   fetchPedidosResumen,
   setPedidoActivo,
+  setPedidoEntregado,
   updatePedido,
   type PedidoCategoria,
   type PedidoInput,
@@ -112,6 +113,10 @@ export function useSetPedidoActivo(userId: string | undefined) {
   return usePedidosMutation<{ id: string; activo: boolean }, void>(userId, (variables) =>
     setPedidoActivo(variables.id, variables.activo),
   )
+}
+
+export function useSetPedidoEntregado(userId: string | undefined) {
+  return usePedidosMutation<string, void>(userId, setPedidoEntregado)
 }
 
 export function useDeletePedido(userId: string | undefined) {

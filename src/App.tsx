@@ -13,6 +13,7 @@ import { LoginPage } from './features/auth/LoginPage'
 import { ADMIN_ROLES, BUSINESS_ROLES } from './features/auth/roles'
 import { CuentasBancariasPage } from './features/cuentas-bancarias/CuentasBancariasPage'
 import { EmpresasPage } from './features/empresas/EmpresasPage'
+import { PedidoDetallePage } from './features/pedidos/PedidoDetallePage'
 import { PedidosPage } from './features/pedidos/PedidosPage'
 import { ProductosPage } from './features/productos/ProductosPage'
 import { TallasPage } from './features/tallas/TallasPage'
@@ -50,6 +51,7 @@ function App() {
 
             <Route element={<RequireRole allow={BUSINESS_ROLES} />}>
               <Route path="/pedidos" element={<PedidosPage />} />
+              <Route path="/pedido/:id" element={<PedidoDetallePage />} />
               <Route path="/productos" element={<ProductosPage />} />
 
               {PENDING_MODULES.map((module) => (

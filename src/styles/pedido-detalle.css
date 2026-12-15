@@ -1,0 +1,803 @@
+/* ---------------------------------------------------------
+   Vista «Ver pedido» · /pedido/:id
+   Reutiliza tokens, tarjetas, tablas, botones, pills y menús.
+   --------------------------------------------------------- */
+.pedido-detalle {
+    min-width: 0;
+}
+
+.pedido-detalle__title-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.pedido-detalle__back {
+    flex-shrink: 0;
+    margin-top: -4px;
+    margin-left: -8px;
+    color: var(--ink-3);
+}
+
+.pedido-detalle__volver {
+    display: flex;
+    width: fit-content;
+    margin-left: -10px;
+    margin-bottom: 4px;
+    color: var(--ink-3);
+}
+
+.pedido-detalle__title-block {
+    min-width: 0;
+}
+
+.pedido-detalle__title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* Rejilla principal ------------------------------------------------------ */
+.pedido-detalle__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+    align-items: start;
+    gap: var(--sp-4);
+    margin-top: var(--sp-5);
+}
+
+.pedido-detalle__main,
+.pedido-detalle__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+}
+
+.pedido-detalle__card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    padding: 14px 14px 0;
+}
+
+.pedido-detalle__card-title {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.pedido-detalle__card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 14px;
+}
+
+.pedido-detalle__feedback {
+    padding: 12px 14px 14px;
+}
+
+.pedido-detalle__estado {
+    margin-top: var(--sp-5);
+}
+
+.pedido-detalle__textarea {
+    height: auto;
+    min-height: 120px;
+    padding: 9px 10px;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+/* Productos del pedido --------------------------------------------------- */
+.pedido-detalle__entrega {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface-2);
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    line-height: 1.45;
+}
+
+.pedido-detalle__entrega svg {
+    margin-top: 1px;
+    color: var(--ink-4);
+}
+
+.pedido-detalle__entrega--soon {
+    border-color: var(--success-line);
+    background-color: var(--success-surface);
+}
+
+.pedido-detalle__entrega--soon svg {
+    color: var(--success-ink);
+}
+
+.pedido-detalle__entrega--urgent {
+    border-color: var(--danger-line);
+    background-color: var(--danger-surface);
+}
+
+.pedido-detalle__entrega--urgent svg {
+    color: var(--danger);
+}
+
+.pedido-detalle__entrega strong {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.pedido-detalle__entrega-texto {
+    min-width: 0;
+}
+
+.pedido-detalle__productos {
+    container-type: inline-size;
+    container-name: productos;
+}
+
+.pedido-detalle-items__head,
+.pedido-detalle-item {
+    display: grid;
+    grid-template-columns:
+        minmax(150px, 1.35fr)
+        minmax(110px, 1fr)
+        minmax(88px, 1fr)
+        minmax(92px, 0.7fr)
+        32px;
+    align-items: center;
+    gap: var(--sp-3);
+}
+
+.pedido-detalle-items__head {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--surface);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.pedido-detalle-items__head .is-num {
+    text-align: right;
+}
+
+.pedido-detalle-items__list {
+    list-style: none;
+}
+
+.pedido-detalle-item {
+    grid-template-areas: 'producto empresa estado total acciones';
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color 0.14s ease;
+}
+
+.pedido-detalle-item:last-child {
+    border-bottom: none;
+}
+
+.pedido-detalle-item:hover {
+    background-color: #fafafa;
+}
+
+.pedido-detalle-item__producto {
+    grid-area: producto;
+    min-width: 0;
+}
+
+.pedido-detalle-item__info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pedido-detalle-item__nombre {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pedido-detalle-item__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.pedido-detalle-item__tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 0 7px;
+    border-radius: var(--r-pill);
+    background-color: var(--surface-2);
+    color: var(--ink-3);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.pedido-detalle-item__empresa {
+    grid-area: empresa;
+    min-width: 0;
+}
+
+.pedido-detalle-item__empresa .pedido-row__empresa-nombre,
+.pedido-detalle-item__empresa .pedido-row__vacio {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pedido-detalle-item__estado {
+    grid-area: estado;
+    display: flex;
+    justify-content: flex-start;
+}
+
+.pedido-detalle-item__total {
+    grid-area: total;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    min-width: 0;
+}
+
+.pedido-detalle-item__cantidad {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.pedido-detalle-item__importe {
+    align-self: flex-end;
+    line-height: 1.3;
+    text-align: right;
+}
+
+.pedido-detalle-item__acciones {
+    grid-area: acciones;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+/* Mismo patrón que la sección plegable de medidas de los modales de pedido. */
+.pedido-detalle-item__medidas,
+.pedido-detalle-item__medidas-nota {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.pedido-detalle-medida__valor {
+    color: var(--ink-2);
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+/* Pagos ------------------------------------------------------------------ */
+.pedido-detalle__pagos {
+    min-width: 0;
+    container-type: inline-size;
+    container-name: pagos;
+}
+
+.pedido-detalle__pagos-titulo {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+}
+
+.pedido-detalle__pagos-acciones {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    min-width: 0;
+}
+
+.pedido-detalle__pagos-hint {
+    margin: 0;
+    text-align: right;
+}
+
+.pedido-detalle__totales {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface-2);
+    overflow: hidden;
+}
+
+.pedido-detalle__total-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    min-width: 0;
+    padding: 9px 12px;
+}
+
+.pedido-detalle__total-row + .pedido-detalle__total-row {
+    border-top: 1px solid var(--line);
+}
+
+.pedido-detalle__total-label {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.pedido-detalle__total-value {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.pedido-detalle__total-row--saldo .pedido-detalle__total-label {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.pedido-detalle__total-row--saldo .pedido-detalle__total-value {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+}
+
+.pedido-detalle__historial-titulo {
+    margin-top: 4px;
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.pedido-detalle-pagos {
+    min-width: 0;
+}
+
+.pedido-detalle-pagos__head,
+.pedido-detalle-pago {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 104px 64px;
+    gap: 4px 12px;
+    align-items: center;
+}
+
+.pedido-detalle-pagos__head {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--surface);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.pedido-detalle-pagos__head span {
+    min-width: 0;
+}
+
+.pedido-detalle-pagos__head span:first-child {
+    line-height: 1.25;
+    white-space: normal;
+}
+
+.pedido-detalle-pagos__head span:not(:first-child) {
+    white-space: nowrap;
+}
+
+.pedido-detalle-pagos__head .is-num,
+.pedido-detalle-pagos__head .is-actions {
+    text-align: right;
+}
+
+.pedido-detalle-pagos__list {
+    list-style: none;
+}
+
+.pedido-detalle-pago {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.pedido-detalle-pago:last-child {
+    border-bottom: none;
+}
+
+.pedido-detalle-pago__cuenta {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pedido-detalle-pago__fecha {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pedido-detalle-pago__monto {
+    align-self: center;
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.pedido-detalle-pago__acciones {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+/* Notas y cliente -------------------------------------------------------- */
+.pedido-detalle__side-card .pedido-detalle__card-body {
+    gap: 12px;
+}
+
+.pedido-detalle__nota {
+    margin: 0;
+    color: var(--ink-2);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.pedido-detalle__vacio {
+    margin: 0;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.pedido-detalle__sections {
+    gap: 14px;
+}
+
+.pedido-detalle__cliente-nombre {
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.pedido-detalle__bloque {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.pedido-detalle__bloque + .pedido-detalle__bloque {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+
+.pedido-detalle__label {
+    color: var(--ink);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+}
+
+.pedido-detalle__contacto {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-width: 0;
+}
+
+.pedido-detalle__contacto-valor {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.pedido-detalle__contacto-valor svg,
+.pedido-detalle__empresa svg {
+    flex-shrink: 0;
+    color: var(--ink-4);
+}
+
+.pedido-detalle__empresa {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.pedido-detalle__empresa svg {
+    margin-top: 2px;
+}
+
+.pedido-detalle__kv {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+}
+
+.pedido-detalle__kv-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: var(--fs-sm);
+}
+
+.pedido-detalle__kv-row dt {
+    flex-shrink: 0;
+    color: var(--ink-4);
+}
+
+.pedido-detalle__kv-row dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--ink-2);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* Carga ------------------------------------------------------------------ */
+.pedido-detalle-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.pedido-detalle-skeleton__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+}
+
+.pedido-detalle-skeleton__title {
+    width: 160px;
+    height: 22px;
+}
+
+.pedido-detalle-skeleton__pill {
+    width: 70px;
+    height: 20px;
+}
+
+.pedido-detalle-skeleton .pedido-detalle__layout {
+    margin-top: 0;
+}
+
+.pedido-detalle-skeleton__card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+}
+
+.pedido-detalle-skeleton__line {
+    width: 34%;
+    height: 14px;
+}
+
+.pedido-detalle-skeleton__row {
+    height: 38px;
+}
+
+/* Responsive ------------------------------------------------------------- */
+@container productos (max-width: 579px) {
+    .pedido-detalle-items__head {
+        display: none;
+    }
+
+    .pedido-detalle-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            'producto acciones'
+            'empresa empresa'
+            'total estado';
+        align-items: start;
+        gap: 3px var(--sp-3);
+        padding: 11px 12px;
+    }
+
+    .pedido-detalle-item__nombre,
+    .pedido-detalle-item__empresa .pedido-row__empresa-nombre,
+    .pedido-detalle-item__empresa .pedido-row__vacio {
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .pedido-detalle-item__empresa {
+        margin-top: 3px;
+    }
+
+    .pedido-detalle-item__total {
+        align-items: flex-start;
+        align-self: center;
+    }
+
+    .pedido-detalle-item__importe {
+        align-self: flex-start;
+        text-align: left;
+    }
+
+    .pedido-detalle-item__estado {
+        justify-content: flex-end;
+        align-self: center;
+    }
+
+    .pedido-detalle-item__acciones {
+        align-self: start;
+    }
+
+    .pedido-detalle-item__medidas,
+    .pedido-detalle-item__medidas-nota {
+        grid-column: 1 / -1;
+    }
+}
+
+@container pagos (min-width: 360px) {
+    .pedido-detalle__totales {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pedido-detalle__total-row {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 4px;
+        padding: 10px 12px;
+    }
+
+    .pedido-detalle__total-row + .pedido-detalle__total-row {
+        border-top: 0;
+        border-left: 1px solid var(--line);
+    }
+
+    .pedido-detalle__total-value {
+        text-align: left;
+    }
+}
+
+@container pagos (max-width: 520px) {
+    .pedido-detalle-pagos__head,
+    .pedido-detalle-pago {
+        grid-template-columns: minmax(0, 1.5fr) 72px 92px 64px;
+        column-gap: 8px;
+    }
+}
+
+@container pagos (max-width: 360px) {
+    .pedido-detalle-pagos__head,
+    .pedido-detalle-pago {
+        grid-template-columns: minmax(0, 1fr) 68px 78px 64px;
+        column-gap: 6px;
+    }
+}
+
+@media (max-width: 1023px) {
+    /* Una columna y orden obligatorio: notas, entrega, cliente, productos, pagos. */
+    .pedido-detalle__layout {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--sp-4);
+    }
+
+    .pedido-detalle__main,
+    .pedido-detalle__side {
+        display: contents;
+    }
+
+    .pedido-detalle__notas {
+        order: 1;
+    }
+
+    .pedido-detalle__entrega {
+        order: 2;
+    }
+
+    .pedido-detalle__cliente {
+        order: 3;
+    }
+
+    .pedido-detalle__productos {
+        order: 4;
+    }
+
+    .pedido-detalle__pagos {
+        order: 5;
+    }
+}
+
+@media (max-width: 767px) {
+    .pedido-detalle__card-head {
+        padding: 12px 12px 0;
+    }
+
+    .pedido-detalle__card-body {
+        padding: 10px 12px 12px;
+    }
+
+    .pedido-detalle__feedback {
+        padding: 10px 12px 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .pedido-detalle__pagos-head .btn {
+        width: 100%;
+    }
+
+    .pedido-detalle__pagos-acciones {
+        width: 100%;
+        align-items: stretch;
+    }
+
+    .pedido-detalle__pagos-hint {
+        text-align: left;
+    }
+}
+
+
+

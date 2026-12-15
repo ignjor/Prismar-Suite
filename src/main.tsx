@@ -18,6 +18,7 @@ import './styles/productos.css'
 import './styles/pedidos.css'
 import './styles/pedidos-pagos.css'
 import './styles/pedido-impresion.css'
+import './styles/pedido-detalle.css'
 import './styles/cuentas-bancarias.css'
 import './styles/users.css'
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { useAuth } from '../auth/auth-context'
@@ -51,6 +52,7 @@ function PedidosSkeleton() {
 
 export function PedidosPage() {
   const { session, role } = useAuth()
+  const navigate = useNavigate()
   const userId = session?.user.id
   const canManage = canManageBusinessData(role)
   const canDelete = role === 'admin'
@@ -190,6 +192,7 @@ export function PedidosPage() {
             hoy={hoy}
             isBusy={isBusy}
             canDelete={canDelete}
+            onView={(pedido) => navigate(`/pedido/${pedido.id}`)}
             onEdit={(pedido) => setFormTarget({ pedidoId: pedido.id })}
             onPrint={setPrintTarget}
             onToggleActivo={setEstadoTarget}

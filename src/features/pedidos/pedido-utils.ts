@@ -52,6 +52,23 @@ export function formatFechaPago(fecha: string): string {
   return formatFechaEntrega(fecha)
 }
 
+/** Marca de tiempo (timestamptz) en español de Chile y zona America/Santiago. */
+export function formatFechaHoraSantiago(valor: string): string {
+  const date = new Date(valor)
+
+  if (Number.isNaN(date.getTime())) return valor
+
+  return new Intl.DateTimeFormat('es-CL', {
+    timeZone: ZONA_SANTIAGO,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)
+}
+
 /** Diferencia por días calendario de Santiago: positivo = futuro. */
 export function diasHasta(fecha: string, hoy: string = getSantiagoToday()): number {
   return differenceInCalendarDays(parseISO(fecha), parseISO(hoy))

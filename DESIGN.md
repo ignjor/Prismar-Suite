@@ -1,6 +1,310 @@
+---
+name: PRISMAR SUITE — Sistema de diseño
+description: Sistema visual interno de Prismar Suite: superficie blanca y gris claro, tinta única y un solo acento azul para foco y selección.
+colors:
+  paper: "#f6f6f7"
+  surface: "#ffffff"
+  surface-2: "#f4f4f5"
+  line: "#e5e5e8"
+  line-strong: "#d4d4d8"
+  line-hover: "#b9b9c0"
+  ink: "#18181b"
+  ink-2: "#3f3f46"
+  ink-3: "#52525b"
+  ink-4: "#71717a"
+  placeholder: "#8a8a93"
+  accent: "#2563eb"
+  accent-strong: "#1d4ed8"
+  danger: "#b42318"
+  danger-strong: "#912018"
+  danger-surface: "#fef3f2"
+  danger-line: "#fecdca"
+  warning-surface: "#fffaeb"
+  warning-line: "#fedf89"
+  warning-ink: "#93370d"
+  success-surface: "#ecfdf3"
+  success-line: "#abefc6"
+  success-ink: "#05603a"
+  pill-new-surface: "#eef4fb"
+  pill-new-ink: "#1f4e79"
+  pill-used-surface: "#fef3c7"
+  pill-used-ink: "#92400e"
+typography:
+  body:
+    fontFamily: "'Albert Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.5
+  h1:
+    fontSize: "21px"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
+  h2:
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.01em"
+  label:
+    fontSize: "12px"
+    fontWeight: 500
+  button:
+    fontSize: "13px"
+    fontWeight: 500
+    lineHeight: 1
+  table-head:
+    fontSize: "11px"
+    fontWeight: 600
+    letterSpacing: "0.06em"
+  badge:
+    fontSize: "11px"
+    fontWeight: 600
+    letterSpacing: "0.04em"
+  empty-title:
+    fontSize: "14px"
+    fontWeight: 600
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  pill: "4px"
+  count: "9px"
+spacing:
+  sp-1: "4px"
+  sp-2: "8px"
+  sp-3: "12px"
+  sp-4: "16px"
+  sp-5: "20px"
+  sp-6: "24px"
+  sp-8: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.md}"
+    padding: "0 14px"
+    height: "36px"
+    typography: "{typography.button}"
+  button-primary-hover:
+    backgroundColor: "#27272a"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "0 14px"
+    height: "36px"
+    typography: "{typography.button}"
+  button-secondary-hover:
+    backgroundColor: "{colors.surface-2}"
+  button-ghost:
+    textColor: "{colors.ink-3}"
+    rounded: "{rounded.md}"
+    padding: "0 14px"
+    height: "36px"
+    typography: "{typography.button}"
+  button-ghost-hover:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink}"
+  button-danger:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.md}"
+    padding: "0 14px"
+    height: "36px"
+    typography: "{typography.button}"
+  button-danger-hover:
+    backgroundColor: "{colors.danger-strong}"
+  button-sm:
+    rounded: "{rounded.md}"
+    padding: "0 10px"
+    height: "30px"
+    typography: "{typography.label}"
+  input:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "0 10px"
+    height: "38px"
+    typography: "{typography.body}"
+  card:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.lg}"
+  menu:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.md}"
+    padding: "4px"
+  menu-item:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.sm}"
+    padding: "0 8px"
+    height: "32px"
+    typography: "{typography.body}"
+  pill:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.ink-3}"
+    rounded: "{rounded.pill}"
+    padding: "0 7px"
+    height: "20px"
+    typography: "{typography.badge}"
+  modal:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.lg}"
+    width: "408px"
+---
+
 # PRISMAR SUITE · Sistema de diseño visual
 
 Documento de referencia de la identidad visual **real** de Prismar Suite. Todos los valores provienen del código versionado (`src/styles/`, `src/components/` y `src/features/`). Este documento no define un sistema nuevo: documenta el existente y señala los componentes que deben reutilizarse en trabajos futuros.
+
+## Overview
+
+**Creative North Star: "Papel y tinta"**
+
+Prismar Suite es una herramienta interna de trabajo administrativo: su superficie es papel blanco sobre un fondo gris muy claro, con bordes finos de 1 px y una única tinta oscura para el texto. La densidad es alta y ordenada —tablas, formularios y modales compactos— y la jerarquía se construye con peso tipográfico, tamaño y líneas, no con color ni sombras.
+
+La expresión visual es deliberadamente contenida: un solo acento azul señala foco y selección, y el rojo se reserva para acciones destructivas y validaciones. No hay gradientes, sombras decorativas ni iconos ajenos a **Lucide React**.
+
+**Key Characteristics:**
+- Superficie blanca (`--surface`) sobre fondo `--paper` gris claro y bordes finos (`--line`, `--line-strong`).
+- Tipografía **Albert Sans** (400, 500, 600) con escala compacta: 21 / 15 / 13 / 12 / 11 px.
+- Un único acento azul (`--accent`) para foco y selección; rojo (`--danger`) solo para destrucción y errores.
+- Radios contenidos (6 / 8 / 10 px), una sola sombra flotante (`--shadow-menu`) y transiciones de 0.12–0.18 s.
+- Iconografía exclusivamente Lucide React (`lucide-react`).
+
+## Colors
+
+Paleta neutra de papel, superficies y tinta, con un único acento azul y tres familias de señal (error, aviso, éxito). Los valores normativos están en el frontmatter de este documento y en los tokens `:root` de `src/styles/base.css` (tabla completa en §3).
+
+### Primary
+- **Acento azul** (`accent`): foco (`:focus-visible`), enlace/acento y `accent-color` de casillas.
+- **Acento activo** (`accent-strong`): estados activos del acento.
+- **Pill NUEVO** (`pill-new-surface`, `pill-new-ink`): fondo y texto de `.pill--new`.
+
+### Neutral
+- **Papel** (`paper`): fondo del documento.
+- **Superficie** (`surface`): tarjetas, modales, menús y tablas.
+- **Superficie 2** (`surface-2`): hover de menús y botones fantasma, encabezados agrupados, pills neutras.
+- **Línea** (`line`) y **Línea fuerte** (`line-strong`): bordes y divisores; bordes de campos y botón secundario.
+- **Línea hover** (`line-hover`): borde de campos y del botón secundario en hover.
+- **Tinta** (`ink`), **Tinta 2** (`ink-2`), **Tinta 3** (`ink-3`), **Tinta 4** (`ink-4`): texto principal y botón primario, texto secundario, navegación inactiva, metadatos e iconos/encabezados de tabla.
+- **Placeholder** (`placeholder`): texto de placeholder en `.input`.
+
+### Danger
+- `danger` / `danger-strong` (`danger-surface`, `danger-line`): errores, acción destructiva y banners de error.
+
+### Warning
+- `warning-surface`, `warning-line`, `warning-ink`: banners de advertencia, `.field__warning` y `pill-used-surface` / `pill-used-ink` de `.pill--used`.
+
+### Success
+- `success-surface`, `success-line`, `success-ink`: banners de éxito, notificaciones `.notice` y textos positivos.
+
+**The Single Accent Rule.** El acento azul (`accent`) se limita a foco, selección y estados activos; el rojo (`danger`) se reserva a acciones destructivas y validaciones. Ninguno se usa como color decorativo.
+
+## Typography
+
+**Display Font:** Albert Sans (con `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`)
+**Body Font:** la misma familia Albert Sans
+**Label/Mono Font:** `--font-mono` (`ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace`) solo para valores técnicos
+
+**Character:** Tipografía geométrica neutra, sin rasgos ornamentales, cargada desde Google Fonts con pesos 400, 500 y 600 (`src/styles/base.css`). El carácter lo da la contención: tamaños pequeños, pesos medios y mayúsculas espaciadas en etiquetas. Todas las jerarquías comparten la familia de `body`; no se usa una segunda familia salvo `--font-mono`.
+
+### Hierarchy
+- **Headline** (600, 21 px, line-height 1.25, letter-spacing -0.015em): título de página (`page-head__title`); la marca de la barra lateral usa 15 px / 600.
+- **Title** (600, 15 px, line-height 1.3, letter-spacing -0.01em): título de modal (`modal__title`).
+- **Body** (400, 13 px, line-height 1.5): texto general, celdas de tabla y controles.
+- **Label** (500, 12 px): etiquetas de campo (`field__label`) y botones compactos (`btn--sm`).
+- **Button** (500, 13 px, line-height 1): texto de botones.
+- **Table head** (600, 11 px, letter-spacing 0.06em, MAYÚSCULAS): encabezados `th` y títulos internos de panel.
+- **Badge** (600, 11 px, letter-spacing 0.04em, MAYÚSCULAS): pills y contadores (`btn__count`).
+- **Empty state title** (600, 14 px): título de `.empty-state__title`.
+
+**The Compact Scale Rule.** La escala tipográfica es fija (21 / 15 / 13 / 12 / 11 px): no se introducen tamaños nuevos sin actualizar los tokens `--fs-*` de `src/styles/base.css`.
+
+## Layout
+
+- Rejilla del App Shell: `grid-template-columns: 248px minmax(0, 1fr)` con `min-height: 100vh`; barra lateral blanca sticky (`100vh`, `padding: 16px 12px 12px`).
+- Contenedor de página: `.shell__container` con padding superior 26 px e inferior 40 px (20 / 32 px en `<=1023px`) y márgenes laterales `--content-gutter: clamp(16px, 3vw + 10px, 70px)`.
+- Ritmo de espaciado: escala `--sp-1` … `--sp-8` (4 / 8 / 12 / 16 / 20 / 24 / 32 px); formularios con `gap: 16px` y `.form__grid` a dos columnas con `gap: 14px 16px`.
+- Estructura de página: `.page-head` (separador inferior `--line`, `padding-bottom: 18px`), `.page-head + .card { margin-top: 20px }`, `.card` blanca con radio 10 px y `.toolbar` con borde inferior.
+- Breakpoints reales: `1023px` (shell a una columna, topbar 52 px, sidebar deslizable 264 px), `900px` (columnas del listado de Pedidos), `767px` (filas compactas, búsqueda a ancho completo, botones de 40 px), `560px` (`form__grid` a una columna), `480px` (botones del pie del modal `flex: 1`), `420px` (padding de líneas de pedido).
+- La tabla usa `.table-scroll` con `overflow-x: auto`; el detalle completo de cada módulo está en §5, §6 y §14.
+
+## Elevation & Depth
+
+El sistema es plano en reposo. La separación entre plano y contenido se logra con el fondo `--paper`, la superficie blanca `--surface` y bordes de 1 px (`--line`, `--line-strong`); las tarjetas, tablas, botones y campos no llevan sombra. La sombra aparece solo como propiedad de elementos flotantes (menús, modal, panel de pagos, aviso) y como anillo de foco.
+
+### Shadow Vocabulary
+- **Superficie flotante** (`--shadow-menu: 0 8px 24px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.06)`): `.menu`, `.pagos-panel`, `.modal`, `.notice` y la barra lateral móvil abierta.
+- **Anillo de foco de campo** (`--focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18)`): reborde de foco de `.input` y `.select`.
+
+**The Flat-By-Default Rule.** Ninguna tarjeta, tabla ni botón en reposo lleva sombra; la profundidad se comunica con borde fino, superficie blanca y el overlay oscuro `rgba(24, 24, 27, 0.36)` de los modales.
+
+## Shapes
+
+- Radios: `--r-sm` 6 px (filas de menú, `password-field__toggle`, `confirm__subject`, botón de tres puntos `.row-actions`), `--r-md` 8 px (botones, campos, banners, menús, `.nav-item`), `--r-lg` 10 px (tarjetas `.card` y `.modal`), `--r-pill` 4 px (`.pill`) y `count` 9 px (contador `.btn__count`).
+- Bordes de 1 px con `--line` o `--line-strong`; los campos usan `--line-strong` y en hover `#b9b9c0`. Sin bordes decorativos ni dobles.
+- Sin clipping decorativo; los menús y paneles flotantes se abren en portal para no quedar recortados.
+
+## Components
+
+Detalle de referencia en §7 (botones), §8 (campos), §9 (modales), §10 (`RowActionsMenu`), §11 (panel de pagos) y §12 (skeletons y estados).
+
+### Buttons
+- **Shape:** alto 36 px (40 px en `<=767px`), radio 8 px, padding `0 14px`, 13 px / 500, `gap: 8px`, transición de 0.14 s en color y fondo.
+- **Primary:** fondo `--ink`, texto blanco; hover `#27272a`. Acción principal única por pantalla.
+- **Secondary:** fondo `--surface`, borde `--line-strong` (hover `#b9b9c0`) y fondo hover `--surface-2`.
+- **Ghost:** sin borde ni fondo, texto `--ink-3`; hover `--surface-2` con `--ink`.
+- **Danger:** fondo `--danger`, hover `--danger-strong`; **Danger quiet** texto `--danger` con hover `--danger-surface`.
+- **Compacto (`--sm`):** 30 px de alto (34 px en móvil), padding `0 10px`, 12 px.
+- **Deshabilitado:** `opacity: 0.55` y `cursor: not-allowed`. Iconos Lucide de 14–16 px con `strokeWidth` 1.75–2.
+
+### Cards / Containers
+- **Corner Style:** radio 10 px (`--r-lg`).
+- **Background:** `--surface`; borde 1 px `--line`; `overflow: hidden`.
+- **Shadow Strategy:** ninguna en reposo (ver Elevation & Depth).
+- **Internal Padding:** propio de cada contenido: `.toolbar` `10px 14px`, celdas `8px 14px`, modales con `16px 18px 0` / `14px 18px 0` / `18px`.
+
+### Inputs / Fields
+- **Style:** alto 38 px, fondo `--surface`, borde `--line-strong`, radio 8 px, padding `0 10px`, 13 px.
+- **Focus:** borde `--accent` + `box-shadow: --focus-ring`; `:focus-visible` global con `outline: 2px solid var(--accent)` y `outline-offset: 2px`.
+- **Error / Disabled:** borde `--danger` con `aria-invalid="true"`; error bajo el campo (`field__error`, 11.5 px).
+- **Field:** etiqueta 12 px / 500 `--ink-2`, `gap: 6px`; ayuda/error 11.5 px.
+
+### Navigation
+- `.nav-item`: alto 36 px, radio 8 px, padding `0 10px`, `gap: 10px`, 13 px / 500 `--ink-3`; icono Lucide 16 px (`strokeWidth={1.75}`) en `--ink-4`; hover y activo `--surface-2` con `--ink`; activo en peso 600 e icono `--ink`; separación vertical 2 px. En `<=1023px` la barra lateral pasa a `fixed` de 264 px con scrim `rgba(24, 24, 27, 0.34)` y topbar sticky de 52 px.
+
+### Menus contextuales (`RowActionsMenu`)
+- Botón `.row-actions` de 28×28 px con `MoreHorizontal` (16 px, `strokeWidth={1.75}`, `--ink-4`).
+- Superficie `.menu`: `--surface`, borde `--line`, radio 8 px, `min-width: 188px`, `padding: 4px`, sombra `--shadow-menu`, animación `menu-in` de 0.1 s.
+- Ítem `.menu__item`: alto 32 px, padding `0 8px`, radio 6 px, 13 px `--ink-2`, icono 14 px; hover/foco `--surface-2` + `--ink`; destructivo en `--danger` con hover `--danger-surface` / `--danger-strong`.
+
+### Pills / Banners / Skeletons
+- `.pill`: alto 20 px, radio 4 px, 11 px / 600, MAYÚSCULAS con `letter-spacing: 0.04em`; variantes `--new` (`#eef4fb` / `#1f4e79`), `--used` (`#fef3c7` / `#92400e`), `--neutral` (`--surface-2` / `--ink-3`), `--danger` (`--danger-surface` / `--danger-strong`).
+- `.banner`: `padding: 10px 12px`, radio 8 px, 12.5 px; variantes `--error`, `--warning`, `--success` con sus tokens de señal.
+- `.skeleton`: degradado animado `#f1f1f3` / `#eaeaee` con `skeleton-pulse` de 1.4 s; estado vacío `.empty-state` centrado con título 14 px / 600 y texto `--ink-4`.
+
+**The Reuse RowActionsMenu Rule.** Todo menú de acciones y el panel flotante de pagos reutilizan `RowActionsMenu`, `.menu`, `.menu__item`, `.menu__item--danger` y `.row-actions`; no se crea una variante visual paralela.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** reutilizar los tokens `:root` de `src/styles/base.css` (`--ink`, `--surface`, `--line`, `--accent`, `--r-*`, `--sp-*`) en lugar de valores literales nuevos.
+- **Do** usar el acento azul únicamente para foco, selección y estados activos, con `--focus-ring` en los campos y `outline: 2px solid var(--accent)` en `:focus-visible`.
+- **Do** mantener los encabezados de tabla en 11 px / 600, MAYÚSCULAS y `letter-spacing: 0.06em`.
+- **Do** reutilizar `Modal`, `RowActionsMenu`, `AppShell` y las clases `.card`, `.btn`, `.field`, `.input`, `.select`, `.banner`, `.pill` existentes.
+- **Do** mantener transiciones de 0.12–0.18 s y respetar el bloqueo global de animaciones con `prefers-reduced-motion`.
+
+### Don't:
+- **Don't** introducir gradientes, sombras decorativas ni una segunda sombra flotante distinta de `--shadow-menu`.
+- **Don't** usar `--accent` ni `--danger` como decoración; el rojo se reserva a acciones destructivas, validaciones y errores.
+- **Don't** añadir iconos ajenos a Lucide React (`lucide-react`) ni familias tipográficas distintas de Albert Sans y `--font-mono`.
+- **Don't** crear una variante visual paralela de menú contextual, modal, botón o campo.
+- **Don't** cambiar los tamaños de la escala compacta sin actualizar los tokens `--fs-*`.
+
+## Referencia detallada del proyecto
+
+Las secciones siguientes conservan la documentación original de Prismar Suite (principios, archivos de referencia, tokens, shell, tablas, botones, formularios, modales, menús, panel de pagos, estados, pie, responsive e interacción). Se mantienen sin cambios como fuente de verdad detallada del sistema.
 
 ## 1. Principios visuales
 

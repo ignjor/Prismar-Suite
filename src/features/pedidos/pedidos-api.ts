@@ -54,6 +54,10 @@ export type PedidoDetalle = {
   entregado: boolean
   activo: boolean
   empresaId: string | null
+  /** Marca de creación en ISO 8601 (timestamptz). */
+  createdAt: string
+  /** Marca de última actualización en ISO 8601 (timestamptz). */
+  updatedAt: string
   items: PedidoItem[]
 }
 
@@ -108,7 +112,7 @@ export type PedidosQueryParams = {
 }
 
 const PEDIDO_COLUMNS =
-  'id, numero_pedido, nombre_cliente, telefono_cliente, fecha_entrega, entregado, activo, empresa_id'
+  'id, numero_pedido, nombre_cliente, telefono_cliente, fecha_entrega, entregado, activo, empresa_id, created_at, updated_at'
 
 const ITEM_COLUMNS = 'id, nombre, tipo_prenda, medidas, empresa, talla, precio, cantidad, completo'
 
@@ -343,6 +347,8 @@ export async function fetchPedidoDetalle(pedidoId: string): Promise<PedidoDetall
     entregado: pedido.entregado,
     activo: pedido.activo,
     empresaId: pedido.empresa_id,
+    createdAt: pedido.created_at,
+    updatedAt: pedido.updated_at,
     items: (itemsResult.data ?? []).map((item) => ({
       id: item.id,
       nombre: item.nombre,
@@ -444,6 +450,15 @@ export async function setPedidoActivo(pedidoId: string, activo: boolean): Promis
   const { error } = await supabase.rpc('set_pedido_activo', {
     p_pedido_id: pedidoId,
     p_activo: activo,
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'status'))
+}
+
+/** Marca la entrega global sin modificar los estados de los productos. */
+export async function setPedidoEntregado(pedidoId: string): Promise<void> {
+  const { error } = await supabase.rpc('set_pedido_entregado', {
+    p_pedido_id: pedidoId,
   })
 
   if (error) throw new Error(describePedidosError(error, 'status'))
