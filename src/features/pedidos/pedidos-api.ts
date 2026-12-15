@@ -116,12 +116,13 @@ const PEDIDO_COLUMNS =
 
 const ITEM_COLUMNS = 'id, nombre, tipo_prenda, medidas, empresa, talla, precio, cantidad, completo'
 
-type ErrorScope = 'load' | 'create' | 'update' | 'status' | 'delete' | 'list'
+type ErrorScope = 'load' | 'create' | 'update' | 'pagos' | 'status' | 'delete' | 'list'
 
 const FALLBACK_MESSAGES: Record<ErrorScope, string> = {
   load: 'No se pudo cargar el pedido.',
   create: 'No se pudo crear el pedido.',
   update: 'No se pudo actualizar el pedido.',
+  pagos: 'No se pudieron guardar los pagos del pedido.',
   status: 'No se pudo cambiar el estado del pedido.',
   delete: 'No se pudo eliminar el pedido.',
   list: 'No se pudieron cargar los pedidos.',
@@ -387,10 +388,10 @@ export async function fetchPagosPedido(pedidoId: string): Promise<PedidoPago[]> 
  * que no se envían permanecen intactos; las eliminaciones se indican aparte en
  * p_pagos_eliminar_ids.
  */
-function toPagosPayload(input: PedidoInput): Json {
+function toPagosPayload(pagos: PedidoPagoInput[]): Json {
   const operaciones: Json[] = []
 
-  for (const pago of input.pagos) {
+  for (const pago of pagos) {
     if (pago.id) {
       operaciones.push({
         op: 'update',
@@ -420,7 +421,7 @@ export async function createPedido(input: PedidoInput): Promise<string> {
     p_empresa_id: input.empresaId,
     p_entregado: input.entregado,
     p_items: toItemsPayload(input.items),
-    p_pagos: toPagosPayload(input),
+    p_pagos: toPagosPayload(input.pagos),
   })
 
   if (error) throw new Error(describePedidosError(error, 'create'))
@@ -439,11 +440,30 @@ export async function updatePedido(pedidoId: string, input: PedidoInput): Promis
     p_empresa_id: input.empresaId,
     p_entregado: input.entregado,
     p_items: toItemsPayload(input.items),
-    p_pagos: toPagosPayload(input),
+    p_pagos: toPagosPayload(input.pagos),
     p_pagos_eliminar_ids: input.pagosEliminarIds,
   })
 
   if (error) throw new Error(describePedidosError(error, 'update'))
+}
+
+/**
+ * Administra exclusivamente los pagos de un pedido: altas, ediciones y
+ * eliminaciones físicas. No modifica datos generales, líneas ni entrega, por
+ * lo que sigue disponible aunque el pedido esté entregado.
+ */
+export async function updatePedidoPagos(
+  pedidoId: string,
+  pagos: PedidoPagoInput[],
+  pagosEliminarIds: string[] = [],
+): Promise<void> {
+  const { error } = await supabase.rpc('update_pedido_pagos', {
+    p_pedido_id: pedidoId,
+    p_pagos: toPagosPayload(pagos),
+    p_pagos_eliminar_ids: pagosEliminarIds,
+  })
+
+  if (error) throw new Error(describePedidosError(error, 'pagos'))
 }
 
 export async function setPedidoActivo(pedidoId: string, activo: boolean): Promise<void> {

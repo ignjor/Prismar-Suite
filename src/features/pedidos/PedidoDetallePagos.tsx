@@ -14,7 +14,6 @@ type PedidoDetallePagosProps = {
   cuentasCargando: boolean
   total: number
   isBusy: boolean
-  bloqueadoPorEntrega: boolean
   error: string | null
   onRetry: () => void
   onNuevoPago: () => void
@@ -29,7 +28,6 @@ export function PedidoDetallePagos({
   cuentasCargando,
   total,
   isBusy,
-  bloqueadoPorEntrega,
   error,
   onRetry,
   onNuevoPago,
@@ -53,12 +51,10 @@ export function PedidoDetallePagos({
     return cuentasCargando ? 'Cargando cuenta…' : 'CUENTA NO DISPONIBLE'
   }
 
-  const nuevoPagoDeshabilitado = bloqueadoPorEntrega || saldo <= 0 || isBusy || Boolean(error)
-  const motivoNuevoPago = bloqueadoPorEntrega
-    ? 'Un pedido entregado ya no puede modificarse.'
-    : saldo <= 0
-      ? 'El pedido ya está pagado por completo.'
-      : undefined
+  // Los pagos se administran aunque el pedido esté entregado: solo se bloquean
+  // cuando ya no queda saldo o mientras hay una operación en curso.
+  const nuevoPagoDeshabilitado = saldo <= 0 || isBusy || Boolean(error)
+  const motivoNuevoPago = saldo <= 0 ? 'El pedido ya está pagado por completo.' : undefined
 
   return (
     <section className="card pedido-detalle__pagos" aria-labelledby="pedido-pagos-title">
@@ -141,14 +137,14 @@ export function PedidoDetallePagos({
                     {
                       label: 'Editar pago',
                       icon: Pencil,
-                      disabled: bloqueadoPorEntrega || isBusy,
+                      disabled: isBusy,
                       onSelect: () => onEditarPago(pago),
                     },
                     {
                       label: 'Eliminar pago',
                       icon: Trash2,
                       tone: 'danger',
-                      disabled: bloqueadoPorEntrega || isBusy,
+                      disabled: isBusy,
                       onSelect: () => onEliminarPago(pago),
                     },
                   ]

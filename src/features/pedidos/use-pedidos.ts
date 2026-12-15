@@ -10,8 +10,10 @@ import {
   setPedidoActivo,
   setPedidoEntregado,
   updatePedido,
+  updatePedidoPagos,
   type PedidoCategoria,
   type PedidoInput,
+  type PedidoPagoInput,
   type PedidosQueryParams,
 } from './pedidos-api'
 
@@ -106,6 +108,16 @@ export function useUpdatePedido(userId: string | undefined) {
   return usePedidosMutation<{ id: string; input: PedidoInput }, void>(
     userId,
     (variables) => updatePedido(variables.id, variables.input),
+  )
+}
+
+/** Administra solo los pagos del pedido; no edita sus datos generales. */
+export function useUpdatePedidoPagos(userId: string | undefined) {
+  return usePedidosMutation<
+    { id: string; pagos: PedidoPagoInput[]; pagosEliminarIds?: string[] },
+    void
+  >(userId, (variables) =>
+    updatePedidoPagos(variables.id, variables.pagos, variables.pagosEliminarIds ?? []),
   )
 }
 

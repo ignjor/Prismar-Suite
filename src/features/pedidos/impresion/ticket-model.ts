@@ -5,8 +5,21 @@ import { formatFechaEntrega, formatNumeroPedido, formatPhoneForDisplay } from '.
 /** Columnas de texto de la MPT-II con FontType 12x24 y papel de 58 mm. */
 export const TICKET_COLUMNAS = 32
 
-/** URL general de Prismar Suite que se codifica en el QR. No identifica pedidos. */
-export const TICKET_QR_URL = 'https://prismar-suite.jorqware.workers.dev/'
+/** Base pública de Prismar Suite para el QR del pedido; el dominio aparece una sola vez. */
+export const TICKET_QR_BASE_URL = 'https://prismar-suite.jorqware.workers.dev'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * URL pública del pedido en la vista /pedido/:id. Devuelve null si el
+ * identificador no es un UUID válido para no enlazar otro pedido ni imprimir
+ * un QR genérico.
+ */
+export function crearUrlQrPedido(pedidoId: string | null | undefined): string | null {
+  if (typeof pedidoId !== 'string' || !UUID_REGEX.test(pedidoId)) return null
+
+  return `${TICKET_QR_BASE_URL}/pedido/${pedidoId}`
+}
 
 export const TICKET_CONTACTO = '+56 9 6181 0694'
 
@@ -37,6 +50,8 @@ export type Ticket = {
 }
 
 export type TicketPedidoInput = {
+  /** UUID real del pedido: es el identificador que viaja en el QR. */
+  pedidoId: string
   numeroPedido: number
   nombreCliente: string
   telefonoCliente: string
@@ -130,7 +145,18 @@ export function crearTicketPedido(pedido: TicketPedidoInput): Ticket {
   items.push({ tipo: 'encabezado' })
     items.push(...textoAjustado(`TEL CONTACTO: ${TICKET_CONTACTO}`, { alineacion: 'center' }))
 
-  items.push({ tipo: 'qr', datos: TICKET_QR_URL })
+  // QR individual del pedido. Sin identificador válido no se emite ningún QR
+  // (tampoco uno genérico) y se avisa en el propio ticket.
+  const urlQr = crearUrlQrPedido(pedido.pedidoId)
+
+  if (urlQr) {
+    items.push({ tipo: 'qr', datos: urlQr })
+  } else {
+    items.push(...textoAjustado('QR NO DISPONIBLE: PEDIDO SIN IDENTIFICADOR VÁLIDO', {
+      alineacion: 'center',
+      negrita: true,
+    }))
+  }
 
   items.push(
     ...textoAjustado(formatNumeroPedido(pedido.numeroPedido), {

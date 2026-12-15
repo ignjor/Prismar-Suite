@@ -68,7 +68,7 @@ export function PedidoTicketPreview({ ticket, encabezadoUrl }: PedidoTicketPrevi
                     width={(qr.modulos + 8) * MODULO_PX}
                     height={(qr.modulos + 8) * MODULO_PX}
                     role="img"
-                    aria-label="Código QR de Prismar Suite"
+                    aria-label="Código QR del pedido"
                   >
                     <path d={qr.camino} fill="#000000" />
                   </svg>
