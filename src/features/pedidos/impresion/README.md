@@ -2,7 +2,7 @@
 
 Documentación técnica independiente del módulo de impresión térmica de pedidos de **PRISMAR SUITE**. Describe la arquitectura, las tecnologías del navegador, los protocolos Bluetooth, el formato del ticket, los requisitos de hardware y software, los límites conocidos y los puntos que deben considerarse al adaptar la solución a otra impresora.
 
-> **Alcance y precisión:** este documento se actualizó el **14-12-2026** con los resultados de las pruebas remotas de impresión térmica Bluetooth. Resume el comportamiento documentado y probado para la impresora **MPT-II**. No sustituye una inspección del código fuente ni una nueva prueba física. Cuando un dato no aparece en la documentación de origen, se indica expresamente en vez de asumirlo.
+> **Alcance y precisión:** este documento se actualizó el **14-12-2026** con los resultados de las pruebas remotas de impresión térmica Bluetooth y el **15-12-2026** para reflejar el QR individual por pedido (cambia solo el contenido codificado; el protocolo y la representación no cambian). Resume el comportamiento documentado y probado para la impresora **MPT-II**. No sustituye una inspección del código fuente ni una nueva prueba física. Cuando un dato no aparece en la documentación de origen, se indica expresamente en vez de asumirlo.
 
 ---
 
@@ -316,7 +316,7 @@ El ticket contiene:
 
 1. Encabezado gráfico PRISMAR CONFECCIONES.
 2. Teléfono de contacto.
-3. QR general de acceso a PRISMAR SUITE.
+3. QR individual del pedido: enlace público a su vista `/pedido/:id`.
 4. Número de pedido `PED-…`.
 5. Nombre del cliente.
 6. Teléfono del cliente.
@@ -396,11 +396,15 @@ Al adaptar el sistema a otra impresora, se debe confirmar qué páginas de códi
 
 ## 12. Código QR
 
-El ticket incluye un QR general que apunta a:
+El ticket incluye un QR individual que apunta a la vista pública del pedido correspondiente:
 
 ```text
-https://prismar-suite.jorqware.workers.dev/
+https://prismar-suite.jorqware.workers.dev/pedido/{id}
 ```
+
+El `{id}` es el UUID real de `public.pedidos.id` del pedido impreso; nunca se usa el número visible `PED-…` ni un identificador fijo. La URL se construye en `ticket-model.ts` (`crearUrlQrPedido`) a partir del pedido que alimenta el modelo del ticket, por lo que la vista previa y el documento enviado a la impresora comparten exactamente el mismo contenido. La dirección base aparece una sola vez.
+
+Si el pedido no tiene un UUID válido no se genera ningún QR (tampoco uno genérico): el ticket muestra el aviso «QR NO DISPONIBLE: PEDIDO SIN IDENTIFICADOR VÁLIDO».
 
 Configuración documentada:
 
@@ -412,9 +416,10 @@ Configuración documentada:
 | Vista previa | `qrcode-generator` 1.5.2 |
 | Impresión | Comandos QR nativos ESC/POS |
 | Servicio externo | No se utiliza |
+| Contenido | URL pública del pedido (`/pedido/{id}`) |
 | Datos privados del pedido | No se incluyen en el QR |
 
-La librería `qrcode-generator` genera la matriz para representarla en pantalla. Para imprimir, la aplicación construye los comandos QR nativos que entiende la impresora. El QR no contiene el nombre, teléfono, productos ni número del pedido.
+La librería `qrcode-generator` genera la matriz para representarla en pantalla. Para imprimir, la aplicación construye los comandos QR nativos que entiende la impresora, con el mismo contenido. El QR no contiene el nombre, teléfono, productos, importes ni número del pedido: solo la URL pública con su UUID. La URL completa ocupa 86 caracteres y cabe en el mismo comando ESC/POS sin cambiar el tamaño de módulo ni la distribución del ticket.
 
 ---
 
@@ -427,7 +432,7 @@ La vista previa imita la salida física:
 - Distribución textual de 32 columnas.
 - Sin tarjetas ni decoración adicional dentro del papel.
 - Encabezado basado en el mismo Canvas que usa la impresión.
-- QR basado en la misma matriz que se envía a imprimir.
+- QR del pedido basado en la misma URL y la misma matriz que se envía a imprimir.
 - Contenido recorrido desde el mismo modelo lógico de ticket que se serializa a ESC/POS.
 
 El objetivo es que la vista previa sea una representación fiel del ticket enviado, no una versión alternativa diseñada de manera independiente.
@@ -596,7 +601,7 @@ Cada combinación nueva debe probarse de forma independiente. No se debe asumir 
 - El navegador muestra un selector nativo y solicita autorización antes de permitir la conexión.
 - La aplicación no solicita ni almacena una dirección MAC propia.
 - La conexión se libera después del envío y al cerrar o cancelar el flujo.
-- El QR es una URL pública general de la aplicación; no codifica información privada del pedido.
+- El QR contiene la URL pública de la vista del pedido (`/pedido/{id}`) con el UUID del pedido; no codifica nombre, teléfono, productos ni importes. Esa vista sigue protegida por sesión y rol en la aplicación.
 - La impresora recibe únicamente el contenido necesario para imprimir el comprobante.
 - El envío se realiza desde el cliente web hacia la impresora local; no se transmite a través de una Edge Function.
 - La impresión no crea, edita ni elimina pedidos o líneas en PostgreSQL.
@@ -614,7 +619,7 @@ La seguridad de los datos del módulo Pedidos sigue dependiendo de Supabase Auth
 qrcode-generator 1.5.2
 ```
 
-Uso: generar la matriz QR de la vista previa.
+Uso: generar la matriz del QR del pedido en la vista previa.
 
 ### APIs nativas del navegador
 

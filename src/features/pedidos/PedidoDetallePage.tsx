@@ -43,6 +43,7 @@ import {
   useSetPedidoActivo,
   useSetPedidoEntregado,
   useUpdatePedido,
+  useUpdatePedidoPagos,
 } from './use-pedidos'
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -174,6 +175,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   const tiposPrendaQuery = useTiposPrendaQuery(userId)
 
   const updateMutation = useUpdatePedido(userId)
+  const pagosMutation = useUpdatePedidoPagos(userId)
   const estadoMutation = useSetPedidoActivo(userId)
   const entregadoMutation = useSetPedidoEntregado(userId)
   const deleteMutation = useDeletePedido(userId)
@@ -249,6 +251,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
 
   const mutando =
     updateMutation.isPending ||
+    pagosMutation.isPending ||
     estadoMutation.isPending ||
     deleteMutation.isPending ||
     entregadoMutation.isPending
@@ -351,18 +354,13 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   }) => {
     if (!detalle || !pagoFormTarget) return
 
-    const pagosActuales = pagosToInput(pagos)
-    const pagosSiguientes: PedidoPagoInput[] = pagoFormTarget.pagoId
-      ? pagosActuales.map((pago) =>
-          pago.id === pagoFormTarget.pagoId ? { ...pago, ...values } : pago,
-        )
-      : [...pagosActuales, values]
+    // Solo se envía el pago operado; la RPC de pagos no toca los demás.
+    const pagos: PedidoPagoInput[] = pagoFormTarget.pagoId
+      ? [{ id: pagoFormTarget.pagoId, ...values }]
+      : [{ ...values }]
 
     try {
-      await updateMutation.mutateAsync({
-        id: detalle.id,
-        input: construirPedidoInput(detalle, pagosSiguientes),
-      })
+      await pagosMutation.mutateAsync({ id: detalle.id, pagos })
       toast.success(pagoFormTarget.pagoId ? 'Pago actualizado.' : 'Pago registrado.')
       setPagoFormTarget(null)
     } catch (error) {
@@ -373,14 +371,11 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   const handleEliminarPago = async () => {
     if (!detalle || !pagoDeleteTarget) return
 
-    const restantes = pagosToInput(pagos).filter((pago) => pago.id !== pagoDeleteTarget.id)
-
     try {
-      await updateMutation.mutateAsync({
+      await pagosMutation.mutateAsync({
         id: detalle.id,
-        input: construirPedidoInput(detalle, restantes, {
-          pagosEliminarIds: [pagoDeleteTarget.id],
-        }),
+        pagos: [],
+        pagosEliminarIds: [pagoDeleteTarget.id],
       })
       toast.success('Pago eliminado.')
       setPagoDeleteTarget(null)
@@ -461,7 +456,6 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
               cuentasCargando={cuentasQuery.isPending}
               total={total}
               isBusy={isBusy}
-              bloqueadoPorEntrega={detalle.entregado}
               error={pagosError}
               onRetry={() => void pagosQuery.refetch()}
               onNuevoPago={() => setPagoFormTarget({ pagoId: null })}
@@ -543,7 +537,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
           pago={pagoFormEditando}
           cuentas={cuentas}
           montoMax={montoMaxPago}
-          isBusy={updateMutation.isPending}
+          isBusy={pagosMutation.isPending}
           onClose={() => setPagoFormTarget(null)}
           onSave={(values) => void handleGuardarPago(values)}
         />
@@ -552,7 +546,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
       {pagoEliminar && (
         <PagoDeleteModal
           pago={pagoEliminar}
-          isBusy={updateMutation.isPending}
+          isBusy={pagosMutation.isPending}
           aviso="El pago se eliminará definitivamente del pedido. Después de eliminarlo se recalcularán el total abonado y el saldo pendiente."
           onClose={() => setPagoDeleteTarget(null)}
           onConfirm={() => void handleEliminarPago()}

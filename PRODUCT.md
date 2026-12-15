@@ -112,12 +112,12 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - En líneas existentes solo se pueden editar `medidas`, `precio`, `cantidad` y `completo`.
 - Las líneas repetidas del mismo producto se guardan por separado, cada una con su cantidad, medidas y precio.
 - `medidas` es un objeto JSONB con claves UPPERCASE sin espacios externos, sin duplicados, valores de texto de hasta 60 caracteres (pueden estar vacíos) y máximo 10 medidas.
-- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. No se puede entregar un pedido con líneas incompletas ni dejar un pedido sin líneas.
+- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. No se puede entregar un pedido con líneas incompletas ni dejar un pedido sin líneas. Sus pagos sí pueden administrarse (crear, editar y eliminar) sin desbloquear la edición general.
 - Categorías derivadas y excluyentes del listado: Inactivos (`activo = false`) > Entregados (`activo` y `entregado`) > Atrasados (`activo`, pendiente, fecha anterior a hoy en Santiago) > Activos (resto).
 - Búsqueda por cliente, empresa o número (`PED-100001` o `100001`), paginación de 25, orden `fecha_entrega ASC, numero_pedido DESC`.
 - Fecha de entrega: fecha calendario de `America/Santiago` (`DATE`, sin hora).
 - `activo` permite ocultar un pedido sin borrar datos; `delete_pedido` (solo Admin) solo es posible si el pedido no tiene pagos registrados.
-- El pedido entregado restringe `update_pedido_with_items`; desactivar/reactivar no modifica productos ni pagos.
+- El pedido entregado restringe `update_pedido_with_items` (datos generales, líneas y estado de entrega); desactivar/reactivar no modifica productos ni pagos. La administración de pagos usa `update_pedido_pagos`, que no modifica `pedidos` ni `pedido_items` y sigue disponible aunque el pedido esté entregado.
 
 ## 7. Cálculo de totales del pedido
 
@@ -166,6 +166,7 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - Eliminar un pago que aún es un borrador local solo lo quita del estado; no genera UUID persistido ni operación `DELETE`.
 - La consulta de pagos de un pedido recupera todos sus registros existentes sin filtros de anulación; el total abonado es `SUM(pagos.monto)`.
 - Antes de eliminar se muestra un modal de confirmación con la cuenta, el monto y la advertencia de que el cambio se aplicará al guardar el pedido.
+- Vista «Ver pedido» (`/pedido/:id`): la tarjeta Pagos reutiliza `PagoFormModal`, `PagoDeleteModal` y el mismo flujo, y persiste cada alta, edición o eliminación mediante `update_pedido_pagos`, que solo opera sobre `public.pagos`. Funciona también cuando el pedido está entregado; los totales abonado y pendiente y el estado de pago se derivan de los pagos realmente registrados y el estado de entrega no cambia. En el modal de edición de `/pedidos`, un pedido entregado permanece en solo lectura.
 
 ## 10. Relaciones e integridad financiera
 
@@ -212,6 +213,7 @@ Reglas de creación, edición y eliminación de pagos:
 |---|---|---|
 | `create_pedido_with_items(p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos)` | Admin / Manager | Crea pedido, líneas y pagos nuevos en una transacción; valida cuentas activas y saldo; devuelve el UUID del pedido |
 | `update_pedido_with_items(p_pedido_id, p_nombre_cliente, p_telefono_cliente, p_fecha_entrega, p_empresa_id, p_entregado, p_items, p_pagos, p_pagos_eliminar_ids)` | Admin / Manager | Bloquea el pedido, sincroniza líneas, aplica `insert`/`update` de pagos y elimina físicamente los UUID de `p_pagos_eliminar_ids`; valida que el total no quede bajo lo abonado |
+| `update_pedido_pagos(p_pedido_id, p_pagos, p_pagos_eliminar_ids)` | Admin / Manager | Administra solo los pagos (altas, ediciones y eliminaciones físicas) con la fila del pedido bloqueada; permitido en pedidos entregados y sin modificar `pedidos` ni `pedido_items` |
 | `set_pedido_activo(p_pedido_id, p_activo)` | Admin / Manager | Desactiva o reactiva sin tocar productos ni pagos |
 | `delete_pedido(p_pedido_id)` | Admin | Elimina el pedido y sus líneas; falla si existen pagos |
 | `list_pedidos(...)` / `pedidos_resumen(...)` | Admin / Manager | Listado paginado con total y contadores por categoría |
@@ -219,7 +221,7 @@ Reglas de creación, edición y eliminación de pagos:
 | `cuentas_bancarias_con_pagos()` | Admin / Manager | Devuelve las cuentas con pagos registrados asociados |
 
 - Las firmas antiguas sin `p_pagos` de `create_pedido_with_items` y `update_pedido_with_items`, y la firma de 8 argumentos sin `p_pagos_eliminar_ids`, fueron retiradas para que no exista un camino que omita la validación financiera o conserve la anulación lógica.
-- Los pagos solo se escriben y eliminan a través de estas RPC: `authenticated` tiene únicamente `SELECT` sobre `public.pagos`.
+- Los pagos solo se escriben y eliminan a través de estas RPC: `authenticated` tiene únicamente `SELECT` sobre `public.pagos`. `update_pedido_pagos` es `SECURITY DEFINER`, valida Admin/Manager y concede EXECUTE solo a `authenticated`.
 - `cuentas_bancarias` usa el patrón de catálogos: `authenticated` conserva privilegios de tabla y RLS restringe lectura y escritura a Admin/Manager.
 
 ## 12. Funcionalidades actuales y limitaciones pendientes
@@ -232,8 +234,8 @@ Implementado:
 - Productos con variantes por talla.
 - Pedidos con copias históricas, estados, filtros, búsqueda, paginación, impresión térmica MPT-II y pagos.
 - Cuentas Bancarias con EFECTIVO protegido.
-- Migración `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`, snippets idempotentes `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`, y recuperación manual de EFECTIVO.
-- Pruebas pgTAP (11 archivos; 706 aserciones en local) e integraciones HTTP locales.
+- Migración `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`, migración incremental `supabase/migrations/20261215000100_pedido_entregado_pagos.sql` (RPC `update_pedido_pagos`), snippets idempotentes `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`, y recuperación manual de EFECTIVO.
+- Pruebas pgTAP (11 archivos; 706 aserciones en local) e integraciones HTTP locales. La prueba `supabase/tests/database/13_pedido_entregado_pagos.test.sql` está creada y pendiente de ejecutar en local.
 
 Pendiente o fuera de alcance:
 

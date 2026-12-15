@@ -161,7 +161,7 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Agregar dos veces el mismo producto crea dos registros separados en `pedido_items`, cada uno con su cantidad, sus medidas y su precio. El formulario muestra un aviso pequeño en rojo cuando detecta el mismo producto en más de una línea, sin bloquear el guardado; el aviso desaparece al eliminar las repeticiones.
 - El modal «Agregar producto al pedido» ordena los productos con el mismo criterio de `/productos`: primero por el `"order"` de la empresa asignada (catálogo de Empresas ya ordenado), luego por la posición del producto en el listado (`updated_at DESC, created_at DESC, id DESC`) y, dentro del grupo, por el orden de las tallas. Los productos sin empresa asignada quedan al final. No se añadieron consultas por producto ni se modificó la presentación del modal.
 
-- No se puede marcar `entregado` si alguna línea está incompleta ni dejar un pedido sin productos; ambas reglas se aplican con triggers diferidos en PostgreSQL. Un pedido entregado no se reabre ni se edita: solo puede desactivarse o reactivarse.
+- No se puede marcar `entregado` si alguna línea está incompleta ni dejar un pedido sin productos; ambas reglas se aplican con triggers diferidos en PostgreSQL. Un pedido entregado no se reabre ni se edita: solo puede desactivarse o reactivarse. Sus **pagos sí pueden administrarse** (crear, editar y eliminar) mediante `update_pedido_pagos`, que solo opera sobre `public.pagos` y no modifica datos del pedido ni líneas.
 - La fecha se guarda como `DATE` sin hora. El frontend calcula la fecha calendario de `America/Santiago` con `Intl.DateTimeFormat` y compara por días con `date-fns`; la RPC recibe esa fecha de referencia para clasificar y buscar.
 - El teléfono se captura con `libphonenumber-js` (Chile por defecto, internacionales con `+`), se valida realmente y se guarda en E.164 (`+56912345678`). PostgreSQL comprueba la estructura E.164.
 - El listado usa `list_pedidos` con búsqueda, categoría, orden (`fecha_entrega ASC`, `numero_pedido DESC`), paginación de 25 (máximo 50) y `SUM(precio × cantidad)` agregado en la misma consulta, sin N+1. La búsqueda acepta nombre de cliente y empresa parciales, y número con o sin prefijo `PED-`.
@@ -196,6 +196,8 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - Debajo del total oficial del pedido se muestra el resumen **TOTAL ABONADO** y **TOTAL PENDIENTE DEL PEDIDO** cuando hay pagos registrados, en jerarquía secundaria, y se actualiza inmediatamente con los cambios locales, excluyendo los pagos marcados para eliminación. Si el total del pedido queda por debajo de lo abonado no se permite guardar y se muestra un mensaje claro; PostgreSQL aplica la misma regla.
 - **Pago completo**, **abonos parciales** y **varios pagos** están permitidos. Se rechazan montos cero, negativos, decimales o superiores al saldo pendiente, cuentas inexistentes o inactivas para pagos nuevos, fechas inválidas, pagos de otro pedido y usuarios sin permisos.
 - La RPC `create_pedido_with_items` recibe `p_pagos` (solo `insert`). `update_pedido_with_items` recibe `p_pagos` (`insert`, `update`) y el noveno parámetro `p_pagos_eliminar_ids uuid[]` con los UUID que deben eliminarse físicamente; los pagos omitidos permanecen intactos. Ambas ejecutan pedido, líneas y pagos en una sola transacción con la fila del pedido bloqueada (`FOR UPDATE`) al editar. Las firmas antiguas sin pagos y la firma de 8 argumentos sin eliminación física fueron retiradas.
+- En la vista `/pedido/:id`, la tarjeta Pagos administra altas, ediciones y eliminaciones mediante `update_pedido_pagos(p_pedido_id uuid, p_pagos jsonb, p_pagos_eliminar_ids uuid[])`, que bloquea la fila del pedido, recalcula el total oficial y el abonado y aplica solo las operaciones de pago indicadas. Esta RPC no modifica `pedidos` ni `pedido_items`, por lo que sigue disponible aunque el pedido esté entregado; reutiliza `PagoFormModal`, `PagoDeleteModal` y el mismo `pagos_payload`. El modal de edición de `/pedidos` mantiene el modo solo lectura para pedidos entregados.
+- Migración incremental `supabase/migrations/20261215000100_pedido_entregado_pagos.sql`: crea `update_pedido_pagos` (`SECURITY DEFINER`, `search_path = ''`, Admin/Manager, EXECUTE solo `authenticated`); no cambia RLS, privilegios de tabla ni `update_pedido_with_items`. El snippet de instalación limpia `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` incluye la misma RPC. Prueba pgTAP nueva: `supabase/tests/database/13_pedido_entregado_pagos.test.sql`. **Pendiente de aplicar y ejecutar en local** (Docker no disponible al cierre de esta entrega) y no aplicada en remoto.
 - `authenticated` solo conserva `SELECT` sobre `public.pagos`; las escrituras y el `DELETE` físico pasan exclusivamente por las RPC de Pedidos. `guard_pagos_update` impide cambiar el pedido o el identificador de un pago. Un constraint trigger diferido garantiza que `SUM(pagos.monto)` no supere el total oficial del pedido.
 - La fecha seleccionada se guarda como `DATE` sin transformación de zona horaria y se muestra en formato español (`d MMM yyyy`).
 - Migración del esquema definitivo: `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`. Para una base existente con el modelo anterior, el snippet equivalente es `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`: elimina físicamente los pagos con `anulado = true`, conserva los demás, retira columnas, restricciones, índices, triggers y funciones de anulación, y recrea las RPC. Ambos se validaron **solo en local**; no se aplicaron en remoto.
@@ -206,13 +208,13 @@ La opción **Imprimir pedido** del menú de tres puntos de `/pedidos` abre un mo
 
 - **Acceso y permisos:** la conexión solo se abre al pulsar «Conectar impresora»; el navegador muestra su selector nativo de puerto o dispositivo. El modal no guarda direcciones MAC ni identificadores propios, y reutiliza únicamente los permisos que administra el navegador.
 - **Formato físico:** papel de 58 mm, 384 puntos de ancho y 32 columnas con FontType 12x24. Todo el texto se ajusta a 32 columnas antes de enviarse; no se delega el corte a la impresora.
-- **Contenido:** encabezado gráfico, teléfono de contacto, QR general, número `PED-…`, cliente, teléfono, fecha de entrega, empresa o colegio, detalle de productos, total oficial y pie del comprobante.
+- **Contenido:** encabezado gráfico, teléfono de contacto, QR individual del pedido, número `PED-…`, cliente, teléfono, fecha de entrega, empresa o colegio, detalle de productos, total oficial y pie del comprobante.
 - **Encabezado gráfico:** canvas de 384 × 84 con el icono Dress, «PRISMAR» en negrita de 34 px y «CONFECCIONES» en negrita de 18 px. El mismo canvas produce la imagen de la vista previa y el raster monocromo ESC/POS, sin dos versiones del logotipo.
 - **Vista previa:** representa el papel térmico (fondo blanco, texto negro, ancho de 58 mm y 32 columnas), sin tarjetas ni decoración interna. Recorre el mismo modelo que la serialización ESC/POS, por lo que muestra exactamente lo que se envía.
 - **Productos:** cada fila de `pedido_items` se imprime como una línea independiente (`2x FALDA MEZCLILLA (TALLA M)`) con su importe en una línea aparte alineada a la derecha. Los nombres extensos se parten respetando palabras y sin perder caracteres. Los pedidos históricos sin `cantidad` se muestran como 1 unidad sin migrar datos.
 - **Exclusiones deliberadas:** no se imprimen medidas internas, abonos, anticipos ni saldos. El total es el que ya devuelve el listado (calculado por la base de datos), sin una segunda lógica de totales.
 - **Codificación:** CP850 mediante `ESC t 2` y un mapa explícito de vocales acentuadas, `ñ`, `ü`, `¿` y `¡`; los caracteres no representables se sustituyen por `?` de forma determinista. No se usa UTF-8 con `TextEncoder`.
-- **QR:** modelo 2, nivel de corrección M, módulo 6 y la URL general `https://prismar-suite.jorqware.workers.dev/`, impreso con los comandos nativos ESC/POS. La vista previa dibuja la misma matriz con `qrcode-generator`; el QR no contiene datos del pedido y no se consulta ningún servicio externo.
+- **QR:** modelo 2, nivel de corrección M, módulo 6 y la URL pública del pedido `https://prismar-suite.jorqware.workers.dev/pedido/{id}`, construida por `crearUrlQrPedido` en `ticket-model.ts` con el UUID real (`public.pedidos.id`, nunca el número `PED-…`) y el dominio una sola vez. Se imprime con los comandos nativos ESC/POS sin cambiar protocolo, tamaño ni distribución; la vista previa dibuja la misma matriz con `qrcode-generator`. Si el identificador no es un UUID válido no se emite QR y el ticket muestra el aviso «QR NO DISPONIBLE: PEDIDO SIN IDENTIFICADOR VÁLIDO». El QR no contiene nombre, teléfono, productos ni importes y no se consulta ningún servicio externo.
 - **Ciclo de impresión:** la conexión se libera después de cada envío, también ante errores, cancelación o cierre del modal. El botón de impresión solo se habilita con una conexión válida y se bloquean las acciones simultáneas. La API confirma el envío de los bytes, no la salida física del papel; el modal lo indica así.
 - **Un solo host:** la MPT-II admite un host activo a la vez. Hay que desconectar el computador antes de imprimir desde Android y viceversa.
 
@@ -245,7 +247,7 @@ En Android con Chrome se eligió **Web Bluetooth API**. El dispositivo se busca 
 
 **Requisitos y límites:** ambas APIs exigen contexto seguro HTTPS (el despliegue de Cloudflare Workers lo proporciona), un gesto explícito del usuario y un navegador compatible. La implementación se validó con Google Chrome en Windows y en Android (dos laptops, una tablet y un teléfono); en el entorno Apple probado (Chrome, Safari y Brave) el navegador indicó incompatibilidad. Microsoft Edge, Firefox, otros navegadores y otros dispositivos no fueron probados; no se afirma compatibilidad universal. La detección combina `navigator.userAgentData?.mobile` con una alternativa sobre `navigator.userAgent` y comprueba la API disponible; si falta, el modal muestra «No compatible» y no intenta conexiones alternativas. La función no requiere cambios en Supabase, Edge Functions, `_headers` ni Cloudflare Workers.
 
-**Dependencia añadida:** `qrcode-generator` (MIT, sin dependencias transitivas) se usa solo para dibujar el QR en la vista previa; la impresora lo genera con comandos ESC/POS nativos. Se eligió por su tamaño reducido porque el proyecto no tenía ninguna utilidad de QR, y no se incorporó ninguna librería de impresión ESC/POS.
+**Dependencia añadida:** `qrcode-generator` (MIT, sin dependencias transitivas) se usa solo para dibujar el QR del pedido en la vista previa; la impresora lo genera con comandos ESC/POS nativos. Se eligió por su tamaño reducido porque el proyecto no tenía ninguna utilidad de QR, y no se incorporó ninguna librería de impresión ESC/POS.
 
 ## 4. Roles y permisos reales
 
@@ -297,7 +299,7 @@ Versiones instaladas comprobadas con `npm ls --depth=0`:
 | `lucide-react` | 1.90.0 | Iconografía (`Eye`, `EyeOff`, etc.) |
 | `date-fns` | 4.4.0 | Fechas del módulo Pedidos: días calendario, formato español y fecha de Santiago |
 | `libphonenumber-js` | 1.13.18 | Captura, formato y validación de teléfonos; almacenamiento E.164 |
-| `qrcode-generator` | 1.5.2 | Matriz del QR en la vista previa del ticket; la impresora usa los comandos QR nativos ESC/POS |
+| `qrcode-generator` | 1.5.2 | Matriz del QR del pedido en la vista previa del ticket; la impresora usa los comandos QR nativos ESC/POS |
 
 ### Desarrollo
 
@@ -563,6 +565,7 @@ create table public.pedidos (
 | `assert_pedido_integridad(uuid)` + constraint triggers diferidos | Invariantes | Exigen al menos una línea y `entregado` solo con líneas completas |
 | `pedido_items_payload(jsonb, boolean)` / `pedido_item_catalogo(uuid, uuid)` | Funciones internas | Tipan el payload (incluida la cantidad entera positiva) y resuelven las copias desde el catálogo vigente |
 | `create_pedido_with_items(...)` / `update_pedido_with_items(...)` | RPC `SECURITY DEFINER` | Crean/editan el pedido y sus líneas en una transacción |
+| `update_pedido_pagos(uuid, jsonb, uuid[])` | RPC `SECURITY DEFINER` | Administra solo los pagos del pedido (altas, ediciones y eliminaciones físicas); no modifica `pedidos` ni `pedido_items`, por lo que sigue disponible en pedidos entregados |
 | `set_pedido_activo(uuid, boolean)` / `delete_pedido(uuid)` | RPC `SECURITY DEFINER` | Desactivan/reactivan y eliminan (solo Admin) |
 | `list_pedidos(...)` / `pedidos_resumen(date)` | RPC `SECURITY INVOKER` | Listado paginado con búsqueda, total `SUM(precio × cantidad)` y contadores |
 
@@ -624,6 +627,7 @@ create index pagos_cuenta_bancaria_id_idx on public.pagos (cuenta_bancaria_id);
 | `assert_pedido_pagos_integridad(uuid)` + constraint triggers diferidos | Invariantes | Garantizan que `SUM(pagos.monto)` no supere el total oficial del pedido |
 | `pagos_payload(jsonb, boolean)` | Función interna | Valida y tipa operaciones `insert` y `update` (campos permitidos, montos enteros positivos, fechas `YYYY-MM-DD`) |
 | `create_pedido_with_items(..., p_items, p_pagos)` / `update_pedido_with_items(..., p_items, p_pagos, p_pagos_eliminar_ids)` | RPC `SECURITY DEFINER` | Crean/editan pedido, líneas y pagos en una transacción; al editar bloquean la fila del pedido, recalculan el saldo y ejecutan el `DELETE` físico de los pagos indicados |
+| `update_pedido_pagos(p_pedido_id, p_pagos, p_pagos_eliminar_ids)` | RPC `SECURITY DEFINER` | Administra solo los pagos (altas, ediciones y eliminaciones físicas) con la fila del pedido bloqueada; permitido en pedidos entregados y sin tocar `pedidos` ni `pedido_items` |
 | `cuentas_bancarias_con_pagos()` | RPC `SECURITY INVOKER` | Devuelve las cuentas con pagos registrados para deshabilitar su eliminación sin N+1 |
 
 Las listas de bancos y tipos se centralizan en `src/features/cuentas-bancarias/cuentas-bancarias-options.ts` y en PostgreSQL. Las firmas antiguas sin `p_pagos` y la firma de `update_pedido_with_items` de 8 argumentos sin eliminación física se retiraron en la migración incremental `20261214000100_eliminar_anulacion_pagos.sql`.
@@ -679,7 +683,7 @@ El rol `user` no tiene acceso al módulo (la ruta `/productos` exige Admin o Man
 | `cuentas_bancarias_delete_admins_managers` | DELETE | `current_app_role() in ('admin','manager')`; la FK `ON DELETE RESTRICT` de `pagos` bloquea cuentas con pagos registrados |
 | `pagos_select_admins_managers` | SELECT | `current_app_role() in ('admin','manager')` |
 
-`authenticated` conserva `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre `cuentas_bancarias` (RLS restringe la escritura a Admin/Manager) y **solo `SELECT`** sobre `pagos`: INSERT/UPDATE/DELETE están revocados y las escrituras, incluidas las eliminaciones físicas, pasan únicamente por `create_pedido_with_items` y `update_pedido_with_items`.
+`authenticated` conserva `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre `cuentas_bancarias` (RLS restringe la escritura a Admin/Manager) y **solo `SELECT`** sobre `pagos`: INSERT/UPDATE/DELETE están revocados y las escrituras, incluidas las eliminaciones físicas, pasan únicamente por `create_pedido_with_items`, `update_pedido_with_items` y `update_pedido_pagos`.
 
 Todas las políticas se aplican al rol `authenticated`. `anon` no tiene privilegios de tabla, por lo que PostgREST responde `42501` antes de evaluar RLS.
 
@@ -1105,7 +1109,7 @@ El repositorio contiene scripts que **no son migraciones** y que se ejecutan man
 | `supabase/snippets/20261213_add_tipos_prenda.sql` | Crea o completa `public.tipo_prenda`, sus medidas, `"order"`, RPC, RLS y permisos | Validado en local; **no aplicado en remoto** |
 | `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql` | Normaliza el nombre del cliente a MAYÚSCULAS (incluidos históricos) y permite valores vacíos en las medidas | Validado en local dos veces; **no aplicado en remoto** |
 | `supabase/snippets/20261213_pedido_items_cantidad.sql` | Añade `cantidad` a `pedido_items`, asigna `1` a los históricos y actualiza payload, RPC y `list_pedidos` | Validado en local; **no aplicado en remoto** |
-| `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` | Crea `cuentas_bancarias` y `pagos` con el modelo definitivo sin anulación, triggers, índices, RLS, RPC de reordenamiento y de Pedidos con pagos, y siembra EFECTIVO. Idempotente y con preflight de compatibilidad | Validado en local; **no aplicado en remoto** |
+| `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` | Crea `cuentas_bancarias` y `pagos` con el modelo definitivo sin anulación, triggers, índices, RLS, RPC de reordenamiento, de Pedidos con pagos y `update_pedido_pagos`, y siembra EFECTIVO. Idempotente y con preflight de compatibilidad | Validado en local antes de añadir `update_pedido_pagos`; **no aplicado en remoto** |
 | `supabase/snippets/20261214_eliminar_anulacion_pagos.sql` | Adapta una base existente al modelo definitivo: elimina físicamente los pagos con `anulado = true`, conserva el resto, retira columnas, restricciones, índices, triggers y funciones de anulación, y recrea las RPC con `p_pagos_eliminar_ids`. Idempotente y transaccional | Validado en local tres veces; **no aplicado en remoto** |
 | `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` | Herramienta manual independiente para recrear EFECTIVO si se perdió; no duplica, no modifica pagos ni otras cuentas y verifica el resultado | Validado en local dos veces; **no aplicado en remoto ni incluido en el pipeline** |
 
@@ -1245,7 +1249,7 @@ Otros puntos de infraestructura:
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.
-- Los pagos nuevos no pueden registrarse en pedidos ya entregados (limitación funcional, PED-11 en `mejoras.md`).
+- Los pagos de un pedido entregado pueden crearse, editarse y eliminarse mediante `update_pedido_pagos` (resuelve PED-11 de `mejoras.md`); la edición general del pedido entregado sigue bloqueada.
 - `/pedidos` no muestra contadores por categoría y la RPC `pedidos_resumen` no se consume (PED-10 en `mejoras.md`).
 
 ### Calidad y rendimiento

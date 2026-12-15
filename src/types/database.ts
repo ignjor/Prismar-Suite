@@ -501,6 +501,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      update_pedido_pagos: {
+        Args: {
+          p_pedido_id: string
+          /** Array de operaciones insert/update; los pagos omitidos no cambian. */
+          p_pagos: Json
+          /** UUID de pagos persistidos que se eliminan físicamente en la misma transacción. */
+          p_pagos_eliminar_ids?: string[]
+        }
+        Returns: undefined
+      }
       reorder_cuenta_bancaria: {
         Args: {
           p_cuenta_bancaria_id: string

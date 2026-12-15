@@ -117,6 +117,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
     if (!detalleQuery.data) return null
 
     return crearTicketPedido({
+      pedidoId: pedido.id,
       numeroPedido: pedido.numeroPedido,
       nombreCliente: pedido.nombreCliente,
       telefonoCliente: pedido.telefonoCliente,
