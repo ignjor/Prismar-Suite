@@ -213,5 +213,5 @@ Pendiente o fuera de alcance:
 - Clientes como entidad independiente, inventario, movimientos de stock y notificaciones.
 - Recuperación de contraseña, MFA y auditoría funcional.
 - Aplicación de migraciones y snippets en el proyecto remoto de Supabase (solo validado en local).
-- Prueba física de impresión pendiente y verificación visual autenticada de los nuevos modales contra el stack real.
+- Verificación visual autenticada de los nuevos modales contra el stack real. (La prueba física de impresión se realizó el 2026-12-14 con Google Chrome en laptop Windows, laptop Windows 10 actualizada, tablet Android y teléfono Android: funcionando; en el entorno Apple probado con Chrome, Safari y Brave el navegador indicó incompatibilidad; Edge, Firefox y otros dispositivos no fueron probados.)
 

@@ -1075,7 +1075,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | `npm run build` | PASS (JS 1.038,68 kB, gzip 288,02 kB; CSS 43,94 kB, gzip 8,21 kB) |
 | Modelo y ESC/POS (Node con esbuild, archivos temporales) | Líneas ≤ 32 columnas; CP850 `É=0x90`, `Ñ=0xA5`, `Ó=0xE0`, `Ü=0x9A`; inicio `1B 40 1B 74 02`; QR con la URL exacta; fin `1B 64 04` |
 | Vista previa | Fixture con el CSS compilado a 1440, 768, 500, 390 y 320 px; sin desbordes y separadores en una sola línea |
-| Prueba física | **No ejecutada** desde este entorno; pendiente en Windows (Web Serial) y Android (Web Bluetooth) |
+| Prueba física | No ejecutada durante la implementación; **realizada después (2026-12-14)**: Google Chrome funcionando en laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android; entorno Apple probado (Chrome, Safari y Brave) incompatible; Edge, Firefox y otros dispositivos no probados |
 | Pruebas pgTAP / HTTP | No aplica: no se modificó base de datos ni backend |
 
 ### 26.8.4 Pendientes y limitaciones
@@ -1202,13 +1202,14 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | HTTP local anónimo | `POST /rest/v1/rpc/tipo_prenda_medidas_canonical` → 200 (`true`); `enforce_last_admin` → PGRST202 |
 | Bundle / árbol | Sin `service_role`, `SUPABASE_SECRET` ni JWT; `sb_secret_` solo como literal; `git grep` en HEAD sin secretos; `.env` ignorado y nunca versionado |
 | Comparación migración vs snippet de Cuentas/Pagos | 79 objetos/grants coincidentes, sin divergencia funcional |
-| Prueba física de impresión / visual autenticada / remoto | **No ejecutadas** |
+| Prueba física de impresión | **Ejecutada el 2026-12-14** con Google Chrome en Windows, Windows 10, tablet Android y teléfono Android (funcionando); entorno Apple probado con Chrome, Safari y Brave incompatible; Edge, Firefox y otros dispositivos no probados |
+| Visual autenticada / verificación directa de remoto | **No ejecutadas**; el inventario del Dashboard de Supabase (2026-12-14) se contrastó en `README.md` §17 (coincidencia estructural aparente, sin cambios en producción) |
 
 ### 27.6 Pruebas pendientes
 
 1. Verificar en modo lectura y aplicar con autorización lo pendiente en Supabase remoto; redesplegar `admin-users` y validar los tres roles.
 2. Tras desplegar: `curl -I` para cabeceras, recarga de ruta interna, login y flujo de pagos.
-3. Prueba física de la MPT-II (Windows Web Serial y Android Web Bluetooth).
+3. Prueba física de la MPT-II (Windows Web Serial y Android Web Bluetooth): **realizada el 2026-12-14** con Google Chrome en Windows, Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android; entorno Apple probado (Chrome, Safari y Brave) incompatible; quedan sin probar Edge, Firefox y otros dispositivos.
 4. Prueba visual/E2E con sesión real de los tres roles, incluidos los modales de pagos.
 5. Medir el efecto de PERF-07/PERF-08 en el panel de red y de DB-12 con pedidos grandes antes de optimizar.
 
