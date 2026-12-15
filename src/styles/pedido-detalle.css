@@ -101,7 +101,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    margin: 14px 14px 0;
+    min-width: 0;
     padding: 9px 12px;
     border: 1px solid var(--line);
     border-radius: var(--r-md);
@@ -146,22 +146,6 @@
 .pedido-detalle__productos {
     container-type: inline-size;
     container-name: productos;
-}
-
-.pedido-detalle__productos .pedido-detalle__card-head {
-    padding-bottom: 10px;
-}
-
-.pedido-detalle__toolbar {
-    padding: 10px 14px;
-}
-
-.pedido-detalle__toolbar .toolbar__search {
-    flex: 1 1 300px;
-}
-
-.pedido-detalle-items {
-    border-top: 1px solid var(--line);
 }
 
 .pedido-detalle-items__head,
@@ -752,7 +736,7 @@
 }
 
 @media (max-width: 1023px) {
-    /* Una columna y orden obligatorio: notas, cliente, productos, pagos. */
+    /* Una columna y orden obligatorio: notas, entrega, cliente, productos, pagos. */
     .pedido-detalle__layout {
         display: flex;
         flex-direction: column;
@@ -769,24 +753,24 @@
         order: 1;
     }
 
-    .pedido-detalle__cliente {
+    .pedido-detalle__entrega {
         order: 2;
     }
 
-    .pedido-detalle__productos {
+    .pedido-detalle__cliente {
         order: 3;
     }
 
-    .pedido-detalle__pagos {
+    .pedido-detalle__productos {
         order: 4;
+    }
+
+    .pedido-detalle__pagos {
+        order: 5;
     }
 }
 
 @media (max-width: 767px) {
-    .pedido-detalle__entrega {
-        margin: 12px 12px 0;
-    }
-
     .pedido-detalle__card-head {
         padding: 12px 12px 0;
     }
@@ -797,10 +781,6 @@
 
     .pedido-detalle__feedback {
         padding: 10px 12px 12px;
-    }
-
-    .pedido-detalle__toolbar {
-        padding: 10px 12px;
     }
 }
 

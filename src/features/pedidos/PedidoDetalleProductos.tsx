@@ -24,6 +24,8 @@ const TONO_CLASE: Record<TonoTiempo, string> = {
   urgent: 'pedido-tiempo--urgent',
 }
 
+type EstadoProductoFiltro = 'todos' | 'pendientes' | 'completos'
+
 type FilaProductoProps = {
   item: PedidoItem
   tipoPrenda: TipoPrenda | null
@@ -150,8 +152,9 @@ function FilaProducto({
 }
 
 /**
- * Tarjeta «Productos del pedido». La entrega comprometida se muestra fuera de
- * la tabla, antes del título. La cantidad es solo lectura en esta vista.
+ * Productos del pedido con buscador y filtro de estado. La entrega comprometida
+ * es un bloque independiente encima de la tarjeta de productos. La cantidad es
+ * solo lectura en esta vista.
  */
 export function PedidoDetalleProductos({
   items,
@@ -163,9 +166,21 @@ export function PedidoDetalleProductos({
   onCambiarEstadoItem,
 }: PedidoDetalleProductosProps) {
   const [busqueda, setBusqueda] = useState('')
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoProductoFiltro>('todos')
   const [medidasAbiertas, setMedidasAbiertas] = useState<Set<string>>(() => new Set())
 
-  const visibles = useMemo(() => filtrarProductos(items, busqueda), [items, busqueda])
+  const visibles = useMemo(() => {
+    const porBusqueda = filtrarProductos(items, busqueda)
+
+    if (estadoFiltro === 'todos') return porBusqueda
+
+    return porBusqueda.filter((item) =>
+      estadoFiltro === 'completos' ? item.completo : !item.completo,
+    )
+  }, [items, busqueda, estadoFiltro])
+
+  const hayBusqueda = busqueda.trim() !== ''
+  const hayFiltros = hayBusqueda || estadoFiltro !== 'todos'
   const tipoPorNombre = useMemo(
     () => new Map(tiposPrenda.map((tipo) => [tipo.nombre, tipo])),
     [tiposPrenda],
@@ -174,6 +189,11 @@ export function PedidoDetalleProductos({
   const tonoBanner = entregado ? 'neutral' : tiempo.tono
   const claseTiempo = entregado ? 'pedido-tiempo--neutral' : TONO_CLASE[tiempo.tono]
   const textoTiempo = entregado ? 'Pedido entregado' : tiempo.texto
+
+  const limpiarFiltros = () => {
+    setBusqueda('')
+    setEstadoFiltro('todos')
+  }
 
   const toggleMedidas = (itemId: string) => {
     setMedidasAbiertas((actuales) => {
@@ -203,18 +223,22 @@ export function PedidoDetalleProductos({
         <div className="empty-state">
           <p className="empty-state__title">Sin resultados</p>
           <p className="empty-state__text">
-            Ningún producto coincide con la búsqueda «{busqueda.trim()}».
+            {hayBusqueda && estadoFiltro === 'todos'
+              ? `Ningún producto coincide con la búsqueda «${busqueda.trim()}».`
+              : 'Ningún producto coincide con la búsqueda o el filtro seleccionado.'}
           </p>
 
-          <div className="empty-state__actions">
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => setBusqueda('')}
-            >
-              Limpiar búsqueda
-            </button>
-          </div>
+          {hayFiltros && (
+            <div className="empty-state__actions">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={limpiarFiltros}
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          )}
         </div>
       )
     }
@@ -248,10 +272,7 @@ export function PedidoDetalleProductos({
   }
 
   return (
-    <section
-      className="card pedido-detalle__productos"
-      aria-labelledby="pedido-productos-title"
-    >
+    <>
       <div className={`pedido-detalle__entrega pedido-detalle__entrega--${tonoBanner}`}>
         <Calendar size={15} strokeWidth={1.75} aria-hidden="true" />
 
@@ -260,29 +281,50 @@ export function PedidoDetalleProductos({
           <span className={`pedido-tiempo ${claseTiempo}`}>{textoTiempo}</span>.
         </p>
       </div>
-      <div className="toolbar pedido-detalle__toolbar">
-        <div className="toolbar__search pedido-detalle__search">
-          <Search
-            size={15}
-            strokeWidth={1.75}
-            className="toolbar__search-icon"
-            aria-hidden="true"
-          />
 
-          <input
-            className="input"
-            type="search"
-            value={busqueda}
-            onChange={(event) => setBusqueda(event.target.value)}
-            placeholder="Buscar producto, talla o empresa"
-            aria-label="Buscar productos del pedido"
-            autoComplete="off"
-          />
+      <section className="card pedido-detalle__productos" aria-label="Productos del pedido">
+        <div className="toolbar pedidos-toolbar">
+          <div className="toolbar__search">
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              className="toolbar__search-icon"
+              aria-hidden="true"
+            />
+
+            <input
+              className="input"
+              type="search"
+              value={busqueda}
+              onChange={(event) => setBusqueda(event.target.value)}
+              placeholder="Buscar producto, talla o empresa"
+              aria-label="Buscar productos del pedido"
+              autoComplete="off"
+            />
+          </div>
+
+          <label className="pedidos-filtro">
+            <span className="visually-hidden">Filtrar productos por estado</span>
+
+            <select
+              className="select toolbar__filter"
+              value={estadoFiltro}
+              onChange={(event) => setEstadoFiltro(event.target.value as EstadoProductoFiltro)}
+            >
+              <option value="todos">Todos</option>
+              <option value="pendientes">Pendientes</option>
+              <option value="completos">Completos</option>
+            </select>
+          </label>
+
+          <span className="toolbar__meta">
+            {visibles.length} {visibles.length === 1 ? 'producto' : 'productos'}
+          </span>
         </div>
-      </div>
 
-      {renderContenido()}
-    </section>
+        {renderContenido()}
+      </section>
+    </>
   )
 }
 
