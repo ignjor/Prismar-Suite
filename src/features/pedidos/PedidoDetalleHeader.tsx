@@ -1,4 +1,4 @@
-import { ArrowLeft, MessageCircle, Pencil, Printer, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
+import { Check, Pencil, Printer, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
@@ -7,30 +7,32 @@ import { formatNumeroPedido } from './pedido-utils'
 
 type PedidoDetalleHeaderProps = {
   detalle: PedidoDetalle
-  whatsappUrl: string | null
   isBusy: boolean
+  entregarDeshabilitado: boolean
   canDelete: boolean
   eliminarDeshabilitado: boolean
   onPrint: () => void
   onEdit: () => void
   onToggleActivo: () => void
   onDelete: () => void
+  onEntregar: () => void
 }
 
 /**
  * Cabecera del detalle: regreso al listado, número permanente, estado general,
- * menú de tres puntos y envío de WhatsApp al teléfono real del pedido.
+ * menú de tres puntos y acción principal para marcar el pedido como entregado.
  */
 export function PedidoDetalleHeader({
   detalle,
-  whatsappUrl,
   isBusy,
+  entregarDeshabilitado,
   canDelete,
   eliminarDeshabilitado,
   onPrint,
   onEdit,
   onToggleActivo,
   onDelete,
+  onEntregar,
 }: PedidoDetalleHeaderProps) {
   const numero = formatNumeroPedido(detalle.numeroPedido)
 
@@ -66,17 +68,12 @@ export function PedidoDetalleHeader({
   }
 
   return (
-    <header className="page-head pedido-detalle__head">
-      <div className="pedido-detalle__title-group">
-        <Link
-          to="/pedidos"
-          className="btn btn--ghost btn--icon pedido-detalle__back"
-          aria-label="Volver al listado de pedidos"
-          title="Volver a Pedidos"
-        >
-          <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-        </Link>
+    <>
+      <Link to="/pedidos" className="btn btn--ghost btn--sm pedido-detalle__volver">
+        {'< Volver a pedidos'}
+      </Link>
 
+      <header className="page-head pedido-detalle__head">
         <div className="pedido-detalle__title-block">
           <div className="pedido-detalle__title-row">
             <h1 className="page-head__title">{numero}</h1>
@@ -94,34 +91,31 @@ export function PedidoDetalleHeader({
             />
           </div>
 
-          <p className="pedido-detalle__subtitle">{detalle.nombreCliente}</p>
+          <p className="page-head__text">{detalle.nombreCliente}</p>
         </div>
-      </div>
 
-      <div className="pedido-detalle__head-actions">
-        {whatsappUrl ? (
-          <a
-            className="btn btn--secondary"
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Abrir WhatsApp con el mensaje predeterminado"
-          >
-            <MessageCircle size={15} strokeWidth={1.75} aria-hidden="true" />
-            Enviar WhatsApp
-          </a>
-        ) : (
+        {detalle.entregado ? (
           <button
             type="button"
             className="btn btn--secondary"
             disabled
-            title="El pedido no tiene un teléfono válido para WhatsApp."
+            title="El pedido ya fue entregado."
           >
-            <MessageCircle size={15} strokeWidth={1.75} aria-hidden="true" />
-            Enviar WhatsApp
+            <Check size={16} strokeWidth={2} aria-hidden="true" />
+            Pedido entregado
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={onEntregar}
+            disabled={isBusy || entregarDeshabilitado}
+          >
+            <Check size={16} strokeWidth={2} aria-hidden="true" />
+            Marcar como entregado
           </button>
         )}
-      </div>
-    </header>
+      </header>
+    </>
   )
 }

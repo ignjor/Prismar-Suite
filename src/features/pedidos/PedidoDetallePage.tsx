@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useAuth } from '../auth/auth-context'
 import { useCuentasBancariasQuery } from '../cuentas-bancarias/use-cuentas-bancarias'
 import { useEmpresasQuery } from '../empresas/use-empresas'
+import { useTiposPrendaQuery } from '../tipos-prenda/use-tipos-prenda'
 import { PagoDeleteModal, type PagoEliminar } from './PagoDeleteModal'
 import { PagoFormModal } from './PagoFormModal'
 import { PedidoDeleteModal } from './PedidoDeleteModal'
@@ -170,6 +171,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   const pagosQuery = usePagosPedidoQuery(userId, pedidoId)
   const cuentasQuery = useCuentasBancariasQuery(userId)
   const empresasQuery = useEmpresasQuery(userId)
+  const tiposPrendaQuery = useTiposPrendaQuery(userId)
 
   const updateMutation = useUpdatePedido(userId)
   const estadoMutation = useSetPedidoActivo(userId)
@@ -430,25 +432,26 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
       <div className="pedido-detalle">
         <PedidoDetalleHeader
           detalle={detalle}
-          whatsappUrl={whatsappUrl}
           isBusy={isBusy}
+          entregarDeshabilitado={!pedidosPagosListos || detalle.items.length === 0}
           canDelete={canDelete}
           eliminarDeshabilitado={!pedidosPagosListos || pagos.length > 0}
           onPrint={() => setPrintOpen(true)}
           onEdit={() => setEditOpen(true)}
           onToggleActivo={() => setEstadoOpen(true)}
           onDelete={() => setDeleteOpen(true)}
+          onEntregar={() => setEntregarOpen(true)}
         />
 
         <div className="pedido-detalle__layout">
           <div className="pedido-detalle__main">
             <PedidoDetalleProductos
               items={detalle.items}
+              tiposPrenda={tiposPrendaQuery.data ?? []}
               fechaEntrega={detalle.fechaEntrega}
               hoy={hoy}
               entregado={detalle.entregado}
               isBusy={isBusy || !pedidosPagosListos}
-              onEntregar={() => setEntregarOpen(true)}
               onCambiarEstadoItem={(item) => setItemEstadoTarget(item)}
             />
 

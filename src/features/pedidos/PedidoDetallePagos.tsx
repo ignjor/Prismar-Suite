@@ -72,16 +72,22 @@ export function PedidoDetallePagos({
         </div>
 
         {!error && (
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            onClick={onNuevoPago}
-            disabled={nuevoPagoDeshabilitado}
-            title={motivoNuevoPago}
-          >
-            <Plus size={14} strokeWidth={2} aria-hidden="true" />
-            Nuevo pago
-          </button>
+          <div className="pedido-detalle__pagos-acciones">
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              onClick={onNuevoPago}
+              disabled={nuevoPagoDeshabilitado}
+              title={motivoNuevoPago}
+            >
+              <Plus size={14} strokeWidth={2} aria-hidden="true" />
+              Nuevo pago
+            </button>
+
+            {motivoNuevoPago && (
+              <p className="field__hint pedido-detalle__pagos-hint">{motivoNuevoPago}</p>
+            )}
+          </div>
         )}
       </div>
 
@@ -97,10 +103,6 @@ export function PedidoDetallePagos({
         </div>
       ) : (
         <div className="pedido-detalle__card-body">
-          {motivoNuevoPago && (
-            <p className="field__hint pedido-detalle__pagos-hint">{motivoNuevoPago}</p>
-          )}
-
           <dl className="pedido-detalle__totales">
             <div className="pedido-detalle__total-row">
               <dt className="pedido-detalle__total-label">Total del pedido</dt>

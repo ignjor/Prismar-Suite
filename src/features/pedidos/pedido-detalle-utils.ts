@@ -89,7 +89,7 @@ export function obtenerEstadoPago(total: number, abonado: number): EstadoPagoInf
     return { estado: 'abonado', label: 'Abonado', pillClass: 'pill pill--used' }
   }
 
-  return { estado: 'pendiente', label: 'Pendiente', pillClass: 'pill pill--neutral' }
+  return { estado: 'pendiente', label: 'Pendiente', pillClass: 'pill pill--danger' }
 }
 
 /** Convierte los pagos persistidos al payload de la RPC de actualización. */

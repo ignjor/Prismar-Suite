@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, Search, ToggleLeft } from 'lucide-react'
+import { Calendar, Check, ChevronDown, Search, ToggleLeft } from 'lucide-react'
 
 import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
 import { formatCLP } from '../../lib/currency'
+import type { TipoPrenda } from '../tipos-prenda/tipos-prenda-api'
 import type { PedidoItem } from './pedidos-api'
 import { filtrarProductos } from './pedido-detalle-utils'
 import { formatFechaEntrega, tiempoRestante, type TonoTiempo } from './pedido-utils'
 
 type PedidoDetalleProductosProps = {
   items: PedidoItem[]
+  tiposPrenda: TipoPrenda[]
   fechaEntrega: string
   hoy: string
   entregado: boolean
   isBusy: boolean
-  onEntregar: () => void
   onCambiarEstadoItem: (item: PedidoItem) => void
 }
 
@@ -25,6 +26,7 @@ const TONO_CLASE: Record<TonoTiempo, string> = {
 
 type FilaProductoProps = {
   item: PedidoItem
+  tipoPrenda: TipoPrenda | null
   entregado: boolean
   isBusy: boolean
   abierto: boolean
@@ -34,6 +36,7 @@ type FilaProductoProps = {
 
 function FilaProducto({
   item,
+  tipoPrenda,
   entregado,
   isBusy,
   abierto,
@@ -43,6 +46,8 @@ function FilaProducto({
   const panelId = `pedido-detalle-medidas-${item.id}`
   const medidas = Object.entries(item.medidas)
   const subtotal = item.precio * item.cantidad
+  const tieneValores = medidas.some(([, valor]) => valor.trim() !== '')
+  const tipoAdmiteMedidas = tipoPrenda ? tipoPrenda.medidas.length > 0 : medidas.length > 0
 
   const acciones: RowMenuItem[] = [
     {
@@ -61,16 +66,39 @@ function FilaProducto({
 
           <div className="pedido-detalle-item__tags">
             <span className="pedido-detalle-item__tag">Talla {item.talla}</span>
-            {item.empresa && <span className="pedido-detalle-item__tag">{item.empresa}</span>}
           </div>
+        </div>
+      </div>
 
-          <span className="pedido-detalle-item__precio">
-            Precio unitario <strong>{formatCLP(item.precio)}</strong>
-          </span>
+      <div className="pedido-detalle-item__empresa">
+        {item.empresa ? (
+          <span className="pedido-row__empresa-nombre">{item.empresa}</span>
+        ) : (
+          <span className="pedido-row__vacio">Sin empresa</span>
+        )}
+      </div>
 
+      <div className="pedido-detalle-item__estado">
+        <span className={item.completo ? 'pill pill--new' : 'pill pill--used'}>
+          {item.completo ? 'Completo' : 'Pendiente'}
+        </span>
+      </div>
+
+      <div className="pedido-row__total pedido-detalle-item__total">{formatCLP(subtotal)}</div>
+
+      <div className="pedido-detalle-item__acciones">
+        <RowActionsMenu
+          label={`Acciones para ${item.nombre} talla ${item.talla}`}
+          items={acciones}
+          disabled={isBusy}
+        />
+      </div>
+
+      {tieneValores ? (
+        <div className="pedido-item__medidas pedido-detalle-item__medidas">
           <button
             type="button"
-            className="pedido-item__medidas-toggle pedido-detalle-item__medidas-toggle"
+            className="pedido-item__medidas-toggle"
             aria-expanded={abierto}
             aria-controls={panelId}
             onClick={onToggleMedidas}
@@ -86,39 +114,10 @@ function FilaProducto({
               aria-hidden="true"
             />
 
-            <span>Ver medidas y edición</span>
+            <span className="pedido-item__label">Medidas personalizadas</span>
           </button>
-        </div>
-      </div>
 
-      <div className="pedido-detalle-item__estado">
-        <span className={item.completo ? 'pill pill--new' : 'pill pill--used'}>
-          {item.completo ? 'Completo' : 'Pendiente'}
-        </span>
-      </div>
-
-      <div className="pedido-detalle-item__cantidad">
-        <span className="pedido-detalle-item__unidades">
-          {item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'}
-        </span>
-        <span className="pedido-detalle-item__subtotal">{formatCLP(subtotal)}</span>
-      </div>
-
-      <div className="pedido-detalle-item__acciones">
-        <RowActionsMenu
-          label={`Acciones para ${item.nombre} talla ${item.talla}`}
-          items={acciones}
-          disabled={isBusy}
-        />
-      </div>
-
-      <div className="pedido-detalle-item__medidas" id={panelId} hidden={!abierto}>
-        {medidas.length === 0 ? (
-          <p className="pedido-item__sin-medidas">
-            Sin medidas registradas para este producto.
-          </p>
-        ) : (
-          <div className="pedido-medidas">
+          <div className="pedido-medidas" id={panelId} hidden={!abierto}>
             {medidas.map(([nombre, valor]) => (
               <div className="pedido-medida" key={nombre}>
                 <span className="pedido-medida__name">{nombre}</span>
@@ -126,12 +125,14 @@ function FilaProducto({
               </div>
             ))}
           </div>
-        )}
-
-        <p className="field__hint">
-          Para modificar medidas, precio o cantidad usa «Editar pedido» en el menú del pedido.
+        </div>
+      ) : (
+        <p className="pedido-item__sin-medidas pedido-detalle-item__medidas-nota">
+          {tipoAdmiteMedidas
+            ? 'Sin medidas para este producto'
+            : 'Sin medidas para este tipo de prenda.'}
         </p>
-      </div>
+      )}
     </li>
   )
 }
@@ -142,18 +143,23 @@ function FilaProducto({
  */
 export function PedidoDetalleProductos({
   items,
+  tiposPrenda,
   fechaEntrega,
   hoy,
   entregado,
   isBusy,
-  onEntregar,
   onCambiarEstadoItem,
 }: PedidoDetalleProductosProps) {
   const [busqueda, setBusqueda] = useState('')
   const [medidasAbiertas, setMedidasAbiertas] = useState<Set<string>>(() => new Set())
 
   const visibles = useMemo(() => filtrarProductos(items, busqueda), [items, busqueda])
+  const tipoPorNombre = useMemo(
+    () => new Map(tiposPrenda.map((tipo) => [tipo.nombre, tipo])),
+    [tiposPrenda],
+  )
   const tiempo = tiempoRestante(fechaEntrega, hoy)
+  const tonoBanner = entregado ? 'neutral' : tiempo.tono
   const claseTiempo = entregado ? 'pedido-tiempo--neutral' : TONO_CLASE[tiempo.tono]
   const textoTiempo = entregado ? 'Pedido entregado' : tiempo.texto
 
@@ -205,9 +211,10 @@ export function PedidoDetalleProductos({
       <div className="pedido-detalle-items">
         <div className="pedido-detalle-items__head" aria-hidden="true">
           <span>Producto</span>
-          <span>Estado de confección</span>
-          <span className="is-num">Cantidad y total</span>
-          <span className="is-actions">Acciones</span>
+          <span>Empresa</span>
+          <span>Estado</span>
+          <span className="is-num">Total</span>
+          <span />
         </div>
 
         <ul className="pedido-detalle-items__list">
@@ -215,6 +222,7 @@ export function PedidoDetalleProductos({
             <FilaProducto
               key={item.id}
               item={item}
+              tipoPrenda={item.tipoPrenda ? tipoPorNombre.get(item.tipoPrenda) ?? null : null}
               entregado={entregado}
               isBusy={isBusy}
               abierto={medidasAbiertas.has(item.id)}
@@ -232,10 +240,14 @@ export function PedidoDetalleProductos({
       className="card pedido-detalle__productos"
       aria-labelledby="pedido-productos-title"
     >
-      <p className="pedido-detalle__entrega">
-        Entrega comprometida: <strong>{formatFechaEntrega(fechaEntrega)}</strong>.{' '}
-        <span className={`pedido-tiempo ${claseTiempo}`}>{textoTiempo}</span>.
-      </p>
+      <div className={`pedido-detalle__entrega pedido-detalle__entrega--${tonoBanner}`}>
+        <Calendar size={15} strokeWidth={1.75} aria-hidden="true" />
+
+        <p className="pedido-detalle__entrega-texto">
+          Entrega comprometida: <strong>{formatFechaEntrega(fechaEntrega)}</strong>.{' '}
+          <span className={`pedido-tiempo ${claseTiempo}`}>{textoTiempo}</span>.
+        </p>
+      </div>
 
       <div className="pedido-detalle__card-head">
         <h2 className="pedido-detalle__card-title" id="pedido-productos-title">
@@ -262,28 +274,6 @@ export function PedidoDetalleProductos({
             autoComplete="off"
           />
         </div>
-
-        {entregado ? (
-          <button
-            type="button"
-            className="btn btn--secondary pedido-detalle__entregar"
-            disabled
-            title="El pedido ya fue entregado."
-          >
-            <Check size={15} strokeWidth={2} aria-hidden="true" />
-            Pedido entregado
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn--primary pedido-detalle__entregar"
-            onClick={onEntregar}
-            disabled={isBusy || items.length === 0}
-          >
-            <Check size={15} strokeWidth={2} aria-hidden="true" />
-            Marcar pedido como entregado
-          </button>
-        )}
       </div>
 
       {renderContenido()}

@@ -20,6 +20,14 @@
     color: var(--ink-3);
 }
 
+.pedido-detalle__volver {
+    display: flex;
+    width: fit-content;
+    margin-left: -10px;
+    margin-bottom: 4px;
+    color: var(--ink-3);
+}
+
 .pedido-detalle__title-block {
     min-width: 0;
 }
@@ -28,20 +36,6 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    flex-wrap: wrap;
-}
-
-.pedido-detalle__subtitle {
-    margin-top: 1px;
-    color: var(--ink-4);
-    font-size: var(--fs-sm);
-    overflow-wrap: anywhere;
-}
-
-.pedido-detalle__head-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
     flex-wrap: wrap;
 }
 
@@ -104,16 +98,49 @@
 
 /* Productos del pedido --------------------------------------------------- */
 .pedido-detalle__entrega {
-    margin: 0;
-    padding: 12px 14px 0;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    margin: 14px 14px 0;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background-color: var(--surface-2);
     color: var(--ink-2);
-    font-size: var(--fs-sm);
-    line-height: 1.5;
+    font-size: var(--fs-body);
+    line-height: 1.45;
+}
+
+.pedido-detalle__entrega svg {
+    margin-top: 1px;
+    color: var(--ink-4);
+}
+
+.pedido-detalle__entrega--soon {
+    border-color: var(--success-line);
+    background-color: var(--success-surface);
+}
+
+.pedido-detalle__entrega--soon svg {
+    color: var(--success-ink);
+}
+
+.pedido-detalle__entrega--urgent {
+    border-color: var(--danger-line);
+    background-color: var(--danger-surface);
+}
+
+.pedido-detalle__entrega--urgent svg {
+    color: var(--danger);
 }
 
 .pedido-detalle__entrega strong {
     color: var(--ink);
     font-weight: 600;
+}
+
+.pedido-detalle__entrega-texto {
+    min-width: 0;
 }
 
 .pedido-detalle__productos .pedido-detalle__card-head {
@@ -129,11 +156,6 @@
     max-width: 360px;
 }
 
-.pedido-detalle__entregar {
-    flex-shrink: 0;
-    margin-left: auto;
-}
-
 .pedido-detalle-items {
     border-top: 1px solid var(--line);
 }
@@ -141,9 +163,14 @@
 .pedido-detalle-items__head,
 .pedido-detalle-item {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 140px 132px 64px;
-    gap: 4px 12px;
+    grid-template-columns:
+        minmax(0, 1.35fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(72px, 0.55fr)
+        64px;
     align-items: center;
+    gap: var(--sp-3);
 }
 
 .pedido-detalle-items__head {
@@ -158,8 +185,7 @@
     white-space: nowrap;
 }
 
-.pedido-detalle-items__head .is-num,
-.pedido-detalle-items__head .is-actions {
+.pedido-detalle-items__head .is-num {
     text-align: right;
 }
 
@@ -168,11 +194,8 @@
 }
 
 .pedido-detalle-item {
-    grid-template-areas:
-        'producto estado cantidad acciones'
-        'medidas medidas medidas medidas';
-    align-items: start;
-    padding: 11px 14px;
+    grid-template-areas: 'producto empresa estado total acciones';
+    padding: 9px 14px;
     border-bottom: 1px solid var(--line);
     transition: background-color 0.14s ease;
 }
@@ -227,73 +250,33 @@
     overflow-wrap: anywhere;
 }
 
-.pedido-detalle-item__precio {
-    color: var(--ink-4);
-    font-size: var(--fs-sm);
-}
-
-.pedido-detalle-item__precio strong {
-    color: var(--ink-2);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-}
-
-.pedido-detalle-item__medidas-toggle {
-    color: var(--ink-3);
+.pedido-detalle-item__empresa {
+    grid-area: empresa;
+    min-width: 0;
 }
 
 .pedido-detalle-item__estado {
     grid-area: estado;
     display: flex;
-    align-items: flex-start;
-    padding-top: 1px;
+    justify-content: flex-start;
 }
 
-.pedido-detalle-item__cantidad {
-    grid-area: cantidad;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-    min-width: 0;
-    text-align: right;
-}
-
-.pedido-detalle-item__unidades {
-    color: var(--ink-4);
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.pedido-detalle-item__subtotal {
-    color: var(--ink);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+.pedido-detalle-item__total {
+    grid-area: total;
 }
 
 .pedido-detalle-item__acciones {
     grid-area: acciones;
     display: flex;
     justify-content: flex-end;
+    min-width: 0;
 }
 
-.pedido-detalle-item__medidas {
-    grid-area: medidas;
-    margin-top: 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background-color: var(--paper);
-}
-
-.pedido-detalle-item__medidas[hidden] {
-    display: none;
-}
-
-.pedido-detalle-item__medidas .field__hint {
-    margin-top: 8px;
+/* Mismo patrón que la sección plegable de medidas de los modales de pedido. */
+.pedido-detalle-item__medidas,
+.pedido-detalle-item__medidas-nota {
+    grid-column: 1 / -1;
+    min-width: 0;
 }
 
 .pedido-detalle-medida__valor {
@@ -311,8 +294,17 @@
     flex-wrap: wrap;
 }
 
+.pedido-detalle__pagos-acciones {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    min-width: 0;
+}
+
 .pedido-detalle__pagos-hint {
     margin: 0;
+    text-align: right;
 }
 
 .pedido-detalle__totales {
@@ -374,9 +366,7 @@
 }
 
 .pedido-detalle-pagos {
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    overflow: hidden;
+    min-width: 0;
 }
 
 .pedido-detalle-pagos__head,
@@ -389,7 +379,6 @@
 
 .pedido-detalle-pagos__head {
     padding: 8px 12px;
-    border-bottom: 1px solid var(--line);
     background-color: var(--surface);
     color: var(--ink-4);
     font-size: var(--fs-xs);
@@ -410,14 +399,10 @@
 
 .pedido-detalle-pago {
     padding: 9px 12px;
-    border-bottom: 1px solid var(--line);
-}
-
-.pedido-detalle-pago:last-child {
-    border-bottom: none;
 }
 
 .pedido-detalle-pago__cuenta {
+    min-width: 0;
     overflow: hidden;
     color: var(--ink);
     font-size: var(--fs-body);
@@ -433,6 +418,7 @@
 }
 
 .pedido-detalle-pago__monto {
+    align-self: center;
     color: var(--ink);
     font-size: var(--fs-body);
     font-weight: 600;
@@ -609,6 +595,32 @@
 }
 
 /* Responsive ------------------------------------------------------------- */
+@media (min-width: 1024px) {
+    .pedido-detalle__totales {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        gap: var(--sp-3);
+        width: 100%;
+        margin: 0;
+    }
+
+    .pedido-detalle__total-row {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px var(--sp-3);
+        min-width: 0;
+    }
+
+    .pedido-detalle__total-value {
+        margin-left: auto;
+    }
+
+    .pedido-detalle__total-row--saldo {
+        margin-top: 0;
+    }
+}
+
 @media (max-width: 1023px) {
     /* Una columna y orden obligatorio: notas, cliente, productos, pagos. */
     .pedido-detalle__layout {
@@ -640,17 +652,21 @@
     }
 }
 
+@media (max-width: 900px) {
+    .pedido-detalle-items__head,
+    .pedido-detalle-item {
+        grid-template-columns:
+            minmax(0, 1.3fr)
+            minmax(0, 1fr)
+            minmax(0, 1fr)
+            minmax(64px, 0.5fr)
+            56px;
+    }
+}
+
 @media (max-width: 767px) {
-    .pedido-detalle__head-actions {
-        width: 100%;
-    }
-
-    .pedido-detalle__head-actions .btn {
-        flex: 1 1 auto;
-    }
-
     .pedido-detalle__entrega {
-        padding: 12px 12px 0;
+        margin: 12px 12px 0;
     }
 
     .pedido-detalle__card-head {
@@ -669,44 +685,42 @@
         padding: 10px 12px;
     }
 
-    .pedido-detalle__entregar {
-        width: 100%;
-        margin-left: 0;
-    }
-
     .pedido-detalle-items__head {
         display: none;
     }
 
     .pedido-detalle-item {
-        grid-template-columns: minmax(0, 1fr) 28px;
+        grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
             'producto acciones'
-            'estado estado'
-            'cantidad cantidad'
-            'medidas medidas';
-        gap: 8px 12px;
+            'empresa empresa'
+            'total estado';
+        align-items: start;
+        gap: 3px var(--sp-3);
         padding: 11px 12px;
     }
 
-    .pedido-detalle-item:hover {
-        background-color: transparent;
+    .pedido-detalle-item__empresa {
+        margin-top: 3px;
     }
 
-    .pedido-detalle-item__estado {
-        align-items: center;
-    }
-
-    .pedido-detalle-item__cantidad {
-        flex-direction: row;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 10px;
+    .pedido-detalle-item__total {
+        align-self: center;
         text-align: left;
     }
 
-    .pedido-detalle-item__medidas {
-        margin-top: 2px;
+    .pedido-detalle-item__estado {
+        justify-content: flex-end;
+        align-self: center;
+    }
+
+    .pedido-detalle-item__acciones {
+        align-self: start;
+    }
+
+    .pedido-detalle-item__medidas,
+    .pedido-detalle-item__medidas-nota {
+        grid-column: 1 / -1;
     }
 
     .pedido-detalle__totales {
@@ -722,17 +736,12 @@
         grid-template-columns: minmax(0, 1fr) auto 28px;
         grid-template-areas:
             'cuenta monto acciones'
-            'fecha fecha acciones';
-        align-items: start;
+            'fecha monto acciones';
+        align-items: center;
     }
 
     .pedido-detalle-pago__cuenta {
         grid-area: cuenta;
-        overflow: visible;
-        text-align: left;
-        text-overflow: clip;
-        white-space: normal;
-        overflow-wrap: anywhere;
     }
 
     .pedido-detalle-pago__fecha {
@@ -745,17 +754,22 @@
 
     .pedido-detalle-pago__acciones {
         grid-area: acciones;
-        align-self: start;
+        align-self: center;
     }
 }
 
 @media (max-width: 480px) {
-    .pedido-detalle__head-actions .btn {
-        flex: 1 1 100%;
-    }
-
     .pedido-detalle__pagos-head .btn {
         width: 100%;
+    }
+
+    .pedido-detalle__pagos-acciones {
+        width: 100%;
+        align-items: stretch;
+    }
+
+    .pedido-detalle__pagos-hint {
+        text-align: left;
     }
 }
 
