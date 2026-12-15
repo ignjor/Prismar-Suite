@@ -216,9 +216,23 @@ La opción **Imprimir pedido** del menú de tres puntos de `/pedidos` abre un mo
 - **Ciclo de impresión:** la conexión se libera después de cada envío, también ante errores, cancelación o cierre del modal. El botón de impresión solo se habilita con una conexión válida y se bloquean las acciones simultáneas. La API confirma el envío de los bytes, no la salida física del papel; el modal lo indica así.
 - **Un solo host:** la MPT-II admite un host activo a la vez. Hay que desconectar el computador antes de imprimir desde Android y viceversa.
 
+#### Pruebas remotas de impresión (2026-12-14)
+
+| Dispositivo | Sistema operativo | Navegador | Resultado |
+|---|---|---|---|
+| Laptop principal | Windows | Google Chrome | Funcionando |
+| Laptop antigua | Windows 10 | Google Chrome actualizado | Funcionando |
+| Tablet | Android | Google Chrome | Funcionando |
+| Teléfono móvil | Android | Google Chrome | Funcionando |
+
+- En la laptop antigua el selector de puertos serie no mostraba dispositivos disponibles al inicio; después de actualizar Google Chrome, la detección y conexión con la impresora funcionaron inmediatamente.
+- Las pruebas satisfactorias de compatibilidad remota se realizaron exclusivamente con Google Chrome. Firefox, Edge y otros navegadores **no fueron probados**; no se afirma compatibilidad universal con todos los dispositivos Windows o Android.
+- **Entorno Apple probado:** con Google Chrome, Safari y Brave el navegador indicó incompatibilidad con la funcionalidad utilizada. Es una limitación observada en el entorno Apple disponible (dispositivo y versión no especificados en el informe de pruebas); no se generaliza a todos los dispositivos o versiones Apple sin pruebas adicionales.
+- La implementación depende de las APIs web necesarias para acceder a la comunicación serie Bluetooth: Web Serial API con Bluetooth Classic RFCOMM/SPP en Windows y Web Bluetooth API con BLE/GATT en Android, según la implementación existente. La compatibilidad depende del soporte que ofrece cada plataforma y navegador.
+
 #### Decisión técnica: Windows usa Web Serial (Bluetooth Classic SPP)
 
-En Windows con Chrome o Edge se eligió **Web Serial API**. Las pruebas físicas permitieron seleccionar el puerto Bluetooth SPP mediante `allowedBluetoothServiceClassIds = 00001101-0000-1000-8000-00805f9b34fb`, abrirlo a 9600 baudios y enviar los comandos ESC/POS en bloques de 256 bytes con pausas de 30 ms, liberando el writer y cerrando el puerto al terminar. No se usa Web Bluetooth en Windows porque las pruebas evidenciaron incompatibilidades con el comportamiento GATT del sistema para esta impresora. La decisión responde a la compatibilidad comprobada en el entorno real, no a una superioridad universal de SPP sobre BLE.
+En Windows se eligió **Web Serial API**; las pruebas físicas registradas se realizaron con **Google Chrome** y permitieron seleccionar el puerto Bluetooth SPP mediante `allowedBluetoothServiceClassIds = 00001101-0000-1000-8000-00805f9b34fb`, abrirlo a 9600 baudios y enviar los comandos ESC/POS en bloques de 256 bytes con pausas de 30 ms, liberando el writer y cerrando el puerto al terminar. No se usa Web Bluetooth en Windows porque las pruebas evidenciaron incompatibilidades con el comportamiento GATT del sistema para esta impresora. La decisión responde a la compatibilidad comprobada en el entorno real, no a una superioridad universal de SPP sobre BLE.
 
 #### Decisión técnica: Android usa Web Bluetooth (BLE/GATT)
 
@@ -226,10 +240,10 @@ En Android con Chrome se eligió **Web Bluetooth API**. El dispositivo se busca 
 
 | Plataforma | API del navegador | Transporte Bluetooth | Identificación | Motivo de elección |
 |---|---|---|---|---|
-| Windows (Chrome/Edge) | Web Serial API | Bluetooth Classic SPP | UUID SPP `00001101-0000-1000-8000-00805f9b34fb` | Impresión física validada en Windows; Web Bluetooth presentó incompatibilidades GATT en las pruebas. |
-| Android (Chrome) | Web Bluetooth API | Bluetooth LE / GATT | Nombre `MPT` + servicio BLE | Impresión física validada mediante BLE en Android; Web Serial no es adecuado para este entorno. |
+| Windows (Google Chrome) | Web Serial API | Bluetooth Classic SPP | UUID SPP `00001101-0000-1000-8000-00805f9b34fb` | Impresión física validada en Windows; Web Bluetooth presentó incompatibilidades GATT en las pruebas. |
+| Android (Google Chrome) | Web Bluetooth API | Bluetooth LE / GATT | Nombre `MPT` + servicio BLE | Impresión física validada mediante BLE en Android; Web Serial no es adecuado para este entorno. |
 
-**Requisitos y límites:** ambas APIs exigen contexto seguro HTTPS (el despliegue de Cloudflare Workers lo proporciona), un gesto explícito del usuario y un navegador compatible. La implementación se validó con Chrome/Edge en Windows y Chrome en Android; no se probó Safari, iOS ni otros navegadores. La detección combina `navigator.userAgentData?.mobile` con una alternativa sobre `navigator.userAgent` y comprueba la API disponible; si falta, el modal muestra «No compatible» y no intenta conexiones alternativas. La función no requiere cambios en Supabase, Edge Functions, `_headers` ni Cloudflare Workers.
+**Requisitos y límites:** ambas APIs exigen contexto seguro HTTPS (el despliegue de Cloudflare Workers lo proporciona), un gesto explícito del usuario y un navegador compatible. La implementación se validó con Google Chrome en Windows y en Android (dos laptops, una tablet y un teléfono); en el entorno Apple probado (Chrome, Safari y Brave) el navegador indicó incompatibilidad. Microsoft Edge, Firefox, otros navegadores y otros dispositivos no fueron probados; no se afirma compatibilidad universal. La detección combina `navigator.userAgentData?.mobile` con una alternativa sobre `navigator.userAgent` y comprueba la API disponible; si falta, el modal muestra «No compatible» y no intenta conexiones alternativas. La función no requiere cambios en Supabase, Edge Functions, `_headers` ni Cloudflare Workers.
 
 **Dependencia añadida:** `qrcode-generator` (MIT, sin dependencias transitivas) se usa solo para dibujar el QR en la vista previa; la impresora lo genera con comandos ESC/POS nativos. Se eligió por su tamaño reducido porque el proyecto no tenía ninguna utilidad de QR, y no se incorporó ninguna librería de impresión ESC/POS.
 
@@ -793,7 +807,8 @@ Notas de implementación:
 - La función responde con `Access-Control-Allow-Origin: *`. No hay lista de orígenes permitidos ni `Vary: Origin`. Es una medida de endurecimiento pendiente.
 - `supabase/config.toml` declara `verify_jwt = true` para `admin-users` en local.
 - La integración local superó **41/41** comprobaciones.
-- El despliegue remoto, su versión activa y su configuración efectiva **no se verificaron en esta revisión**. La memoria del proyecto indica que la función estuvo desplegada y que una corrección de autorización quedó pendiente de redespliegue; **no se asume que el remoto ejecute exactamente este código**.
+- El inventario del Dashboard de Supabase compartido el 2026-12-14 muestra la Edge Function `admin-users` en producción (endpoint `/functions/v1/admin-users`, 4 despliegues y última actualización observada «hace 3 días»). Esto confirma su presencia en remoto, pero no la versión activa ni su configuración efectiva.
+- La versión activa y la configuración efectiva **no se verificaron en esta revisión**. La memoria del proyecto indica que una corrección de autorización quedó pendiente de redespliegue; **no se asume que el remoto ejecute exactamente este código**.
 
 ## 11. Validaciones importantes
 
@@ -1032,6 +1047,7 @@ Este archivo **no modifica** el proyecto remoto.
 | Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits |
 | Prueba visual de la interfaz | `impeccable shot` | Fixture con el CSS real de Pedidos en 1440, 768 y 390 px (skeleton, selector y contenido del modal); app autenticada no capturada |
 | Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
+| Prueba física de impresión térmica | Prueba manual en dispositivos (2026-12-14) | Google Chrome: laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android **funcionando**; entorno Apple probado con Chrome, Safari y Brave: incompatibilidad indicada por el navegador; Edge, Firefox y otros dispositivos no probados |
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto.
 
@@ -1058,6 +1074,26 @@ Requisitos que deben confirmarse **en el panel del proyecto remoto**, no en el r
 7. Bootstrap manual del primer Admin.
 
 **No se ejecutó ningún comando contra el proyecto remoto en esta auditoría.** No se usó `supabase link`, `supabase db push`, `supabase migration up --linked`, `supabase functions deploy` ni SQL remoto.
+
+### Contraste con el inventario de producción (Dashboard de Supabase, 2026-12-14)
+
+Se revisaron exclusivamente los 11 archivos SQL de `supabase/migrations/` y se contrastaron con el inventario del Dashboard de producción:
+
+| Aspecto | Migraciones locales | Inventario de producción | Resultado |
+|---|---|---|---|
+| Tablas de `public` | 10 tablas | 10 tablas | Nombres y número de columnas coincidentes: `cuentas_bancarias` (13), `empresas` (4), `pagos` (9), `pedido_items` (11), `pedidos` (10), `producto_variantes` (7), `productos` (7), `tallas` (4), `tipo_prenda` (5) y `users` (7) |
+| Funciones de `public` | 59 funciones | 59 funciones | Nombres coincidentes; las seis funciones `SECURITY DEFINER` del inventario (`create_pedido_with_items`, `current_app_role`, `delete_pedido`, `enforce_last_admin`, `set_pedido_activo`, `update_pedido_with_items`) coinciden con las declaradas así en las migraciones |
+| Índices | 33 índices (incluidos PK, `UNIQUE` y el índice parcial `cuentas_bancarias_efectivo_unique`) | 33 índices | Nombres, tablas y columnas coincidentes |
+| Triggers y restricciones | 26 triggers normales y 6 constraint triggers; políticas RLS y restricciones definidas en SQL | El inventario lista funciones de trigger, no triggers ni políticas | Las funciones de trigger del inventario coinciden por nombre; la correspondencia de triggers individuales, restricciones y FK no puede demostrarse con el inventario |
+| RLS | 34 políticas para `authenticated`; RLS habilitado en las 10 tablas | No disponible en el inventario | **No verificable** contra producción |
+| Historial de migraciones | 11 archivos locales en orden cronológico | 101 filas en `realtime.schema_migrations` y 82 en `storage.migrations` | Esquemas administrados por Supabase; **no** representan migraciones de PRISMAR SUITE. No se dispone del historial de migraciones propio de producción |
+
+Observaciones del contraste:
+
+- La secuencia local (`20261212000000` a `20261214000100`) es cronológicamente coherente; las redefiniciones de funciones y la retirada de firmas antiguas en `20261214000100_eliminar_anulacion_pagos.sql` y `20261213000700_pedido_items_cantidad.sql` corresponden a evolución incremental, no a migraciones duplicadas.
+- La coincidencia de nombres, conteos de columnas, índices y funciones indica **consistencia estructural aparente** con el inventario de producción, pero no demuestra que las migraciones estén aplicadas ni que las definiciones SQL completas sean idénticas: el Dashboard no es una exportación del esquema y no muestra cuerpos de funciones, firmas completas, triggers, restricciones, FK, políticas RLS, privilegios ni `search_path`.
+- El inventario estima datos en producción: `empresas` 6, `tallas` 14, `tipo_prenda` 6, `productos` 6, `producto_variantes` 22, `pedidos` 4, `pedido_items` 4, `pagos` 4, `cuentas_bancarias` 2 y `users` 3 filas. Realtime está deshabilitado en todas las tablas de `public`.
+- No se modificó ni sincronizó nada en producción durante esta revisión.
 
 ## 18. Aplicación manual de SQL
 
@@ -1167,8 +1203,8 @@ Otros puntos de infraestructura:
 
 ### Verificación y despliegue
 
-- El estado remoto de Supabase **no se verificó**: migraciones aplicadas, políticas RLS efectivas, privilegios SQL, configuración de Auth, Storage y versión desplegada de `admin-users`.
-- Las migraciones y la Edge Function están validadas en local, pero no se aplicaron ni desplegaron en remoto desde este entorno.
+- El estado remoto de Supabase **no se verificó con acceso directo**: el inventario del Dashboard (2026-12-14) muestra coincidencia estructural aparente de tablas, funciones, índices y funciones de trigger con las migraciones locales, pero no demuestra qué migraciones están aplicadas ni compara definiciones completas, políticas RLS, privilegios SQL, configuración de Auth, Storage ni la versión desplegada de `admin-users`.
+- Las migraciones y la Edge Function están validadas en local; el inventario confirma la presencia de `admin-users` en producción (4 despliegues, última actualización observada hace 3 días), pero no que la versión activa coincida con el código local.
 - El cambio manual de permisos de `service_role` no está registrado en una migración reproducible.
 - La prueba visual de Cuentas Bancarias, Pagos y modales se realizó con fixtures del CSS compilado en 1440, 768 y 390 px; no se capturó la aplicación autenticada contra el stack real.
 - La integración HTTP de Cuentas y Pagos crea pedidos y cuentas con pagos que, por `ON DELETE RESTRICT`, no pueden eliminarse con la API pública; el script los conserva como historial local y elimina el resto de datos temporales.
@@ -1205,7 +1241,7 @@ Otros puntos de infraestructura:
 - Productos, Pedidos, Cuentas Bancarias y Pagos están implementados. Los pagos no se incluyen en el ticket térmico; Pedidos conserva copias históricas y no descuenta stock; no hay inventario transaccional.
 - Pedidos no tiene tabla de clientes independiente: el nombre y el teléfono se guardan en el pedido.
 - La revisión visual de los módulos nuevos se realizó con fixtures del CSS compilado (1440, 768 y 390 px); no se capturó la app autenticada y no hay pruebas E2E ni de frontend.
-- Impresión térmica de pedidos implementada para la MPT-II; las pruebas con hardware no se ejecutaron desde este entorno y quedan pendientes las de Windows (Web Serial) y Android (Web Bluetooth). Requiere Chrome/Edge en Windows o Chrome en Android sobre HTTPS; Safari e iOS no están soportados ni probados.
+- Impresión térmica de pedidos implementada para la MPT-II. Pruebas remotas realizadas el 2026-12-14 con Google Chrome: funcionando en laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android. En el entorno Apple probado (Chrome, Safari y Brave) el navegador indicó incompatibilidad; Microsoft Edge, Firefox y otros dispositivos no fueron probados. Requiere contexto HTTPS y un navegador compatible con Web Serial o Web Bluetooth.
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
 - No hay notificaciones por correo ni integración de Storage.

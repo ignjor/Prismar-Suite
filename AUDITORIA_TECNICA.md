@@ -68,7 +68,7 @@ Se registraron **13 hallazgos nuevos** (10 de prioridad baja y 3 informativos), 
 
 - Autenticación, navegación, RBAC, catálogos, productos, pedidos, pagos, cuentas bancarias y administración de usuarios están implementados y cubiertos por pruebas locales: **684/684 pgTAP**, **41/41** `admin-users`, **42/42** catálogos, **37/37** Productos, **72/72** Pedidos, **54/54** Cuentas y Pagos.
 - Limitaciones funcionales confirmadas: `Ver pedido` deshabilitado; Dashboard es un placeholder; no se pueden registrar pagos nuevos en pedidos ya entregados (PED-11); la clasificación «hoy» de Pedidos queda congelada hasta recargar (UX-08); el ticket imprime el total del listado y las líneas del detalle, con posible desfase si el listado está obsoleto (PED-12).
-- Impresión térmica: implementación aislada y cuidadosa en la liberación de conexiones (Web Serial y Web Bluetooth); sin prueba física verificable desde este entorno.
+- Impresión térmica: implementación aislada y cuidadosa en la liberación de conexiones (Web Serial y Web Bluetooth); sin prueba física verificable desde este entorno. (Actualización 2026-12-14: pruebas remotas posteriores con Google Chrome en laptop Windows, laptop Windows 10 actualizada, tablet Android y teléfono Android: funcionando; entorno Apple probado con Chrome, Safari y Brave: incompatible.)
 
 ### 1.8 Calidad técnica e infraestructura
 
@@ -418,7 +418,7 @@ Verificado en `supabase/functions/admin-users/` e integración local 41/41:
 - Modelo único del ticket para vista previa y ESC/POS; CP850 con mapa explícito; QR nativo ESC/POS; encabezado raster 384×84; anchos de 32 columnas; bloqueo de operaciones simultáneas y liberación de conexiones.
 - Transportes: Web Serial (Windows) y Web Bluetooth (Android), con detección por plataforma; errores traducidos; no guarda dispositivos.
 - Datos impresos: número, cliente, teléfono, fecha, empresa, líneas (cantidad, nombre, talla, importe) y total; excluye medidas, pagos y saldos (decisión documentada).
-- Sin prueba física de hardware desde este entorno.
+- Sin prueba física de hardware desde este entorno (realizada después, 2026-12-14, con Google Chrome en 2 laptops Windows y 2 dispositivos Android; entorno Apple probado con Chrome, Safari y Brave incompatible).
 
 ### 7.7 Administración de usuarios
 
@@ -833,7 +833,7 @@ Todas las pruebas se ejecutaron el **2026-12-14** contra el entorno local. Los s
 | Prueba HTTP anónima local | `POST /rest/v1/rpc/tipo_prenda_medidas_canonical` con clave anónima | **HTTP 200** (`true`) | Confirma SEC-07; `enforce_last_admin` devolvió PGRST202 |
 | Secretos en bundle | Búsqueda en `dist/assets/index-*.js` | **Sin secretos** | `service_role` 0, `SUPABASE_SECRET` 0, JWT 0, `sb_secret_` 1 (literal de detección) |
 | Secretos en árbol | `git grep` en `HEAD` con patrones de JWT/claves | **0 coincidencias** | `.env` ignorado y nunca versionado |
-| Prueba física de impresión | — | **NO EJECUTADA** | Requiere hardware MPT-II; fuera de este entorno |
+| Prueba física de impresión | — | **NO EJECUTADA** en la auditoría | Requiere hardware MPT-II; fuera de este entorno. Realizada después (2026-12-14): Google Chrome funcionando en 2 laptops Windows y 2 dispositivos Android; entorno Apple probado (Chrome, Safari y Brave) incompatible |
 | Prueba visual autenticada / E2E | — | **NO EJECUTADA** | Sin sesión real ni framework E2E |
 | Proyecto remoto Supabase / Cloudflare | — | **NO VERIFICADO** | Sin credenciales ni autorización |
 
@@ -849,7 +849,7 @@ Todas las pruebas se ejecutaron el **2026-12-14** contra el entorno local. Los s
 
 ### 13.2 Fuera de este entorno
 
-- Prueba física de la impresora MPT-II en Windows (Web Serial) y Android (Web Bluetooth).
+- Prueba física de la impresora MPT-II en Windows (Web Serial) y Android (Web Bluetooth): realizada después de la auditoría (2026-12-14) con Google Chrome en laptop Windows, laptop Windows 10 actualizada, tablet Android y teléfono Android; entorno Apple probado (Chrome, Safari y Brave) incompatible; Edge, Firefox y otros dispositivos no probados.
 - Prueba visual/E2E con sesión real de los tres roles y de los modales nuevos.
 - Mediciones de rendimiento y consumo con volúmenes reales (no se instrumentaron métricas de producción).
 

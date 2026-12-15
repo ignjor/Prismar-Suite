@@ -2,7 +2,7 @@
 
 Documentación técnica independiente del módulo de impresión térmica de pedidos de **PRISMAR SUITE**. Describe la arquitectura, las tecnologías del navegador, los protocolos Bluetooth, el formato del ticket, los requisitos de hardware y software, los límites conocidos y los puntos que deben considerarse al adaptar la solución a otra impresora.
 
-> **Alcance y precisión:** este documento se preparó a partir del README del proyecto compartido el **14-12-2026**, cuyo estado técnico corresponde al **13-12-2026**. Resume el comportamiento documentado y probado para la impresora **MPT-II**. No sustituye una inspección del código fuente ni una nueva prueba física. Cuando un dato no aparece en la documentación de origen, se indica expresamente en vez de asumirlo.
+> **Alcance y precisión:** este documento se actualizó el **14-12-2026** con los resultados de las pruebas remotas de impresión térmica Bluetooth. Resume el comportamiento documentado y probado para la impresora **MPT-II**. No sustituye una inspección del código fuente ni una nueva prueba física. Cuando un dato no aparece en la documentación de origen, se indica expresamente en vez de asumirlo.
 
 ---
 
@@ -14,8 +14,9 @@ La implementación utiliza dos APIs web distintas según la plataforma:
 
 | Plataforma | API web | Transporte Bluetooth | Perfil / servicio | Estado documentado |
 |---|---|---|---|---|
-| Windows | Web Serial API | Bluetooth Classic | SPP / RFCOMM | Impresión física validada con Chrome y Edge |
-| Android | Web Bluetooth API | Bluetooth Low Energy | GATT | Impresión física validada con Chrome para Android |
+| Windows | Web Serial API | Bluetooth Classic | SPP / RFCOMM | Impresión física validada con Google Chrome |
+| Android | Web Bluetooth API | Bluetooth Low Energy | GATT | Impresión física validada con Google Chrome para Android |
+| Apple (entorno probado) | No disponible en los navegadores probados | — | — | El navegador indicó incompatibilidad con Google Chrome, Safari y Brave |
 
 La impresora probada es una **MPT-II**. El ticket se prepara para papel de **58 mm**, con un ancho lógico de **384 puntos** y **32 columnas** usando fuente de impresora `12x24`.
 
@@ -24,7 +25,7 @@ El sistema genera un modelo común del ticket que alimenta tanto la vista previa
 ### Características principales
 
 - Impresión directa desde el navegador mediante Bluetooth.
-- Windows utiliza Bluetooth Classic SPP; Android utiliza BLE/GATT.
+- Windows utiliza Web Serial API con Bluetooth Classic SPP/RFCOMM; Android utiliza Web Bluetooth API con BLE/GATT.
 - Comandos ESC/POS enviados como bytes, sin una librería de impresión ESC/POS de terceros.
 - Vista previa del ticket de 58 mm antes de imprimir.
 - Encabezado gráfico generado con Canvas y convertido a raster monocromo para la impresora.
@@ -76,8 +77,8 @@ El hosting de Cloudflare Workers sirve la aplicación web y proporciona el conte
 | React 19.3.1 | Interfaz del módulo Pedidos, modal de impresión y estado de la experiencia de impresión |
 | TypeScript 6.0.3 | Tipado del proyecto y de los datos de la aplicación |
 | Vite 8.4.2 | Desarrollo y compilación de la SPA |
-| Web Serial API | Comunicación desde Chrome/Edge en Windows con un dispositivo Bluetooth Classic que expone SPP/RFCOMM |
-| Web Bluetooth API | Comunicación desde Chrome en Android con un periférico Bluetooth LE mediante GATT |
+| Web Serial API | Comunicación desde Google Chrome en Windows con un dispositivo Bluetooth Classic que expone SPP/RFCOMM |
+| Web Bluetooth API | Comunicación desde Google Chrome en Android con un periférico Bluetooth LE mediante GATT |
 | ESC/POS | Lenguaje de comandos enviado a la impresora en forma de bytes |
 | HTML Canvas API | Renderizado del encabezado gráfico del comprobante y generación de su imagen raster |
 | `qrcode-generator` 1.5.2 | Generación de la matriz QR que se presenta en la vista previa |
@@ -158,13 +159,19 @@ La aplicación no solicita una dirección MAC ni mantiene una base de datos prop
 
 | Entorno | Navegador probado | API | Protocolo | Resultado documentado |
 |---|---|---|---|---|
-| PC con Windows | Google Chrome | Web Serial | Bluetooth Classic SPP/RFCOMM | Impresión física validada |
-| PC con Windows | Microsoft Edge | Web Serial | Bluetooth Classic SPP/RFCOMM | Impresión física validada |
-| Android | Google Chrome | Web Bluetooth | Bluetooth LE/GATT | Impresión física validada |
-| iPhone / iPad | Safari | No validado | — | Sin soporte probado por este proyecto |
-| Otros navegadores o sistemas | No especificado | No validado | — | No se garantiza compatibilidad |
+| Laptop principal con Windows | Google Chrome | Web Serial | Bluetooth Classic SPP/RFCOMM | Funcionando |
+| Laptop antigua con Windows 10 | Google Chrome actualizado | Web Serial | Bluetooth Classic SPP/RFCOMM | Funcionando (antes de actualizar Chrome el selector de puertos serie no mostraba dispositivos) |
+| Tablet Android | Google Chrome | Web Bluetooth | Bluetooth LE/GATT | Funcionando |
+| Teléfono móvil Android | Google Chrome | Web Bluetooth | Bluetooth LE/GATT | Funcionando |
+| Entorno Apple probado (dispositivo y versión no especificados) | Google Chrome, Safari y Brave | No disponible | — | El navegador indicó incompatibilidad |
+| Microsoft Edge, Firefox y otros navegadores | No probados | — | — | Sin datos de prueba |
+| Otros dispositivos Windows o Android | No probados | — | — | Sin datos de prueba |
 
-No se documentaron versiones mínimas exactas de Chrome o Edge. Por ello, no se debe interpretar esta tabla como garantía para cualquier versión antigua: se refiere a los entornos usados en las pruebas del proyecto.
+Las pruebas satisfactorias de compatibilidad remota se realizaron exclusivamente con **Google Chrome** en cuatro equipos concretos: dos laptops Windows (una con Windows 10 actualizada) y dos dispositivos Android (tablet y teléfono). No se afirma compatibilidad universal con todos los dispositivos Windows o Android.
+
+En el entorno Apple probado, Google Chrome, Safari y Brave indicaron incompatibilidad con la funcionalidad utilizada. Es una limitación observada en ese entorno, no una afirmación sobre todos los dispositivos o versiones Apple sin pruebas adicionales. La compatibilidad depende del soporte que cada plataforma y navegador ofrece a las APIs web necesarias para la comunicación serie Bluetooth (Web Serial API con Bluetooth Classic RFCOMM/SPP y Web Bluetooth API con BLE/GATT, según la implementación existente).
+
+No se documentaron versiones mínimas exactas de Chrome. Por ello, no se debe interpretar esta tabla como garantía para cualquier versión antigua: se refiere a los entornos usados en las pruebas del proyecto. En la laptop antigua con Windows 10, actualizar Google Chrome resolvió el problema de detección en el selector de puertos serie.
 
 ### 5.3 Contexto seguro y permisos
 
@@ -476,7 +483,9 @@ No se debe asumir que la impresora puede recibir trabajos simultáneos desde Win
 - Windows utiliza Web Serial y Bluetooth Classic SPP.
 - Android utiliza Web Bluetooth y BLE/GATT.
 - Android filtra por nombres que comienzan con `MPT` y por el servicio GATT documentado.
-- iOS, Safari y otros navegadores no fueron validados.
+- Pruebas remotas del 14-12-2026: Google Chrome funcionó en laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android. En la laptop antigua, una versión desactualizada de Chrome no mostró dispositivos en el selector de puertos serie.
+- Entorno Apple probado: Google Chrome, Safari y Brave indicaron incompatibilidad. No se probaron todos los dispositivos ni versiones Apple.
+- Microsoft Edge, Firefox y otros navegadores no fueron probados.
 - La detección de plataforma combina `navigator.userAgentData?.mobile` con una alternativa basada en `navigator.userAgent`, y comprueba la disponibilidad de la API correspondiente.
 - Si la API requerida no está disponible, el modal informa **No compatible** y no prueba mecanismos alternativos automáticamente.
 - La impresora admite un solo host activo a la vez.
@@ -561,7 +570,7 @@ No se debe cambiar el filtro de nombre, UUID de servicio, velocidad, tamaño de 
 
 ### 18.4 Prueba de compatibilidad
 
-Cada combinación nueva debe probarse de forma independiente. No se debe asumir que el resultado obtenido en Chrome para Windows se replica en Android, iOS, Safari, Firefox u otro fabricante de impresora.
+Cada combinación nueva debe probarse de forma independiente. No se debe asumir que el resultado obtenido en Chrome para Windows se replica en Android, iOS, Safari, Firefox u otro fabricante de impresora. Los resultados del 14-12-2026 cubren cuatro equipos concretos (dos laptops Windows y dos dispositivos Android) con Google Chrome; el entorno Apple probado indicó incompatibilidad con Chrome, Safari y Brave; Microsoft Edge, Firefox y otros dispositivos no fueron probados.
 
 ---
 
@@ -571,6 +580,7 @@ Cada combinación nueva debe probarse de forma independiente. No se debe asumir 
 |---|---|---|
 | El modal indica «No compatible» | La API necesaria no está disponible en ese navegador o entorno | Navegador, sistema operativo, HTTPS y `navigator.serial` / `navigator.bluetooth` |
 | La impresora no aparece en Windows | No está disponible como Bluetooth Classic SPP/RFCOMM o no está visible para el selector | Emparejamiento del sistema, servicio SPP y UUID permitido |
+| El selector de puertos serie no muestra dispositivos en Windows | Google Chrome desactualizado o sin soporte para la API utilizada | Actualizar Google Chrome; en la laptop antigua con Windows 10 la detección funcionó tras actualizarlo |
 | La impresora no aparece en Android | No coincide el prefijo `MPT`, el servicio BLE no está anunciado o Bluetooth está deshabilitado | Nombre anunciado, UUID GATT y estado Bluetooth |
 | Se conecta, pero no imprime | Característica incorrecta, protocolo no compatible, velocidad o ritmo de escritura inadecuado | Perfil, servicio, característica y parámetros de transmisión |
 | Aparecen caracteres incorrectos | Incompatibilidad con CP850 o selección de página de códigos | Soporte del firmware para `ESC t 2` y mapa de caracteres |
@@ -674,7 +684,7 @@ Resultado de una prueba de impresión:
 
 ## 24. Estado y advertencias finales
 
-La implementación descrita está validada físicamente con la MPT-II en los entornos indicados: Chrome/Edge sobre Windows mediante Web Serial y Chrome sobre Android mediante Web Bluetooth.
+La implementación descrita está validada físicamente con la MPT-II en los entornos indicados: Google Chrome sobre Windows mediante Web Serial (laptop principal y laptop con Windows 10 tras actualizar Chrome) y Google Chrome sobre Android mediante Web Bluetooth (tablet y teléfono). En el entorno Apple probado, Google Chrome, Safari y Brave indicaron incompatibilidad; no se generaliza a todos los dispositivos Apple. Microsoft Edge, Firefox y otros entornos no fueron probados.
 
 No debe presentarse como una solución universal para cualquier impresora térmica Bluetooth. La compatibilidad depende del perfil Bluetooth, el servicio GATT, las características de escritura, el dialecto ESC/POS y los parámetros de transmisión del equipo.
 
