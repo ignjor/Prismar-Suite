@@ -7,7 +7,8 @@ Documento de trabajo para priorizar correcciones. Registra hallazgos verificados
 | Dato | Valor |
 |---|---|
 | Fecha | 2026-12-12 (auditoría integral de seguridad, arquitectura, calidad y despliegue) |
-| Rama | `development` (HEAD `602de92`). `main` = `848e82e` (2026-12-11), **15 commits por detrás** |
+| Última actualización | 2026-12-15 (vista «Ver pedido», QR real y pagos en pedidos entregados; estado actual en §29) |
+| Rama | `development` (HEAD `602de92` en la auditoría original; `71e4755` al 2026-12-15). `main` = `848e82e` (2026-12-11), **38 commits por detrás** al 2026-12-15 |
 | Remoto | `origin` → `https://github.com/ignjor/Prismar-Org..git`; ramas `main` y `development` |
 | Árbol de trabajo | Limpio (`git status` sin cambios) |
 | Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, stack local en Docker activo (`127.0.0.1:54321/54322`) |
@@ -39,6 +40,8 @@ Estados:
 - **Descartado:** se evaluó y no se considera un problema real.
 
 ## 3. Resumen ejecutivo
+
+> Las cifras y la distribución de este resumen corresponden a la auditoría del 2026-12-12. Los cambios posteriores (Cuentas/Pagos, impresión, pagos en entregados y vista «Ver pedido») se documentan en §27, §28 y §29; en particular, §29 contiene los 8 hallazgos nuevos del 2026-12-15 y la actualización de estado de PED-06, PED-11 y PED-12.
 
 Esta revisión conserva los hallazgos de las auditorías anteriores y añade **11 hallazgos nuevos**: **4 de prioridad media** (CI-02, CI-03, CI-07 y CF-01), **5 de prioridad baja** (CI-01, CI-04, CI-06, CF-02 y FE-01) y **2 informativos** (CI-05 y CF-03). No se identificó ninguna vulnerabilidad crítica ni alta nueva.
 
@@ -943,7 +946,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. Tras los ajustes de 26.6 quedó en 998,20 kB (gzip 272,62 kB). |
 | PED-04 | Baja | Implementado | La busqueda textual usa `ILIKE` con comodines escapados y sin indice trigram. Es aceptable para el volumen actual; medir antes de anadir `pg_trgm`. |
 | PED-05 | Informativa | Esperado | La secuencia avanza aunque una transaccion falle o un pedido se elimine. Los huecos son intencionales y no se corrigen. |
-| PED-06 | Media | Fuera del alcance | No existe vista de detalle del pedido; «Ver pedido» queda visible y deshabilitado, sin aparentar funcionar. |
+| PED-06 | Media | **Implementado** (2026-12-15) | Existe la vista de detalle `/pedido/:id` con «Ver pedido» habilitado en el listado; ver §29. |
 | PED-07 | Informativa | Implementado | `SECURITY DEFINER` se uso unicamente para que las lineas se gestionen por operaciones controladas; las funciones validan rol, usan `search_path = ''` y no conceden EXECUTE a `anon` ni a `PUBLIC`. |
 | PED-08 | Baja | Fuera del alcance | No hay tabla de clientes independiente ni historial de clientes; el nombre y el telefono viven en el pedido. |
 | PED-09 | Informativa | Implementado | No se descuenta stock ni se generan movimientos de inventario: el total es `SUM(precio × cantidad)` desde la migración `20261213000700`. |
@@ -1012,7 +1015,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 1. Capturar la app autenticada en navegador en 1440, 768 y 390 px; el fixture ya validó el CSS de skeleton, selector y contenido del modal, incluidas las medidas contraídas/desplegadas y el nombre en mayúsculas.
 2. Revisar y aplicar la migración `20261213000600` o el snippet en el proyecto remoto con autorización expresa.
 3. Volver a ejecutar `npx supabase db reset --local` en un entorno desechable para validar el arranque desde cero sin perder las cuentas locales actuales.
-4. Implementar la futura vista «Ver pedido» con su propia gestión de estados por línea.
+4. ~~Implementar la futura vista «Ver pedido» con su propia gestión de estados por línea.~~ **Implementado el 2026-12-15** (ver §29).
 ## 26.7 Cantidad por línea y orden del selector de productos (2026-12-13)
 
 ### 26.7.1 Alcance implementado
@@ -1162,8 +1165,8 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | PERF-08 | Baja (P2) | Confirmado | El modal de pedido descarga productos, variantes, tallas, tipos, empresas y cuentas al montar, aunque no se abra el selector | `src/features/pedidos/PedidoFormModal.tsx` (`PedidoFormContent`: 5 hooks activos; productos = 2 lecturas) | 6 solicitudes iniciales (9 al editar) evitables en parte | Habilitar productos/tallas/tipos solo al abrir el selector; mantener empresas y cuentas | Abrir «Nuevo pedido» sin selector → solo 2 solicitudes |
 | PERF-09 | Baja (P3) | Confirmado | `retry: 1` global reintenta errores deterministas de cliente porque las APIs pierden el código del error (VAL-06) | `src/lib/query-client.ts`; APIs de módulos | 1 solicitud duplicada por error determinista | `retry` selectivo solo para red/5xx tras conservar códigos | Forzar 403/42501 sin segunda solicitud |
 | PED-10 | Baja (P3) | Confirmado | Contadores de categorías retirados de `/pedidos`; `pedidos_resumen`, `fetchPedidosResumen` y `usePedidosResumenQuery` sin uso; README/PRODUCT afirman lo contrario | `PedidosPage.tsx` (select sin contadores); `use-pedidos.ts`; `pedidos-api.ts`; búsqueda sin referencias activas | Código/RPC muertos y documentación incorrecta; sin consumo actual | Decidir si se usan o se retiran; corregir README §3 y PRODUCT.md §11 | Sin referencias muertas o contadores visibles y probados |
-| PED-11 | Informativa | Confirmado; decisión pendiente | No se pueden registrar pagos nuevos en pedidos ya entregados (`update_pedido_with_items` los rechaza y la UI oculta Pagos) | `20261214000000_...sql`; `PedidoFormModal.tsx` (`readOnly`); `PRODUCT.md` §6 | Limitación operativa: obliga a cobrar antes de entregar o no marcar entrega | Definir la regla con el negocio; si se permite, RPC acotada solo de pagos | Caso pedido entregado + pago posterior |
-| PED-12 | Baja | Confirmado | El ticket usa `pedido.total` del listado (caché hasta 60 s) y las líneas del detalle (consulta fresca) | `PedidoImpresionModal.tsx` (`total: pedido.total`, `items: detalleQuery.data.items`) | Total impreso puede no coincidir con las líneas si hubo cambios recientes | Calcular el total desde el detalle o refrescar ambos | Editar en otra sesión y abrir impresión antes de expirar caché |
+| PED-11 | Informativa | **Implementado** (2026-12-15) | Los pagos de pedidos entregados se administran con `update_pedido_pagos` y la tarjeta Pagos de `/pedido/:id`; la edición general del pedido sigue bloqueada. La migración `20261215000100` no está aplicada en local y su test falla en el montaje (TEST-07) | `20261215000100_pedido_entregado_pagos.sql`; `PedidoDetallePagos.tsx`; ver §29 | Limitación resuelta en código; cobertura pgTAP pendiente de corregir/aplicar | Aplicar migración y corregir TEST-07 antes de declararlo verificado | `npm run test:db` con 35/35 en el archivo 13 |
+| PED-12 | Baja | Parcialmente mitigado | En `/pedido/:id` el ticket se arma con el total calculado desde las líneas del detalle; desde el listado `/pedidos` sigue usando `pedido.total` cacheado (hasta 60 s) con líneas frescas | `PedidoDetallePage.tsx` (`total`, `impresionPedido`); `PedidoImpresionModal.tsx` (`total: pedido.total`, `items: detalleQuery.data.items`) | El desfase persiste si se imprime desde el listado tras una edición reciente | Calcular el total desde el detalle o refrescar ambos | Editar en otra sesión e imprimir desde el listado antes de expirar caché |
 | UX-08 | Baja | Confirmado | `hoy` se memoiza una sola vez en `PedidosPage`; tras medianoche la clasificación y etiquetas quedan desfasadas hasta recargar | `PedidosPage.tsx` (`useMemo(() => getSantiagoToday(), [])`) | Clasificación/etiquetas incorrectas el día siguiente | Recalcular al recuperar foco/visibilidad o al cambiar de día | Simular cambio de día y verificar recálculo |
 | ARCH-16 | Baja | Confirmado | `.gitignore` ignora `vite-env.d.ts`; `src/vite-env.d.ts` no está versionado | `.gitignore:26`; `git check-ignore -v src/vite-env.d.ts`; `git ls-files src/vite-env.d.ts` vacío | Se pierde el tipado de `VITE_SUPABASE_*` en un clon nuevo | Quitar la regla del `.gitignore` y versionar el archivo (o moverlo a `src/types/env.d.ts`) | `git ls-files` lista el archivo; `tsc -b` pasa |
 
@@ -1228,5 +1231,82 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 - Frontend, tipos (`src/types/database.ts`), API y estado local del modal se actualizaron: «Eliminar pago» marca el UUID en `pagosEliminarIds`, lo quita del panel y del total abonado; «Guardar pedido» envía la RPC transaccional; «Cancelar» descarta toda eliminación pendiente. La interfaz visual no cambió.
 - Documentación actualizada: `README.md` y `PRODUCT.md`. `AUDITORIA_TECNICA.md` conserva las referencias históricas de la auditoría anterior y no se modificó.
 - Verificación local: 706/706 pgTAP, 62/62 Cuentas y Pagos, 72/72 Pedidos, 37/37 Productos, 42/42 catálogos, 41/41 `admin-users`, lint, `tsc -b` y build correctos. Snippet nuevo ejecutado tres veces con `ON_ERROR_STOP=1`; snippet de instalación ejecutado en local sin errores. **Nada aplicado en remoto.**
+
+## 29. Auditoría técnica 2026-12-15 (vista «Ver pedido», QR real y pagos en entregados)
+
+### 29.1 Metadatos
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-15 |
+| Rama / commit | `development` · `71e4755` (seguimiento de `origin/development`); árbol limpio al iniciar la auditoría |
+| `main` | `848e82e` (2026-12-11), **38 commits por detrás** de `development`; sin workflow ni `wrangler.jsonc` |
+| Alcance | Código nuevo y modificado de `src/features/pedidos/` (vista detalle, QR, pagos), migraciones `20261215000000` y `20261215000100`, snippets, tipos `database.ts`, pruebas pgTAP 12 y 13, build, dependencias y PostgreSQL local (solo lectura) |
+| Remoto | **No verificado**; sin operaciones en Supabase ni Cloudflare |
+| Archivos funcionales modificados | **Ninguno**. Solo documentación (`README.md`, `mejoras.md`, `AUDITORIA_TECNICA.md`) |
+| Informe | [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) §16 |
+
+### 29.2 Resumen
+
+- **0 hallazgos críticos y 0 altos nuevos.** 8 hallazgos nuevos: 2 de prioridad media (TEST-07, DB-15), 5 de prioridad baja (PED-13, PED-14, PED-15, PED-16, PERF-10) y 1 informativo (UX-09).
+- **PED-06 pasa a Implementado**: existe `/pedido/:id` accesible desde «Ver pedido» y desde el QR del ticket.
+- **PED-11 pasa a Implementado en código**: `update_pedido_pagos` y la tarjeta Pagos permiten altas, ediciones y eliminaciones en pedidos entregados. Queda pendiente corregir TEST-07 y aplicar la migración en local/remoto.
+- **PED-12 se mitiga parcialmente**: el detalle imprime con el total recalculado de sus líneas; el listado mantiene el total cacheado.
+- Verificación local: lint, `tsc -b`, build y `npm audit` correctos; pgTAP **723/723 en 12 archivos** y **fallo en el archivo 13**; la base local no tiene aplicada `20261215000100`.
+
+### 29.3 Nuevos hallazgos
+
+| ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación | Validación |
+|---|---|---|---|---|---|---|---|
+| TEST-07 | Media | Confirmado | `13_pedido_entregado_pagos.test.sql` no puede ejecutarse: inserta `CUENTA TEST` solo con `nombre`, pero `cuentas_bancarias_normal_datos_check` exige banco, tipo, número, RUT y titular para cuentas no EFECTIVO | `supabase/tests/database/13_pedido_entregado_pagos.test.sql:28`; `20261214000000_create_cuentas_bancarias_pagos.sql:153-163`; salida de `npm run test:db`: `23514`, `0/35` | La RPC `update_pedido_pagos` queda sin cobertura pgTAP efectiva y la suite falla en cualquier ejecución | Corregir el montaje con todos los campos bancarios válidos y aplicar `20261215000100` en local antes de reejecutar | `npm run test:db` con el archivo 13 en verde (758 aserciones si las 35 pasan) |
+| DB-15 | Media | Confirmado | La migración `20261215000100_pedido_entregado_pagos.sql` no está aplicada en local (`update_pedido_pagos` no existe en `pg_proc`; `schema_migrations` llega a `20261215000000`) ni en remoto. Tampoco existe snippet incremental para `20261215000000` (`set_pedido_entregado`); el snippet de instalación `20261214_cuentas_bancarias_pagos.sql` incluye `update_pedido_pagos` pero no la entrega independiente | Consulta de solo lectura a `supabase_migrations.schema_migrations` y `pg_proc`; listado de `supabase/snippets/` | En local y en remoto la tarjeta Pagos del detalle falla con `PGRST202` («La función de pedidos no está disponible»); la entrega independiente no puede instalarse en bases existentes sin ejecutar la migración | Aplicar ambas migraciones con autorización y crear/validar los snippets incrementales; verificar en modo lectura | `pg_proc` contiene ambas funciones; `npm run test:db` en verde |
+| PED-13 | Baja | Confirmado | Marcar una línea como completa/pendiente desde `/pedido/:id` llama a `update_pedido_with_items` enviando **todos los pagos actuales como `op: update`** (`construirPedidoInput(detalle, pagosToInput(pagos), ...)`) | `src/features/pedidos/PedidoDetallePage.tsx:330-338`; `pedido-detalle-utils.ts:96-137`; `pedidos-api.ts:391-414` | Reescribe `pagos.updated_by` y `updated_at` sin necesidad y puede sobrescribir con datos obsoletos un pago editado en otra pestaña/sesión | Enviar `pagos: []` (los pagos omitidos permanecen intactos) o crear una RPC acotada para el estado de una línea | Pago editado en otra sesión + cambio de estado de línea sin perder el cambio |
+| PED-14 | Baja | Confirmado | La eliminación de pedidos está deshabilitada en `/pedido/:id` cuando hay pagos, pero el menú de la fila en `/pedidos` no comprueba `pagos`: el Admin confirma, la FK `ON DELETE RESTRICT` devuelve `23503` y se muestra un toast de error | `PedidoRow.tsx:76-84`; `PedidosPage.tsx:148-159`; `PedidoDetallePage.tsx:433`; FK `pagos_pedido_id_fkey` | Experiencia inconsistente y operación destinada a fallar tras la confirmación; sin riesgo de integridad | Consultar si existen pagos (o usar un indicador en `list_pedidos`) y deshabilitar/motivar la acción en el listado | El listado deshabilita Eliminar en pedidos con pagos |
+
+| PED-15 | Baja | Confirmado | El dominio del QR está fijo en `TICKET_QR_BASE_URL = 'https://prismar-suite.jorqware.workers.dev'` y la ruta destino `/pedido/:id` exige sesión y rol Admin/Manager | `src/features/pedidos/impresion/ticket-model.ts:9,18-22`; `src/App.tsx:52-56`; `RouteGuards.tsx` | Cambiar de dominio/entorno exige modificar código y desplegar; un cliente que escanee el QR sin sesión de personal será redirigido al login | Mover la base a variable de entorno de build si hay más entornos; documentar que el QR es interno o decidir una vista pública | QR escaneado en dispositivo sin sesión y con sesión Admin/Manager |
+| PED-16 | Baja | Confirmado; parcial | «Notas del taller» en `/pedido/:id` solo vive en estado local de la página (`notasPorPedido`) y se pierde al recargar o cerrar; no hay columna ni RPC | `PedidoDetallePage.tsx:191,471-475`; `PedidoDetalleNotas.tsx:76-78,110-112` | Funcionalidad aparente sin persistencia; la interfaz lo advierte explícitamente | Decidir si se persiste (`pedidos.notas` + RPC acotada) o se retira | Nota guardada, recarga y sigue visible |
+| PERF-10 | Baja / Informativa | Confirmado | El detalle dispara hasta 5 consultas al montar (cabecera + líneas en paralelo, pagos, y las cachés de cuentas, empresas y tipos si no están cargadas); la impresión desde el listado añade 2 lecturas del detalle. El CSS creció por `pedido-detalle.css` (16,6 kB) y el bundle sigue sin code splitting | `PedidoDetallePage.tsx:171-175`; `pedidos-api.ts:325-384`; `PedidoImpresionModal.tsx:65`; build 2026-12-15: JS 1.100,84 kB (gzip 301,74), CSS 59,46 kB (gzip 10,28) | Latencia inicial y carga de red evitables en parte; sin medición real de impacto | Medir en panel de red; habilitar cuentas solo al abrir Pagos o reutilizar caché entre rutas; considerar `React.lazy` por ruta | Panel de red al abrir `/pedido/:id` y al imprimir desde `/pedidos` |
+| UX-09 | Informativa | Confirmado | El modal de edición de un pedido entregado indica «solo puede desactivarse o reactivarse desde el listado», pero la cabecera de `/pedido/:id` ofrece esas acciones; «Editar pedido» sigue habilitado y abre un modal de solo lectura | `PedidoFormModal.tsx:647-654`; `PedidoDetalleHeader.tsx:39-67,97-107` | Texto impreciso; el usuario puede abrir una edición que no permite guardar | Ajustar el texto («desde la vista de detalle o el listado») o deshabilitar/ocultar Editar en entregados | Revisión visual del menú y banner en pedido entregado |
+
+### 29.4 Actualizaciones de evidencia y estado
+
+| ID | Cambio | Evidencia |
+|---|---|---|
+| PED-06 | **Implementado**: vista `/pedido/:id` con cabecera, entrega independiente, productos, pagos, notas locales y WhatsApp; «Ver pedido» habilitado en el listado | `App.tsx:54`, `PedidoDetallePage.tsx`, `PedidoDetalle*.tsx`, `PedidoRow.tsx:50-55` |
+| PED-11 | **Implementado en código**: pagos en pedidos entregados mediante `update_pedido_pagos`; verificación bloqueada por TEST-07 y DB-15 | `20261215000100_pedido_entregado_pagos.sql`; `PedidoDetallePagos.tsx`; `pedidos-api.ts:455-467` |
+| PED-12 | **Parcialmente mitigado**: el detalle usa el total calculado de sus líneas; el listado conserva `pedido.total` cacheado | `PedidoDetallePage.tsx:198,238-250`; `PedidoImpresionModal.tsx:116-129` |
+| PED-10 | Sigue confirmado: `/pedidos` no muestra contadores y `pedidos_resumen` no se consume | `PedidosPage.tsx:24-29,324-340` |
+| PED-01 | Sigue pendiente y se amplía: además de las migraciones previas, `20261215000000` y `20261215000100` no están aplicadas en remoto | Repositorio + consultas locales; remoto no verificado |
+| PED-03 / ARCH-05 | Cifras actualizadas: JS 1.100,84 kB (gzip 301,74 kB), CSS 59,46 kB (gzip 10,28 kB), 3.529 módulos, chunk único | `npm run build` 2026-12-15 |
+
+### 29.5 Verificaciones ejecutadas (2026-12-15, solo local)
+
+| Verificación | Resultado |
+|---|---|
+| `npm run lint` | **PASS**, sin errores ni avisos |
+| `npx tsc -b` | **PASS** (código 0) |
+| `npm run build` | **PASS**; 3.529 módulos; JS 1.100,84 kB (gzip 301,74 kB); CSS 59,46 kB (gzip 10,28 kB); aviso de chunk > 500 kB; sin sourcemaps |
+| `npm audit` | **0 vulnerabilidades** |
+| `npm run test:db` | **723/723 PASS en 12 archivos**; `13_pedido_entregado_pagos.test.sql` **FAIL** en el montaje (`23514` en `cuentas_bancarias_normal_datos_check`, 0/35). `12_pedido_entregado_independiente.test.sql`: 17/17 PASS |
+| PostgreSQL local (solo lectura) | `schema_migrations` llega a `20261215000000`; `pg_proc` contiene `set_pedido_entregado` y **no** `update_pedido_pagos`; RLS en 10 tablas y 34 políticas |
+| Integraciones HTTP locales (`test:*:local`) | **No re-ejecutadas**: requieren `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del entorno local, no presentes en la sesión (no se leyó `.env`) y el runtime de Edge estaba detenido. Última ejecución registrada: 2026-12-14 |
+| Prueba visual / E2E | **No ejecutada**; la vista `/pedido/:id` no se capturó |
+| Proyecto remoto / Cloudflare | **No verificado** |
+
+### 29.6 Pruebas pendientes
+
+1. Corregir el montaje de `13_pedido_entregado_pagos.test.sql` (datos bancarios completos) y aplicar `20261215000100` en local; ejecutar `npm run test:db` (objetivo: 13 archivos, 758 aserciones).
+2. Aplicar `20261215000000` y `20261215000100` en remoto con autorización, verificar `pg_proc`/`pg_policies` en modo lectura y desplegar la versión correspondiente.
+3. Crear el snippet incremental de `20261215000000` (o documentar que debe aplicarse la migración) y validar el snippet de instalación con `update_pedido_pagos`.
+4. Re-ejecutar las cinco integraciones HTTP locales con las claves del stack y añadir casos para `set_pedido_entregado` y `update_pedido_pagos`.
+5. Prueba visual/E2E de `/pedido/:id` en 1440, 768 y 390 px: estados, menús, pagos en entregado, notas (aviso de no persistencia), WhatsApp y eliminación deshabilitada con pagos.
+6. Probar el QR impreso con un dispositivo real: escanear, comprobar que apunta a `/pedido/{uuid}` y que exige sesión Admin/Manager.
+7. Decidir con el negocio la persistencia de notas (PED-16), el alcance del QR (PED-15) y unificar la acción Eliminar en el listado (PED-14).
+
+### 29.7 Registro
+
+| Fecha | Revisión | Base revisada | Alcance | Resultado |
+|---|---|---|---|---|
+| 2026-12-15 | Auditoría 5 · Integración de la vista «Ver pedido», QR real y pagos en entregados | `71e4755` (`development`) | Código de detalle/impresión/pagos, migraciones 20261215000000 y 20261215000100, pruebas pgTAP, build, dependencias y SQL local | **8 hallazgos nuevos** (2 medias, 5 bajas, 1 informativo); 0 críticos/altos; PED-06 y PED-11 actualizados; archivo pgTAP 13 fallando |
 
 *Fin del documento.*

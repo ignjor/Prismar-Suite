@@ -4,17 +4,20 @@
 
 | Dato | Valor |
 |---|---|
-| Fecha de auditoría | 2026-12-14 |
+| Fecha de auditoría | 2026-12-14 (informe original) |
+| Actualización vigente | **2026-12-15** — commit `71e4755` (vista «Ver pedido», QR real hacia `/pedido/:id`, pagos en pedidos entregados). Resultados actuales en §16 |
 | Rama activa | `development` (seguimiento de `origin/development`) |
-| Commit auditado | `37d1262` — «feat: agrega todo el modulo de cuentas bancarias, pagos por pedido, migraciones sql y testings…» |
-| Árbol de trabajo | Limpio al inicio y al cierre (`git status` sin cambios) |
-| Rama `main` | `848e82e` (2026-12-11), **30 commits por detrás** de `development`; no contiene `.github/workflows/` ni `wrangler.jsonc` |
+| Commit auditado | `37d1262` — «feat: agrega todo el modulo de cuentas bancarias, pagos por pedido, migraciones sql y testings…» (informe original); `71e4755` en la actualización §16 |
+| Árbol de trabajo | Limpio al inicio de cada revisión; al cierre de la actualización §16 se modificaron únicamente los tres documentos |
+| Rama `main` | `848e82e` (2026-12-11), **38 commits por detrás** de `development` al 2026-12-15; no contiene `.github/workflows/` ni `wrangler.jsonc` |
 | Entorno | Windows, Node v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, Docker 29.10.1 con stack local activo en `127.0.0.1:54321/54322` |
 | Alcance | `src/`, `supabase/` (migraciones, snippets, Edge Function, pruebas), dependencias y lockfile, `.gitignore`, `index.html`, `vite.config.ts`, `tsconfig*.json`, `wrangler.jsonc`, `.github/workflows/`, `dist/` generado, PostgreSQL local (solo lectura), documentación (`README.md`, `mejoras.md`, `DESIGN.md`, `PRODUCT.md`) |
 | Acceso remoto | **No disponible ni utilizado**. No se ejecutó `db push`, `migration up --linked`, `functions deploy`, `wrangler deploy`, SQL remoto ni cambios en Cloudflare/Supabase remoto |
 | Operaciones en producción | **Ninguna** |
-| Modificaciones funcionales | **Ninguna**. Solo se creó este informe y se actualizaron `README.md` y `mejoras.md` |
-| Pruebas ejecutadas | `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit`, `npm ls --depth=0`, `npm outdated`, `npm run test:db`, `npm run test:functions:local`, `npm run test:catalogs:local`, `npm run test:productos:local`, `npm run test:pedidos:local`, `npm run test:cuentas-pagos:local`, consultas SQL de solo lectura y una prueba HTTP local con la clave anónima |
+| Modificaciones funcionales | **Ninguna**. En la revisión original se creó este informe y se actualizaron `README.md` y `mejoras.md`; en la actualización §16 se actualizaron los tres documentos |
+| Pruebas ejecutadas | `npm run lint`, `npx tsc -b`, `npm run build`, `npm audit`, `npm ls --depth=0`, `npm outdated`, `npm run test:db`, `npm run test:functions:local`, `npm run test:catalogs:local`, `npm run test:productos:local`, `npm run test:pedidos:local`, `npm run test:cuentas-pagos:local`, consultas SQL de solo lectura y una prueba HTTP local con la clave anónima (corresponde al 2026-12-14; ver §16 para las pruebas del 2026-12-15) |
+
+> **Nota de vigencia:** las secciones 1 a 15 conservan la auditoría del 2026-12-14 con correcciones puntuales de hechos ya superados. La **auditoría vigente al 2026-12-15** (commit `71e4755`) está en **§16** e incluye la vista «Ver pedido», el QR real, los pagos en pedidos entregados, el resultado real de pgTAP y los hallazgos nuevos.
 
 ---
 
@@ -328,7 +331,7 @@ Verificado en `supabase/functions/admin-users/` e integración local 41/41:
 ### 5.6 Almacenamiento y datos
 
 - `pedido_items` conserva copias históricas (decisión funcional; no se recomienda eliminar ni compactar).
-- `pagos` anulados se conservan por trazabilidad; la anulación lógica ocupa espacio mínimo.
+- ~~`pagos` anulados se conservan por trazabilidad~~ **Actualizado:** desde `20261214000100` no existe anulación lógica; los pagos se eliminan físicamente mediante las RPC y no queda rastro del pago eliminado (ver DB-14).
 - `medidas jsonb` y textos de nombres están acotados por checks (1–60, 1–120); el crecimiento depende principalmente del volumen de pedidos e ítems.
 - No se almacenan archivos, imágenes ni adjuntos; Storage no se usa.
 
@@ -376,7 +379,7 @@ Verificado en `supabase/functions/admin-users/` e integración local 41/41:
 ### 7.1 Autenticación y navegación
 
 - Login con correo/contraseña, errores traducidos (SEC-09: distingue cuenta no confirmada/baneada), restauración de sesión, cierre de sesión y bloqueo por perfil ausente/rol inválido verificados por inspección y estados de UI.
-- Rutas: `/login`, `/tallas`, `/empresas`, `/tipos-de-prenda`, `/pedidos`, `/productos`, `/dashboard` (placeholder), `/cuentas-bancarias`, `/usuarios`; `/cuentas` redirige a `/dashboard`; raíz y rutas desconocidas redirigen a `/pedidos` (o `/tallas` para `user`).
+- Rutas: `/login`, `/tallas`, `/empresas`, `/tipos-de-prenda`, `/pedidos`, `/pedido/:id` (vista de detalle, añadida el 2026-12-15; ver §16), `/productos`, `/dashboard` (placeholder), `/cuentas-bancarias`, `/usuarios`; `/cuentas` redirige a `/dashboard`; raíz y rutas desconocidas redirigen a `/pedidos` (o `/tallas` para `user`).
 - Menú filtrado por rol (`NAV_ITEMS`); el orden del menú coincide con PRODUCT.md.
 - No se ejecutó una prueba visual con sesión autenticada real (limitación ya registrada, TEST-05).
 
@@ -399,16 +402,16 @@ Verificado en `supabase/functions/admin-users/` e integración local 41/41:
 - Creación/edición con copias históricas de producto, empresa, tipo y talla; líneas nuevas validan producto activo y variante; líneas existentes solo admiten medidas, precio, cantidad y completo.
 - Numeración permanente desde `PED-100001`; no se reutiliza tras eliminar; secuencia no retrocede.
 - Estados y categorías excluyentes; búsqueda por cliente/empresa/número; paginación 25; total `SUM(precio×cantidad)` calculado en SQL.
-- Pedido entregado no se reabre ni edita; solo se desactiva/reactiva; no puede entregarse con líneas incompletas ni quedar sin líneas.
+- Pedido entregado no se reabre ni edita; solo se desactiva/reactiva; no puede entregarse con líneas incompletas ni quedar sin líneas. **Actualización 2026-12-15:** la entrega global desde `/pedido/:id` usa `set_pedido_entregado` y ya no exige líneas completas; las RPC de creación/edición conservan la regla. Los pagos de un pedido entregado sí pueden administrarse con `update_pedido_pagos` (ver §16).
 - **Discrepancia documental (PED-10)**: README y PRODUCT.md describen filtros «con contadores» y el uso de `pedidos_resumen`, pero la UI actual muestra el selector sin contadores y el hook/RPC no se consumen.
 - **UX-08 (nueva, Baja)**: `hoy` se calcula con `useMemo(() => getSantiagoToday(), [])` una sola vez al montar `PedidosPage`; si la aplicación queda abierta después de medianoche, la clasificación Activos/Atrasados y las etiquetas «Falta/Atrasado» usan la fecha del día anterior hasta recargar.
-- **PED-11 (nueva, Informativa)**: un pedido entregado no admite cambios y la UI oculta «Pagos» en modo solo lectura; no existe otra vía para registrar un pago posterior a la entrega (por ejemplo, saldo cobrado al retirar). Es una limitación funcional a decidir, no un error de implementación.
+- **PED-11 (nueva, Informativa; actualizado 2026-12-15 a Implementado en código)**: los pagos de pedidos entregados se administran con `update_pedido_pagos` y la tarjeta Pagos de `/pedido/:id`; la edición general sigue bloqueada. La migración `20261215000100` no está aplicada en local y su prueba falla en el montaje (ver §16).
 - **PED-12 (nueva, Baja)**: `PedidoImpresionModal` arma el ticket con `pedido.total` tomado de la fila del listado (posiblemente cacheada hasta 60 s) y las líneas tomadas del detalle (consulta fresca). Si otro usuario editó el pedido en esa ventana, el total impreso puede no coincidir con la suma de las líneas impresas.
 
 ### 7.5 Pagos y Cuentas Bancarias
 
 - Cuentas: nombre único canónico, banco/tipo contra listas de Chile, EFECTIVO protegido (no editable/eliminable/convertible/desactivable; solo reordenable), eliminación bloqueada por FK RESTRICT cuando hay pagos y deshabilitada en UI mediante `cuentas_bancarias_con_pagos()`.
-- Pagos: múltiples por pedido, monto entero > 0, fecha calendario, anulación lógica (no física), pagos anulados inmutables, máximo = saldo pendiente (formulario, RPC y constraint trigger diferido).
+- Pagos: múltiples por pedido, monto entero > 0, fecha calendario, **eliminación física** (la anulación lógica se retiró en `20261214000100`), máximo = saldo pendiente (formulario, RPC y constraint trigger diferido). En `/pedido/:id` los pagos se editan al instante con `update_pedido_pagos`, incluso en entregados (§16).
 - Edición del pedido con `FOR UPDATE` y recálculo de totales en la transacción; operaciones explícitas `insert/update/anular`; pagos omitidos permanecen intactos.
 - El botón Pagos se oculta cuando el pedido está entregado (PED-11).
 - Verificado por 54 comprobaciones HTTP locales y las aserciones pgTAP del módulo.
@@ -427,7 +430,7 @@ Verificado en `supabase/functions/admin-users/` e integración local 41/41:
 
 ### 7.8 Dashboard y módulos provisionales
 
-- `/dashboard` es `ModulePlaceholder` (sin métricas ni consultas). `Ver pedido` está visible y deshabilitado en `/pedidos` (PED-06).
+- `/dashboard` es `ModulePlaceholder` (sin métricas ni consultas). **Actualización 2026-12-15:** `Ver pedido` está habilitado y abre `/pedido/:id` (PED-06 implementado; ver §16).
 - No hay otros placeholders: Pedidos y Cuentas ya están implementados (actualiza UX-06).
 
 ---
@@ -684,14 +687,16 @@ El catálogo completo de hallazgos previos (SEC-01…SEC-11, DB-01…DB-11, AUTH
 
 #### PED-11 (nueva) · No se pueden registrar pagos nuevos en pedidos ya entregados
 
+> **Actualización 2026-12-15:** hallazgo implementado en código mediante la RPC `update_pedido_pagos` (`20261215000100`) y la tarjeta Pagos de `/pedido/:id`. La migración no está aplicada en local y su prueba pgTAP falla en el montaje (ver §16). El bloque siguiente conserva el estado del 2026-12-14.
+
 | Campo | Contenido |
 |---|---|
 | ID | PED-11 |
 | Categoría | Funcional / limitación |
 | Prioridad | Informativa |
-| Estado | Confirmado; decisión funcional pendiente |
-| Ubicación | `update_pedido_with_items` (rechaza `v_entregado_actual = true`); `PedidoFormModal.tsx` (`readOnly = detalle?.entregado === true`, oculta el botón Pagos); `PRODUCT.md` §6 |
-| Evidencia | La RPC devuelve `23514` «Un pedido entregado ya no puede modificarse…» y no existe otra RPC de pagos; la UI deshabilita todo el formulario en modo lectura. |
+| Estado | **Implementado en código el 2026-12-15** (antes: confirmado; decisión funcional pendiente) |
+| Ubicación | `update_pedido_with_items` (rechaza `v_entregado_actual = true`); `PedidoFormModal.tsx` (`readOnly = detalle?.entregado === true`, oculta el botón Pagos); `PRODUCT.md` §6. Nueva: `update_pedido_pagos` y `PedidoDetallePagos.tsx` |
+| Evidencia | La RPC devuelve `23514` «Un pedido entregado ya no puede modificarse…» y no existe otra RPC de pagos; la UI deshabilita todo el formulario en modo lectura. Desde 2026-12-15, `update_pedido_pagos` permite altas, ediciones y eliminaciones en entregados. |
 | Explicación | La regla «un pedido entregado no se edita» se aplicó también a los pagos, porque viajan en la misma RPC. En operación real puede requerirse registrar un saldo cobrado después de entregar la prenda. |
 | Impacto real | Limitación de negocio: obliga a registrar el pago como parte del pedido antes de marcarlo entregado, o a dejar el pedido sin entregar hasta cobrar. No es un error de implementación. |
 | Recomendación | Definir la regla con el negocio. Si se permite cobrar tras la entrega, exponer una RPC acotada (solo pagos) que valide saldo y no modifique líneas ni estado de entrega; si no se permite, documentarlo en PRODUCT.md y en la UI. |
@@ -813,7 +818,7 @@ No se recomienda: aumentar `staleTime` indiscriminadamente (riesgo de datos obso
 
 ## 12. Pruebas ejecutadas
 
-Todas las pruebas se ejecutaron el **2026-12-14** contra el entorno local. Los scripts de integración se negaron (por código) a ejecutarse contra hosts remotos y usaron las variables del stack local (`127.0.0.1:54321`), cargadas sin imprimir sus valores.
+Todas las pruebas se ejecutaron el **2026-12-14** contra el entorno local. Los scripts de integración se negaron (por código) a ejecutarse contra hosts remotos y usaron las variables del stack local (`127.0.0.1:54321`), cargadas sin imprimir sus valores. Los resultados vigentes al 2026-12-15 están en §16.5 (incluye el fallo del archivo pgTAP 13 y la falta de la migración `20261215000100` en local).
 
 | Prueba | Comando | Resultado | Observación |
 |---|---|---|---|
@@ -828,7 +833,7 @@ Todas las pruebas se ejecutaron el **2026-12-14** contra el entorno local. Los s
 | Integración catálogos | `npm run test:catalogs:local` | **42/42 PASS** | Tallas, Empresas, límite de medidas de Tipos de prenda |
 | Integración Productos | `npm run test:productos:local` | **37/37 PASS** | RPC, RLS, invariantes |
 | Integración Pedidos | `npm run test:pedidos:local` | **72/72 PASS** | Numeración, concurrencia, medidas vacías, cantidades |
-| Integración Cuentas y Pagos | `npm run test:cuentas-pagos:local` | **54/54 PASS** | Reglas financieras, anulación lógica, EFECTIVO, orden |
+| Integración Cuentas y Pagos | `npm run test:cuentas-pagos:local` | **54/54 PASS** | Reglas financieras, EFECTIVO y orden en esa ejecución; la suite se amplió después a 62/62 con eliminación física de pagos (§28 de `mejoras.md`) |
 | RLS y privilegios locales | Consultas de solo lectura (`pg_policies`, `pg_class`, `role_table_grants`, `pg_proc`, `pg_indexes`, `pg_trigger`) | **Verificado** | 34 políticas; 10 tablas con RLS; 0 `USING(true)`; 3 funciones con `PUBLIC`/`anon`; 28 triggers con `authenticated` (SEC-08); 33 triggers; 34 índices |
 | Prueba HTTP anónima local | `POST /rest/v1/rpc/tipo_prenda_medidas_canonical` con clave anónima | **HTTP 200** (`true`) | Confirma SEC-07; `enforce_last_admin` devolvió PGRST202 |
 | Secretos en bundle | Búsqueda en `dist/assets/index-*.js` | **Sin secretos** | `service_role` 0, `SUPABASE_SECRET` 0, JWT 0, `sb_secret_` 1 (literal de detección) |
@@ -903,7 +908,7 @@ No implementar todo a la vez. Primero **14.1** (producción y pipeline), luego *
 
 ## 15. Conclusión
 
-PRISMAR SUITE presenta una base técnica sólida para su alcance: autorización en PostgreSQL con RLS y privilegios coherentes, RPC transaccionales bien diseñadas para pedidos, productos y pagos, Edge Function administrativa correctamente autorizada y una batería de pruebas locales que pasa íntegra (684 pgTAP + 246 comprobaciones HTTP + lint/tsc/build/audit).
+PRISMAR SUITE presenta una base técnica sólida para su alcance: autorización en PostgreSQL con RLS y privilegios coherentes, RPC transaccionales bien diseñadas para pedidos, productos y pagos, Edge Function administrativa correctamente autorizada y una batería de pruebas locales que pasaba íntegra en la auditoría del 2026-12-14 (684 pgTAP + 246 comprobaciones HTTP + lint/tsc/build/audit). **Actualización 2026-12-15:** el build, lint, TypeScript y `npm audit` siguen correctos, pero pgTAP queda en **723/723 aserciones correctas en 12 archivos** y el archivo `13_pedido_entregado_pagos.test.sql` falla en su montaje; la migración `20261215000100` no está aplicada en local ni en remoto. El estado vigente y los 8 hallazgos nuevos están en §16.
 
 **No se encontró ninguna vulnerabilidad crítica ni alta explotable en el estado local.** Los riesgos relevantes son de **verificación y endurecimiento** (estado remoto, cabeceras/CORS, sesión, auditoría) y de **proceso** (pipeline inactivo y sin validaciones). Los hallazgos nuevos son de prioridad baja o informativos y no comprometen la integridad de los datos; los más accionables son tres optimizaciones concretas de consumo (PERF-07, PERF-08, PERF-09), una mejora de integridad menor (VAL-07), dos ajustes de mantenibilidad (ARCH-16, DB-13), una limitación funcional a decidir (PED-11) y correcciones de documentación (PED-10 y cifras).
 
@@ -911,4 +916,125 @@ Antes de declarar el sistema operativo en producción debe cerrarse la brecha de
 
 ---
 
-*Auditoría realizada sin modificar código fuente, SQL funcional, configuración, dependencias ni entornos remotos. Documentos actualizados: `AUDITORIA_TECNICA.md` (nuevo), `README.md`, `mejoras.md`.*
+---
+
+## 16. Actualización de auditoría — 2026-12-15 (vista «Ver pedido», QR real y pagos en entregados)
+
+### 16.1 Información general
+
+| Dato | Valor |
+|---|---|
+| Nombre del proyecto | PRISMAR SUITE (`prismar-suite`, versión `0.0.0`, privada) |
+| Fecha de auditoría | 2026-12-15 |
+| Rama / commit revisado | `development` · `71e4755` — «feat: agrega los codigos qr reales con redireccion a /pedido/:id, tambien modifica el comportamiento de los pagos en un pedido entregado» |
+| Rama `main` | `848e82e` (2026-12-11), **38 commits por detrás**; sin `.github/workflows/` ni `wrangler.jsonc` |
+| Árbol de trabajo | Limpio al inicio; al cierre solo se modificaron `README.md`, `mejoras.md` y `AUDITORIA_TECNICA.md` |
+| Alcance | Cambios de `src/features/pedidos/` (PedidoDetalle*, pedido-detalle-utils, pedidos-api, use-pedidos, ticket-model, PedidoImpresionModal), `src/App.tsx`, `src/types/database.ts`, migraciones `20261215000000` y `20261215000100`, pruebas pgTAP 12 y 13, build, dependencias y PostgreSQL local (solo lectura) |
+| Excluido | `node_modules/`, `dist/` (salvo métricas del build), `.git/`, `.env`, `supabase/.temp/**`; las integraciones `supabase/tests/edge/*` no se re-ejecutaron |
+| Tecnologías verificadas | React 19.3.1, React Router 8.5.4, `@supabase/supabase-js` 2.120.0, TanStack Query 5.108.7, React Hook Form 7.93.0, Zod 4.6.7, `qrcode-generator` 1.5.2, Supabase/PostgreSQL (local), Edge Function `admin-users`, Vite 8.4.2, TypeScript 6.0.3, Cloudflare Workers por configuración. Sin dependencias nuevas |
+| Acceso remoto | **No disponible ni utilizado**. Sin `db push`, `migration up --linked`, `functions deploy`, `wrangler deploy` ni cambios en Supabase/Cloudflare remotos |
+| Entorno | Windows, Node v22.22.3, Docker 29.10.1; stack local activo (`127.0.0.1:54321/54322`), runtime de Edge detenido, Supabase CLI 3.6.0 |
+| Limitaciones | Proyecto remoto no verificado; integraciones HTTP no re-ejecutadas (claves locales no presentes en la sesión y no se leyó `.env`); prueba visual/E2E no ejecutada; base local sin migración `20261215000100` |
+
+### 16.2 Estado funcional
+
+Módulos identificados: autenticación y sesión, Tallas, Empresas, Tipos de prenda, Productos, Pedidos, **Ver pedido (`/pedido/:id`)**, Cuentas Bancarias, Pagos, Gestionar usuarios (Edge Function), Dashboard (placeholder) e impresión térmica MPT-II.
+
+**Funcionalidades nuevas verificadas por código (2026-12-15):**
+
+- **Vista `/pedido/:id`:** ruta explícita en `src/App.tsx:54`, dentro de `RequireRole allow={BUSINESS_ROLES}`; valida UUID antes de consultar; muestra cabecera con número, pills Entregado/Pendiente e Inactivo, menú Imprimir/Editar/Desactivar/Reactivar y Eliminar solo Admin; productos con búsqueda/filtro y cambio de estado por línea; tarjeta Pagos; tarjetas de notas y cliente/entrega (WhatsApp); impresión. Evidencia: `PedidoDetallePage.tsx`, `PedidoDetalleHeader.tsx`, `PedidoDetalleProductos.tsx`, `PedidoDetallePagos.tsx`, `PedidoDetalleNotas.tsx`, `PedidoDetalleCliente.tsx`.
+- **Entrega global independiente:** la migración `20261215000000` redefine `assert_pedido_integridad` (solo exige ≥1 línea) y crea `set_pedido_entregado(uuid)` (`SECURITY DEFINER`, `search_path=''`, Admin/Manager, idempotente, `FOR UPDATE`). No toca `pedido_items`. Las RPC `create_pedido_with_items`/`update_pedido_with_items` conservan el rechazo de `p_entregado = true` con líneas incompletas y el formulario sigue transformando las líneas a `completo: true` al marcar «Pedido entregado». La acción de la vista se deshabilita si no hay líneas o si los pagos no terminaron de cargar.
+- **Pagos en pedidos entregados:** la migración `20261215000100` añade `update_pedido_pagos(uuid, jsonb, uuid[])`; `pedidos-api.ts:455-467` y `useUpdatePedidoPagos` la consumen; `PedidoDetallePagos` ya no recibe bloqueo por entrega y aplica altas, ediciones y eliminaciones al momento. El modal de `/pedidos` sigue siendo solo lectura para entregados (`PedidoFormModal.tsx:172,605-608`).
+- **QR real del pedido:** `crearUrlQrPedido` (`ticket-model.ts:8-22`) construye `https://prismar-suite.jorqware.workers.dev/pedido/{uuid}`; dominio fijo en `TICKET_QR_BASE_URL`; UUID inválido → sin QR y aviso «QR NO DISPONIBLE: PEDIDO SIN IDENTIFICADOR VÁLIDO». La vista previa y ESC/POS usan el mismo item `tipo: 'qr'`; `PedidoImpresionModal` pasa `pedidoId`.
+- **Eliminación de pedidos con pagos:** `pagos.pedido_id` usa `ON DELETE RESTRICT`; `delete_pedido` no elimina pagos y propaga `23503`. En `/pedido/:id` el botón Eliminar se deshabilita si `pagos.length > 0` (`PedidoDetallePage.tsx:433`); en `/pedidos` no se deshabilita (PED-14).
+- **Confirmaciones presentes:** `PedidoEntregadoModal` (advierte productos pendientes), `PedidoItemEstadoModal` (cambio de estado de línea), `PagoDeleteModal` (en `/pedidos` avisa que la eliminación se aplica al pulsar «Guardar pedido»; en `/pedido/:id` informa de la eliminación inmediata) y `PedidoDeleteModal`. No existe un diálogo genérico de confirmación al guardar el pedido.
+
+**Parcialmente implementado o no verificado:**
+
+- **Notas del taller:** solo estado local (`notasPorPedido` en `PedidoDetallePage.tsx:191,471-475`); no hay columna ni persistencia; la UI lo advierte (PED-16).
+- **Test pgTAP 13:** falla en el montaje por un `INSERT` inválido en `cuentas_bancarias` (TEST-07) y la migración `20261215000100` no está aplicada en la base local (DB-15).
+- **No verificado:** ejecución real en local/remoto del flujo de pagos en entregados (la función no existe en local); QR escaneado desde dispositivo; prueba visual de `/pedido/:id`; integraciones HTTP del 2026-12-15.
+- **Pendiente/obsoleto:** Dashboard sigue siendo placeholder; `/pedidos` no muestra contadores (PED-10); no hay tabla de clientes ni notas persistentes; sin recuperación de contraseña ni MFA.
+- **Inconsistencias:** PED-13 (el cambio de estado de una línea reenvía todos los pagos como `update`), PED-14 (eliminar desde el listado no se deshabilita con pagos), PED-12 (el total del ticket desde el listado sigue cacheado) y UX-09 (texto del banner de solo lectura).
+
+### 16.3 Estado de seguridad
+
+**Autenticación:** sin cambios respecto al informe base. Supabase Auth con correo y contraseña, sesión persistida por `@supabase/supabase-js`, `AuthProvider` suscrito a `onAuthStateChange` y perfil/rol leído de `public.users`. `RequireAuth` bloquea sesiones sin perfil o con rol inválido. La ruta `/pedido/:id` está dentro de `RequireAuth` y `RequireRole` (`BUSINESS_ROLES`), por lo que un `user` o un anónimo son redirigidos; los QR impresos no exponen una ruta pública.
+
+**Autorización y RPC:**
+
+- No se añadieron tablas ni políticas RLS en `20261215000000`/`20261215000100`; la consulta local de solo lectura confirma RLS en las 10 tablas de `public` y 34 políticas.
+- `set_pedido_entregado(uuid)` y `update_pedido_pagos(uuid, jsonb, uuid[])` son `SECURITY DEFINER` con `search_path = ''`, leen `current_app_role()` y exigen `admin` o `manager`; revocan EXECUTE a `PUBLIC`/`anon` y lo conceden solo a `authenticated`; bloquean la fila del pedido con `FOR UPDATE`.
+- `update_pedido_pagos` valida con `pagos_payload(p_pagos, true)` (máximo 200 pagos por pedido), pertenencia de todos los pagos y de los UUID a eliminar, ausencia de duplicados y de solapamiento entre `update` y delete, cuenta activa para altas y cambios de cuenta, saldo no negativo y abonado ≤ total oficial; solo inserta/actualiza/elimina en `public.pagos`.
+- `authenticated` conserva solo `SELECT` sobre `pedidos`, `pedido_items` y `pagos`; las escrituras siguen pasando por RPC. Las líneas de un pedido entregado siguen bloqueadas por triggers (`guard_pedido_items_entregado`) y `update_pedido_with_items` rechaza editar un entregado.
+- `delete_pedido` sigue siendo solo Admin; la FK `ON DELETE RESTRICT` de `pagos.pedido_id` impide borrar pedidos con pagos.
+
+**Datos y frontend:** la vista de detalle solo es accesible a Admin/Manager (ruta + RLS SELECT). El enlace de WhatsApp usa el teléfono E.164 validado, `wa.me` construido solo con dígitos, `encodeURIComponent` para el mensaje y `rel="noopener noreferrer"`. No se encontró `dangerouslySetInnerHTML`, `innerHTML`, `eval` ni `window.open` en el código revisado. El QR contiene solo la base URL y el UUID del pedido; no incluye cliente, teléfono, productos ni importes. Las notas del taller no se envían a la base de datos. Las validaciones de montos, cuentas y fechas permanecen en Zod, en la UI y en PostgreSQL.
+
+**Credenciales y exposición:** no hay cambios en variables de entorno ni en el uso de claves. El frontend sigue usando solo la clave publicable; no se inspeccionó de nuevo el bundle en busca de secretos (revisión del 2026-12-14: sin claves). No se verificaron en remoto privilegios, políticas ni versión de `admin-users`.
+
+**Riesgos y hallazgos:** no se identificó ninguna vulnerabilidad crítica ni alta nueva en local. Riesgos altos previos siguen abiertos y no verificados: SEC-01 (estado remoto de Supabase) y PED-01 (migraciones sin aplicar en remoto), ahora ampliados a `20261215000000` y `20261215000100`. Hallazgos nuevos: TEST-07 (Media, prueba rota), DB-15 (Media, migración sin aplicar y snippet inexistente), PED-13 (Baja, sobreescritura de pagos con datos obsoletos al cambiar estado de línea), PED-14 (Baja, UX de eliminación), PED-15 (Baja, dominio del QR fijo y ruta no pública), PED-16 (Baja, notas sin persistencia), PERF-10 (Baja/Informativa) y UX-09 (Informativa). Detalle con evidencia en §16.6.
+
+### 16.4 Estado de rendimiento
+
+**Acceso a datos (análisis estático, sin medición de producción):**
+
+- Al abrir `/pedido/:id`, `fetchPedidoDetalle` lanza 2 consultas en paralelo (cabecera y líneas) y `fetchPagosPedido` una tercera; se reutilizan las cachés por usuario de empresas, tipos de prenda y cuentas bancarias (hasta 5-6 lecturas si están frías). No hay N+1: las líneas y los pagos se traen en una consulta cada uno.
+- La impresión desde `/pedidos` monta `PedidoImpresionModal`, que ejecuta `usePedidoDetalleQuery` (2 lecturas) si el detalle no está en caché; desde `/pedido/:id` reutiliza la caché. La impresión no escribe en Supabase.
+- Las mutaciones de pedidos invalidan `pedidosKeys.all(userId)`, lo que refresca listado, detalle (2 consultas) y pagos (PERF-07 vigente; en la vista de detalle implica relecturas adicionales tras guardar pagos o cambiar una línea).
+- `update_pedido_pagos` y `set_pedido_entregado` bloquean la fila del pedido con `FOR UPDATE`, serializando operaciones concurrentes sobre pagos y entrega. `update_pedido_pagos` recalcula el total oficial (`SUM(precio × cantidad)`) y el abonado (`SUM(monto)`) en cada llamada; el coste es proporcional a las líneas/pagos del pedido (máximo 200 pagos).
+- **PED-13:** cambiar el estado de una línea desde el detalle ejecuta `update_pedido_with_items` con todas las líneas y todos los pagos actuales como `update` (`PedidoDetallePage.tsx:330-338`); además de trabajo innecesario, actualiza `updated_by`/`updated_at` de los pagos y puede sobrescribir cambios concurrentes con la lista cargada en pantalla.
+- No se ejecutó `EXPLAIN` nuevo ni mediciones de red; las observaciones son de código.
+
+**Frontend y carga:**
+
+- Build 2026-12-15: 3.529 módulos transformados; JS 1.100,84 kB (gzip 301,74 kB) y CSS 59,46 kB (gzip 10,28 kB), en un único chunk, sin sourcemaps; aviso de chunk > 500 kB. El aumento respecto al 2026-12-14 (1.069,37 kB / 47,82 kB) corresponde a la vista de detalle (`pedido-detalle.css`, 16,6 kB) y su lógica.
+- `PedidoDetallePage` usa `useMemo` para la fecha de Santiago y delega búsquedas/filtros locales en `PedidoDetalleProductos` (sin paginación local; el pedido tiene un máximo razonable de líneas). No se identificaron suscripciones ni temporizadores sin limpieza en el código nuevo.
+- Estados de carga y error propios (skeleton, reintento, bloqueo de acciones mientras hay mutaciones o carga); las acciones de pagos se deshabilitan mientras hay operación en curso. La página valida el UUID antes de consultar.
+
+### 16.5 Resultados de pruebas (2026-12-15, solo local)
+
+| Prueba | Comando / evidencia | Resultado | Observación |
+|---|---|---|---|
+| Lint | `npm run lint` | **PASS** (código 0) | Sin errores ni avisos |
+| TypeScript | `npx tsc -b` | **PASS** (código 0) | Sin cambios en `tsconfig`; `strict` sigue deshabilitado |
+| Build | `npm run build` | **PASS** | 3.529 módulos; JS 1.100,84 kB (gzip 301,74 kB); CSS 59,46 kB (gzip 10,28 kB); aviso de chunk > 500 kB; sin sourcemaps |
+| Dependencias | `npm audit` | **0 vulnerabilidades** | Sin instalaciones nuevas |
+| pgTAP | `npm run test:db` | **723/723 PASS en 12 archivos**; archivo 13 **FAIL** | `13_pedido_entregado_pagos.test.sql`: `ERROR: new row for relation "cuentas_bancarias" violates check constraint "cuentas_bancarias_normal_datos_check"` en la línea 28; 0/35 aserciones ejecutadas. `12_pedido_entregado_independiente.test.sql`: 17/17 PASS |
+| SQL local (solo lectura) | `supabase_migrations.schema_migrations`, `pg_proc`, `pg_policies`, `pg_tables` | **Verificado** | Última migración aplicada `20261215000000`; `set_pedido_entregado` existe; `update_pedido_pagos` **no existe** (falta `20261215000100`); RLS en 10 tablas y 34 políticas |
+| Integraciones HTTP locales | `npm run test:functions:local`, `test:catalogs:local`, `test:productos:local`, `test:pedidos:local`, `test:cuentas-pagos:local` | **No ejecutadas** | Requieren `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` locales; no estaban presentes en la sesión y no se leyó `.env`; el runtime de Edge estaba detenido. Última ejecución registrada: 2026-12-14 (41/42/37/72/62) |
+| Prueba manual/de impresión | — | **No ejecutada** | No se probó la impresión física del QR ni su escaneo desde un dispositivo |
+| Prueba visual / E2E | — | **No ejecutada** | La ruta `/pedido/:id` no se capturó y no existe framework E2E |
+| Proyecto remoto Supabase / Cloudflare | — | **No verificado** | Sin credenciales ni autorización; ninguna operación remota |
+
+**Diferencia entre tipos de verificación:** lint, `tsc -b`, build, `npm audit`, pgTAP y consultas SQL locales fueron **ejecutados** el 2026-12-15. La revisión funcional, de seguridad y rendimiento de la vista de detalle, el QR y los pagos en entregados es **análisis estático de código**; no se ejecutó el flujo completo en navegador ni contra un backend remoto.
+
+### 16.6 Hallazgos y recomendaciones
+
+| Identificador | Categoría | Descripción | Evidencia | Archivo / ubicación | Impacto | Prioridad | Recomendación | Estado |
+|---|---|---|---|---|---|---|---|---|
+| TEST-07 | Pruebas | El test pgTAP 13 falla en el montaje: inserta una cuenta bancaria solo con `nombre`, incumpliendo `cuentas_bancarias_normal_datos_check` | Salida `npm run test:db`: `23514` en `13_pedido_entregado_pagos.test.sql:28`; 0/35 ejecutadas | `supabase/tests/database/13_pedido_entregado_pagos.test.sql:28`; `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql:153-163` | La RPC `update_pedido_pagos` no tiene cobertura pgTAP efectiva y la suite local falla siempre | Media | Insertar una cuenta con banco, tipo, número, RUT y titular válidos; aplicar `20261215000100` en local y reejecutar | Confirmado |
+| DB-15 | Base de datos / despliegue | `20261215000100` no está aplicada en local (`update_pedido_pagos` ausente en `pg_proc`; `schema_migrations` llega a `20261215000000`) ni en remoto. No hay snippet incremental para `20261215000000`; el snippet de instalación incluye `update_pedido_pagos` pero no `set_pedido_entregado` | Consultas de solo lectura a `schema_migrations` y `pg_proc`; `supabase/snippets/*` | `supabase/migrations/20261215000100_pedido_entregado_pagos.sql`; `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` | La tarjeta Pagos del detalle falla en local/remoto con `PGRST202`; la entrega independiente no puede instalarse en una base existente sin la migración | Media | Aplicar migraciones con autorización; crear y validar el snippet incremental de `20261215000000`; verificar en modo lectura | Confirmado |
+| PED-13 | Integridad / rendimiento | Cambiar el estado de una línea desde `/pedido/:id` envía todas las líneas y **todos los pagos actuales como `op: update`** mediante `update_pedido_with_items` | `construirPedidoInput(detalle, pagosToInput(pagos), { items })` | `src/features/pedidos/PedidoDetallePage.tsx:330-338`; `pedido-detalle-utils.ts:96-137`; `pedidos-api.ts:391-414` | Escrituras innecesarias sobre pagos, cambio de `updated_by`/`updated_at` y posible sobreescritura de cambios concurrentes | Baja | Enviar `pagos: []` (los pagos omitidos permanecen intactos) o crear una RPC acotada para el estado de una línea | Confirmado |
+| PED-14 | UX / integridad funcional | En `/pedidos` la acción Eliminar no se deshabilita cuando el pedido tiene pagos; en `/pedido/:id` sí. El error `23503` se muestra como toast tras confirmar | `pagos_pedido_id_fkey` con `ON DELETE RESTRICT`; `pagos.length > 0` en el detalle | `src/features/pedidos/PedidoRow.tsx:76-84`; `PedidosPage.tsx:148-159`; `PedidoDetallePage.tsx:433` | Experiencia inconsistente; operación destinada a fallar tras la confirmación; sin riesgo de integridad | Baja | Consultar la existencia de pagos o exponer un indicador en `list_pedidos` y deshabilitar la acción con motivo | Confirmado |
+
+| PED-15 | Seguridad / configuración | El dominio del QR está fijo en `TICKET_QR_BASE_URL = 'https://prismar-suite.jorqware.workers.dev'`; el destino `/pedido/:id` exige sesión y rol Admin/Manager | `crearUrlQrPedido`; `RequireRole` | `src/features/pedidos/impresion/ticket-model.ts:8-22`; `src/App.tsx:52-56` | Cambiar de dominio/entorno exige modificar código; un cliente que escanee sin sesión será redirigido al login | Baja | Parametrizar la base por entorno si hay más despliegues; documentar el uso interno del QR o decidir una vista pública | Confirmado |
+| PED-16 | Funcional | «Notas del taller» solo viven en el estado local de `/pedido/:id`; no hay columna ni RPC y se pierden al recargar | `notasPorPedido` en estado local; textos de aviso en la tarjeta | `src/features/pedidos/PedidoDetallePage.tsx:191,471-475`; `PedidoDetalleNotas.tsx:76-78,110-112` | Funcionalidad parcial; la UI advierte de la no persistencia | Baja | Persistir en `pedidos` con RPC acotada si el negocio lo requiere, o retirar la tarjeta | Confirmado; parcial |
+| PERF-10 | Rendimiento | El detalle dispara hasta 5 consultas al abrir si las cachés están frías; la impresión desde el listado añade 2 lecturas del detalle; el bundle único crece a 1.100,84 kB (CSS 59,46 kB) sin code splitting | Build 2026-12-15; `usePedidoDetalleQuery` en `PedidoImpresionModal` | `PedidoDetallePage.tsx:171-175`; `pedidos-api.ts:325-384`; `PedidoImpresionModal.tsx:65`; `src/styles/pedido-detalle.css` | Latencia inicial y red evitables en parte; sin medición real | Baja / Informativa | Medir en panel de red; diferir cuentas hasta abrir Pagos; valorar `React.lazy` por ruta | Confirmado (análisis estático) |
+| UX-09 | UX / documentación en UI | El modal de solo lectura indica «solo puede desactivarse o reactivarse desde el listado», aunque la cabecera del detalle ofrece esas acciones; Editar sigue habilitado y abre un modal bloqueado | Banner del formulario y menú del detalle | `PedidoFormModal.tsx:647-654`; `PedidoDetalleHeader.tsx:39-67,97-107` | Texto impreciso y acción que abre una vista no editable | Informativa | Ajustar el texto o deshabilitar Editar en pedidos entregados | Confirmado |
+
+**Observaciones preventivas (sin vulnerabilidad confirmada):**
+
+- La ruta `/pedido/:id` y el QR dependen de la sesión; no se encontró exposición de datos sensibles en el QR. Si se decidiera abrir una vista pública para clientes, debería ser una ruta/RPC separada con datos mínimos y no reutilizar las consultas actuales de Admin/Manager.
+- `update_pedido_pagos` y `set_pedido_entregado` siguen el patrón seguro de las RPC existentes; su aplicación en remoto y verificación efectiva siguen pendientes (SEC-01/PED-01).
+- No se encontraron vulnerabilidades críticas ni altas nuevas en el código revisado; el riesgo principal continúa siendo la diferencia entre el repositorio y el estado real de Supabase/Cloudflare.
+
+### 16.7 Conclusión técnica
+
+La vista «Ver pedido», el QR real hacia `/pedido/:id` y los pagos en pedidos entregados están **implementados en código** y son coherentes con la arquitectura existente: ruta protegida por rol, consultas sujetas a RLS, RPC `SECURITY DEFINER` con `search_path = ''` y validación explícita de rol, bloqueo de fila y validación de saldos. La entrega global independiente y la eliminación física de pagos están bien delimitadas en SQL y no debilitan los controles previos.
+
+Sin embargo, **el estado actual no está completamente verificado**: la migración `20261215000100` no está aplicada en la base local (ni consta en remoto), el test pgTAP 13 falla en su montaje y no cubre la RPC, y las integraciones HTTP, la prueba visual de la nueva vista, el escaneo del QR y la impresión física no se re-ejecutaron el 2026-12-15. El build, lint, TypeScript, `npm audit` y las 723 aserciones pgTAP de los 12 archivos restantes sí se ejecutaron y pasaron.
+
+No se puede afirmar que el sistema sea «100 % seguro» ni que el rendimiento sea óptimo: no hay mediciones de producción, el proyecto remoto no se verificó y persisten los riesgos de endurecimiento y proceso del informe base. Antes de considerar estas funcionalidades operativas en producción deben corregirse TEST-07 y DB-15, aplicarse las migraciones con autorización, verificarse en remoto y completarse las pruebas visuales y funcionales pendientes descritas en `mejoras.md` §29.6. Ningún archivo de la aplicación, SQL funcional, configuración o dependencia fue modificado en esta auditoría.
+
+*Auditoría realizada sin modificar código fuente, SQL funcional, configuración, dependencias ni entornos remotos. Documentos actualizados: `AUDITORIA_TECNICA.md`, `README.md`, `mejoras.md` (revisión original 2026-12-14 y actualización 2026-12-15 en §16).*

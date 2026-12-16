@@ -7,6 +7,10 @@ import { useAuth } from '../auth/auth-context'
 import { useCuentasBancariasQuery } from '../cuentas-bancarias/use-cuentas-bancarias'
 import { useEmpresasQuery } from '../empresas/use-empresas'
 import { useTiposPrendaQuery } from '../tipos-prenda/use-tipos-prenda'
+import { NotaDeleteModal } from './NotaDeleteModal'
+import { NotaFormModal } from './NotaFormModal'
+import type { NotaFormValues } from './nota-schema'
+import type { NotaPedido } from './notas-api'
 import { PagoDeleteModal, type PagoEliminar } from './PagoDeleteModal'
 import { PagoFormModal } from './PagoFormModal'
 import { PedidoDeleteModal } from './PedidoDeleteModal'
@@ -36,6 +40,12 @@ import {
   pagosToInput,
 } from './pedido-detalle-utils'
 import { getSantiagoToday } from './pedido-utils'
+import {
+  useCreateNota,
+  useDeleteNota,
+  useNotasPedidoQuery,
+  useUpdateNota,
+} from './use-notas'
 import {
   useDeletePedido,
   usePagosPedidoQuery,
@@ -170,6 +180,7 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
 
   const detalleQuery = usePedidoDetalleQuery(userId, pedidoId)
   const pagosQuery = usePagosPedidoQuery(userId, pedidoId)
+  const notasQuery = useNotasPedidoQuery(userId, pedidoId)
   const cuentasQuery = useCuentasBancariasQuery(userId)
   const empresasQuery = useEmpresasQuery(userId)
   const tiposPrendaQuery = useTiposPrendaQuery(userId)
@@ -179,6 +190,9 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   const estadoMutation = useSetPedidoActivo(userId)
   const entregadoMutation = useSetPedidoEntregado(userId)
   const deleteMutation = useDeletePedido(userId)
+  const createNotaMutation = useCreateNota(userId)
+  const updateNotaMutation = useUpdateNota(userId)
+  const deleteNotaMutation = useDeleteNota(userId)
 
   const [editOpen, setEditOpen] = useState(false)
   const [estadoOpen, setEstadoOpen] = useState(false)
@@ -188,12 +202,19 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
   const [itemEstadoTarget, setItemEstadoTarget] = useState<PedidoItem | null>(null)
   const [pagoFormTarget, setPagoFormTarget] = useState<{ pagoId: string | null } | null>(null)
   const [pagoDeleteTarget, setPagoDeleteTarget] = useState<PedidoPago | null>(null)
-  const [notasPorPedido, setNotasPorPedido] = useState<Record<string, string>>({})
+  const [notaFormTarget, setNotaFormTarget] = useState<{ nota: NotaPedido | null } | null>(null)
+  const [notaDeleteTarget, setNotaDeleteTarget] = useState<NotaPedido | null>(null)
 
   const detalle = detalleQuery.data
   const pagos = pagosQuery.data ?? []
+  const notas = notasQuery.data ?? []
   const cuentas = cuentasQuery.data ?? []
   const items = detalle?.items ?? []
+
+  const notasMutando =
+    createNotaMutation.isPending ||
+    updateNotaMutation.isPending ||
+    deleteNotaMutation.isPending
 
   const total = calcularTotal(items)
   const abonado = calcularAbonado(pagos)
@@ -384,6 +405,48 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
     }
   }
 
+  const handleGuardarNota = async (values: NotaFormValues) => {
+    if (!detalle || !notaFormTarget) return
+
+    try {
+      if (notaFormTarget.nota) {
+        await updateNotaMutation.mutateAsync({
+          pedidoId: detalle.id,
+          notaId: notaFormTarget.nota.id,
+          titulo: values.titulo,
+          texto: values.texto,
+        })
+        toast.success('Nota actualizada.')
+      } else {
+        await createNotaMutation.mutateAsync({
+          pedidoId: detalle.id,
+          titulo: values.titulo,
+          texto: values.texto,
+        })
+        toast.success('Nota creada.')
+      }
+
+      setNotaFormTarget(null)
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No se pudo guardar la nota.'))
+    }
+  }
+
+  const handleEliminarNota = async () => {
+    if (!detalle || !notaDeleteTarget) return
+
+    try {
+      await deleteNotaMutation.mutateAsync({
+        pedidoId: detalle.id,
+        notaId: notaDeleteTarget.id,
+      })
+      toast.success('Nota eliminada.')
+      setNotaDeleteTarget(null)
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No se pudo eliminar la nota.'))
+    }
+  }
+
   if (detalleQuery.isPending || pagosQuery.isPending) {
     return <PedidoDetalleSkeleton />
   }
@@ -469,10 +532,18 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
             aria-label="Información de contexto del pedido"
           >
             <PedidoDetalleNotas
-              nota={notasPorPedido[detalle.id] ?? ''}
-              onGuardar={(nota) =>
-                setNotasPorPedido((actuales) => ({ ...actuales, [detalle.id]: nota }))
+              notas={notas}
+              isLoading={notasQuery.isPending}
+              error={
+                notasQuery.isError
+                  ? getErrorMessage(notasQuery.error, 'No se pudieron cargar las notas del pedido.')
+                  : null
               }
+              isBusy={notasMutando}
+              onRetry={() => void notasQuery.refetch()}
+              onCreate={() => setNotaFormTarget({ nota: null })}
+              onEdit={(nota) => setNotaFormTarget({ nota })}
+              onDelete={(nota) => setNotaDeleteTarget(nota)}
             />
 
             <PedidoDetalleCliente
@@ -550,6 +621,25 @@ function PedidoDetalleContenido({ pedidoId }: PedidoDetalleContenidoProps) {
           aviso="El pago se eliminará definitivamente del pedido. Después de eliminarlo se recalcularán el total abonado y el saldo pendiente."
           onClose={() => setPagoDeleteTarget(null)}
           onConfirm={() => void handleEliminarPago()}
+        />
+      )}
+
+      {notaFormTarget && (
+        <NotaFormModal
+          key={notaFormTarget.nota?.id ?? 'nueva'}
+          nota={notaFormTarget.nota}
+          isSaving={createNotaMutation.isPending || updateNotaMutation.isPending}
+          onClose={() => setNotaFormTarget(null)}
+          onSave={(values) => void handleGuardarNota(values)}
+        />
+      )}
+
+      {notaDeleteTarget && (
+        <NotaDeleteModal
+          nota={notaDeleteTarget}
+          isDeleting={deleteNotaMutation.isPending}
+          onClose={() => setNotaDeleteTarget(null)}
+          onConfirm={() => void handleEliminarNota()}
         />
       )}
 
