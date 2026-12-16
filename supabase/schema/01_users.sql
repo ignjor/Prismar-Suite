@@ -1,29 +1,10 @@
--- PRISMAR SUITE · RBAC: perfiles de usuario y autorización por rol
+-- PRISMAR SUITE · Usuarios (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Crea public.users como fuente de verdad del rol de cada cuenta de Supabase Auth.
+-- Equivale a: supabase/migrations/20261212000000_create_users_rbac.sql
+-- Requiere el esquema auth de Supabase (auth.users y auth.uid()).
 --
--- Verificado el 2026-12-12 en modo lectura: public.users NO existía en el
--- proyecto remoto (PostgREST respondía PGRST205), por lo que esta migración crea
--- la tabla desde cero sin eliminar datos.
---
--- Decisiones de diseño:
---   * El rol vive en public.users y NUNCA en user_metadata: el usuario puede
---     modificar sus propios metadatos, por lo que no son una fuente de
---     autorización válida.
---   * El correo se duplica en el perfil porque la pantalla de administración
---     necesita consultarlo. La Edge Function admin-users mantiene Auth y el
---     perfil sincronizados.
---   * Las escrituras sobre public.users solo se realizan con la clave
---     privilegiada desde la Edge Function. El cliente no tiene INSERT/UPDATE/
---     DELETE, ni siquiera Admin.
---   * La FK usa ON DELETE CASCADE: al eliminar la cuenta Auth se elimina su
---     perfil. No se añaden claves foráneas desde tablas empresariales, de modo
---     que los registros históricos no se borran en cascada.
---
--- ADVERTENCIA: no ejecutar `alter table public.users force row level security`.
--- La función public.current_app_role() es SECURITY DEFINER y consulta esta
--- tabla; si FORCE se activa, el propietario también queda sujeto a las
--- políticas y se produce recursión / denegación.
+-- Nota: la Edge Function admin-users necesita los GRANT manuales de service_role
+-- sobre public.users documentados en README.md §9. No forman parte de las migraciones.
 
 begin;
 
@@ -59,11 +40,9 @@ comment on column public.users.id is 'Mismo UUID que auth.users.id.';
 comment on column public.users.role is 'admin | manager | user. Solo lo modifica la Edge Function admin-users.';
 comment on column public.users.email is 'Copia del correo de Supabase Auth, normalizada en minúsculas.';
 
-
 -- -----------------------------------------------------------------------------
 -- Funciones auxiliares
 -- -----------------------------------------------------------------------------
-
 -- Devuelve el rol del usuario autenticado. Sin parámetros: el cliente no puede
 -- consultar ni elevar el rol de otra persona. SECURITY DEFINER permite leer
 -- public.users desde las políticas sin recursión; el search_path vacío y las

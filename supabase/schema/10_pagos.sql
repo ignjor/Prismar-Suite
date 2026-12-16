@@ -1,148 +1,44 @@
--- PRISMAR SUITE · Eliminación física de pagos (aplicación manual, idempotente)
+-- PRISMAR SUITE · Pagos (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Snippet equivalente a la migración
--- 20261214000100_eliminar_anulacion_pagos.sql. Sirve para adaptar una base
--- existente desde el SQL Editor de Supabase:
---
---   * Elimina físicamente los pagos antiguos con anulado = true.
---   * Conserva intactos los pagos con anulado = false (montos, cuentas, fechas e ids).
---   * Retira columnas, restricciones, índices, triggers y funciones de anulación.
---   * Recrea las RPC transaccionales: update_pedido_with_items recibe
---     p_pagos_eliminar_ids y ejecuta DELETE físico dentro de la misma transacción.
---   * Mantiene las FK ON DELETE RESTRICT de pagos.pedido_id y
---     pagos.cuenta_bancaria_id.
---
--- * No recrea tablas, no reinicia secuencias y no modifica tablas ajenas.
--- * Se puede ejecutar más de una vez sin efectos adicionales.
--- * Se ejecuta dentro de una transacción y aborta sin cambios si public.pagos no
---   existe o si las FK no usan ON DELETE RESTRICT.
--- * No se ejecuta automáticamente ni desde el pipeline de despliegue.
--- -----------------------------------------------------------------------------
+-- Equivale a:
+--   * supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql
+--   * supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql (modelo definitivo sin anulación)
+--   * supabase/migrations/20261215000100_pedido_entregado_pagos.sql (update_pedido_pagos)
+-- Requiere: 07_pedidos.sql, 08_pedido_items.sql, 09_cuentas_bancarias.sql
 
 begin;
 
--- 1. Preflight --------------------------------------------------------------------
+create table public.pagos (
+  id uuid not null default gen_random_uuid(),
+  pedido_id uuid not null,
+  cuenta_bancaria_id uuid not null,
+  monto numeric(12, 0) not null,
+  fecha_pago date not null default ((now() at time zone 'America/Santiago')::date),
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
 
-do $$
-begin
-  if not exists (
-    select 1
-    from information_schema.tables
-    where table_schema = 'public'
-      and table_name = 'pagos'
-  ) then
-    raise exception 'La tabla public.pagos no existe; la migración no puede aplicarse.'
-      using errcode = '42P01';
-  end if;
-
-  if exists (
-    select 1
-    from pg_catalog.pg_constraint c
-    where c.conrelid = 'public.pagos'::regclass
-      and c.conname in ('pagos_pedido_id_fkey', 'pagos_cuenta_bancaria_id_fkey')
-      and c.confdeltype <> 'r'
-  ) then
-    raise exception 'Las claves foráneas de public.pagos deben usar ON DELETE RESTRICT; la migración se aborta sin cambios.'
-      using errcode = '23514';
-  end if;
-end;
-$$;
-
--- 2. Retirar triggers y funciones obsoletas ----------------------------------------
-
-drop trigger if exists pagos_guard_update on public.pagos;
-drop function if exists public.guard_pagos_update();
-
-drop trigger if exists pagos_prevent_delete on public.pagos;
-drop function if exists public.prevent_pagos_delete();
-
--- 3. Eliminar físicamente los pagos anulados ----------------------------------------
-
-do $$
-declare
-  v_existe_anulado boolean;
-  v_total bigint;
-  v_anulados bigint := 0;
-  v_activos bigint := 0;
-  v_eliminados bigint := 0;
-begin
-  select exists (
-    select 1
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'pagos'
-      and column_name = 'anulado'
-  )
-    into v_existe_anulado;
-
-  select count(*)
-    into v_total
-  from public.pagos;
-
-  if v_existe_anulado then
-    execute 'select count(*) from public.pagos where anulado' into v_anulados;
-    execute 'select count(*) from public.pagos where not anulado' into v_activos;
-
-    if v_anulados > 0 then
-      execute 'delete from public.pagos where anulado';
-      get diagnostics v_eliminados = row_count;
-    end if;
-
-    raise notice 'Pagos anulados eliminados físicamente: %', v_eliminados;
-    raise notice 'Pagos conservados: %', v_activos;
-  else
-    raise notice 'La columna public.pagos.anulado no existe; no hay pagos anulados que eliminar. Pagos conservados: %', v_total;
-  end if;
-end;
-$$;
-
--- 4. Retirar índice parcial, restricciones y columnas de anulación -----------------
-
-drop index if exists public.pagos_activos_pedido_idx;
-
-alter table public.pagos drop constraint if exists pagos_anulado_check;
-alter table public.pagos drop constraint if exists pagos_anulado_by_fkey;
-
-alter table public.pagos drop column if exists anulado;
-alter table public.pagos drop column if exists anulado_at;
-alter table public.pagos drop column if exists anulado_by;
-
--- 5. Índices y claves foráneas definitivas -----------------------------------------
-
-create index if not exists pagos_pedido_id_idx
-  on public.pagos (pedido_id);
-
-create index if not exists pagos_cuenta_bancaria_id_idx
-  on public.pagos (cuenta_bancaria_id);
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_catalog.pg_constraint
-    where conrelid = 'public.pagos'::regclass
-      and conname = 'pagos_pedido_id_fkey'
-  ) then
-    alter table public.pagos
-      add constraint pagos_pedido_id_fkey
-      foreign key (pedido_id) references public.pedidos (id) on delete restrict;
-  end if;
-
-  if not exists (
-    select 1
-    from pg_catalog.pg_constraint
-    where conrelid = 'public.pagos'::regclass
-      and conname = 'pagos_cuenta_bancaria_id_fkey'
-  ) then
-    alter table public.pagos
-      add constraint pagos_cuenta_bancaria_id_fkey
-      foreign key (cuenta_bancaria_id) references public.cuentas_bancarias (id) on delete restrict;
-  end if;
-end;
-$$;
+  constraint pagos_pkey primary key (id),
+  constraint pagos_pedido_id_fkey
+    foreign key (pedido_id) references public.pedidos (id) on delete restrict,
+  constraint pagos_cuenta_bancaria_id_fkey
+    foreign key (cuenta_bancaria_id) references public.cuentas_bancarias (id) on delete restrict,
+  constraint pagos_created_by_fkey
+    foreign key (created_by) references auth.users (id) on delete set null,
+  constraint pagos_updated_by_fkey
+    foreign key (updated_by) references auth.users (id) on delete set null,
+  constraint pagos_monto_check check (monto > 0 and monto = trunc(monto))
+);
 
 comment on table public.pagos is
   'Movimientos de pago asociados a pedidos. Un pedido puede tener varios pagos; las eliminaciones son físicas y se ejecutan por las RPC de Pedidos.';
+
+comment on column public.pagos.monto is
+  'Importe del pago en pesos chilenos enteros y mayor que cero (numeric(12,0)).';
+
+comment on column public.pagos.fecha_pago is
+  'Fecha calendario del pago (DATE, sin hora). El valor predeterminado usa America/Santiago.';
 
 comment on column public.pagos.cuenta_bancaria_id is
   'Cuenta bancaria que recibió el pago. ON DELETE RESTRICT: una cuenta con pagos registrados no puede eliminarse.';
@@ -150,9 +46,44 @@ comment on column public.pagos.cuenta_bancaria_id is
 comment on column public.pagos.pedido_id is
   'Pedido al que pertenece el pago. ON DELETE RESTRICT: un pedido con pagos registrados no puede eliminarse.';
 
--- 6. Protección de la identidad del pago -------------------------------------------
+-- Índices respaldados por las consultas reales -----------------------------------
+-- pedido_id: integridad de la FK y listados completos del pedido.
+-- cuenta_bancaria_id: integridad de la FK y comprobación de cuentas con pagos.
 
-create or replace function public.guard_pagos_update()
+create index pagos_pedido_id_idx
+  on public.pagos (pedido_id);
+
+create index pagos_cuenta_bancaria_id_idx
+  on public.pagos (cuenta_bancaria_id);
+
+-- Triggers de fechas y protección de la identidad del pago ------------------------
+
+create function public.set_pagos_timestamps()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := pg_catalog.clock_timestamp();
+  end if;
+
+  new.updated_at := pg_catalog.clock_timestamp();
+  return new;
+end;
+$$;
+
+comment on function public.set_pagos_timestamps() is
+  'Mantiene created_at y updated_at de public.pagos.';
+create trigger pagos_set_timestamps
+  before insert or update on public.pagos
+  for each row
+  execute function public.set_pagos_timestamps();
+
+revoke all on function public.set_pagos_timestamps() from public;
+revoke all on function public.set_pagos_timestamps() from anon;
+
+create function public.guard_pagos_update()
 returns trigger
 language plpgsql
 set search_path = ''
@@ -174,8 +105,6 @@ $$;
 
 comment on function public.guard_pagos_update() is
   'Protege la identidad de un pago: impide cambiar de pedido o de identificador.';
-
-drop trigger if exists pagos_guard_update on public.pagos;
 create trigger pagos_guard_update
   before update on public.pagos
   for each row
@@ -184,9 +113,13 @@ create trigger pagos_guard_update
 revoke all on function public.guard_pagos_update() from public;
 revoke all on function public.guard_pagos_update() from anon;
 
--- 7. Integridad financiera diferida -------------------------------------------------
+-- Integridad financiera diferida ---------------------------------------------------
+-- El total oficial del pedido es SUM(precio × cantidad) de pedido_items y el total
+-- abonado es SUM(monto) de todos los pagos registrados del pedido. Esta comprobación
+-- diferida respalda el invariante aunque otra operación directa cambie el total
+-- o los pagos.
 
-create or replace function public.assert_pedido_pagos_integridad(p_pedido_id uuid)
+create function public.assert_pedido_pagos_integridad(p_pedido_id uuid)
 returns void
 language plpgsql
 set search_path = ''
@@ -229,14 +162,38 @@ $$;
 comment on function public.assert_pedido_pagos_integridad(uuid) is
   'Verifica que el total abonado (SUM de los pagos registrados) no supere el total oficial del pedido.';
 
-drop trigger if exists pagos_integridad on public.pagos;
+create function public.check_pedido_pagos_integridad()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_pedido_id uuid;
+begin
+  if tg_table_name = 'pagos' then
+    if tg_op = 'DELETE' then
+      v_pedido_id := old.pedido_id;
+    else
+      v_pedido_id := new.pedido_id;
+    end if;
+  elsif tg_op = 'DELETE' then
+    v_pedido_id := old.pedido_id;
+  else
+    v_pedido_id := new.pedido_id;
+  end if;
+
+  perform public.assert_pedido_pagos_integridad(v_pedido_id);
+  return null;
+end;
+$$;
+
+comment on function public.check_pedido_pagos_integridad() is
+  'Constraint trigger diferido sobre pagos y pedido_items: mantiene el saldo no negativo del pedido.';
 create constraint trigger pagos_integridad
   after insert or update on public.pagos
   deferrable initially deferred
   for each row
   execute function public.check_pedido_pagos_integridad();
-
-drop trigger if exists pedido_items_pagos_integridad on public.pedido_items;
 create constraint trigger pedido_items_pagos_integridad
   after insert or update or delete on public.pedido_items
   deferrable initially deferred
@@ -247,9 +204,21 @@ revoke all on function public.assert_pedido_pagos_integridad(uuid) from public;
 revoke all on function public.assert_pedido_pagos_integridad(uuid) from anon;
 grant execute on function public.assert_pedido_pagos_integridad(uuid) to authenticated;
 
--- 8. Payload de pagos: solo insert y update ----------------------------------------
+revoke all on function public.check_pedido_pagos_integridad() from public;
+revoke all on function public.check_pedido_pagos_integridad() from anon;
 
-create or replace function public.pagos_payload(p_pagos jsonb, p_permitir_existentes boolean)
+-- Payload de pagos ----------------------------------------------------------------
+-- Valida y tipa las operaciones de pago recibidas por las RPC sin SQL dinámico:
+--
+--   * { op: 'insert', cuenta_bancaria_id, monto, fecha_pago }
+--   * { op: 'update', id, cuenta_bancaria_id, monto, fecha_pago }
+--
+-- Las eliminaciones físicas no viajan dentro de p_pagos: se indican aparte con
+-- p_pagos_eliminar_ids en update_pedido_with_items y update_pedido_pagos.
+-- Una lista vacía es válida (pedido sin pagos). Las operaciones sobre pagos
+-- existentes solo se permiten al editar un pedido o al administrar sus pagos.
+
+create function public.pagos_payload(p_pagos jsonb, p_permitir_existentes boolean)
 returns table (
   op text,
   pago_id uuid,
@@ -414,26 +383,16 @@ revoke all on function public.pagos_payload(jsonb, boolean) from public;
 revoke all on function public.pagos_payload(jsonb, boolean) from anon;
 revoke all on function public.pagos_payload(jsonb, boolean) from authenticated;
 
--- 9. RPC de Pedidos: firmas anteriores retiradas -----------------------------------
+-- RPC: administrar solo los pagos de un pedido -------------------------------------
+-- Equivale a la migración 20261215000100_pedido_entregado_pagos.sql. Opera
+-- exclusivamente sobre public.pagos (altas, ediciones y eliminaciones físicas)
+-- sin modificar public.pedidos ni public.pedido_items, por lo que sigue
+-- disponible aunque el pedido esté entregado.
+-- Bloquea la fila del pedido con FOR UPDATE, valida pertenencia, cuentas
+-- activas y que el total abonado no supere el total oficial del pedido.
 
-drop function if exists public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb);
-drop function if exists public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb);
-drop function if exists public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb);
-
--- 10. update_pedido_with_items con eliminación física de pagos ---------------------
--- Bloquea la fila del pedido con FOR UPDATE, recalcula el total oficial y el total
--- abonado dentro de la misma transacción y aplica solo las operaciones de pago
--- indicadas: los pagos omitidos permanecen intactos. Los pagos indicados en
--- p_pagos_eliminar_ids se eliminan físicamente mediante DELETE.
-
-create or replace function public.update_pedido_with_items(
+create function public.update_pedido_pagos(
   p_pedido_id uuid,
-  p_nombre_cliente text,
-  p_telefono_cliente text,
-  p_fecha_entrega date,
-  p_empresa_id uuid,
-  p_entregado boolean,
-  p_items jsonb,
   p_pagos jsonb,
   p_pagos_eliminar_ids uuid[] default '{}'::uuid[]
 )
@@ -444,14 +403,7 @@ set search_path = ''
 as $$
 declare
   v_role text;
-  v_nombre text;
-  v_telefono text;
-  v_entregado_actual boolean;
-  v_entregado boolean := coalesce(p_entregado, false);
-  v_item_ids uuid[];
-  v_item record;
-  v_catalogo record;
-  v_actualizada uuid;
+  v_pedido_id uuid;
   v_pago_ids_existentes uuid[];
   v_pagos_eliminar uuid[] := '{}';
   v_eliminar_id uuid;
@@ -466,11 +418,13 @@ begin
   v_role := public.current_app_role();
 
   if v_role is null or v_role not in ('admin', 'manager') then
-    raise exception 'No tienes permisos para actualizar pedidos.'
+    raise exception 'No tienes permisos para actualizar pagos de pedidos.'
       using errcode = '42501';
   end if;
 
-  select p.entregado into v_entregado_actual
+  -- Bloquea la fila del pedido para serializar operaciones concurrentes sobre
+  -- sus pagos y el cálculo del saldo pendiente.
+  select p.id into v_pedido_id
   from public.pedidos p
   where p.id = p_pedido_id
   for update;
@@ -478,46 +432,6 @@ begin
   if not found then
     raise exception 'El pedido no existe o ya no está disponible.'
       using errcode = 'P0002';
-  end if;
-
-  if v_entregado_actual then
-    raise exception 'Un pedido entregado ya no puede modificarse; solo puede desactivarse o reactivarse.'
-      using errcode = '23514';
-  end if;
-
-  v_nombre := public.validate_pedido_nombre_cliente(p_nombre_cliente);
-  v_telefono := public.validate_pedido_telefono(p_telefono_cliente);
-
-  if p_fecha_entrega is null then
-    raise exception 'La fecha de entrega es obligatoria.'
-      using errcode = '23514';
-  end if;
-
-  if p_empresa_id is not null
-    and not exists (select 1 from public.empresas e where e.id = p_empresa_id) then
-    raise exception 'La empresa seleccionada ya no existe.'
-      using errcode = '23503';
-  end if;
-
-  select coalesce(
-    pg_catalog.array_agg(payload.item_id) filter (where payload.item_id is not null),
-    '{}'
-  )
-    into v_item_ids
-  from public.pedido_items_payload(p_items, true) as payload;
-
-  if exists (
-    select 1
-    from pg_catalog.unnest(v_item_ids) as t(item_id)
-    where not exists (
-      select 1
-      from public.pedido_items i
-      where i.id = t.item_id
-        and i.pedido_id = p_pedido_id
-    )
-  ) then
-    raise exception 'Una de las líneas no pertenece a este pedido.'
-      using errcode = '22023';
   end if;
 
   -- Pagos: valida el payload y que los pagos existentes pertenezcan al pedido.
@@ -591,89 +505,7 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Quita las líneas omitidas. Los estados y valores de las conservadas no se
-  -- tocan salvo que el payload los modifique expresamente.
-  delete from public.pedido_items i
-  where i.pedido_id = p_pedido_id
-    and not (i.id = any (v_item_ids));
-
-  for v_item in
-    select payload.item_id, payload.producto_id, payload.variante_id,
-           payload.medidas, payload.precio, payload.cantidad, payload.completo
-    from public.pedido_items_payload(p_items, true) as payload
-  loop
-    if v_item.item_id is null then
-      select c.nombre, c.tipo_prenda, c.empresa, c.talla
-        into v_catalogo
-      from public.pedido_item_catalogo(v_item.producto_id, v_item.variante_id) as c;
-
-      if not found then
-        raise exception 'El producto o la talla seleccionada ya no está disponible.'
-          using errcode = '23514',
-                hint = 'Actualiza el catálogo y vuelve a seleccionar el producto.';
-      end if;
-
-      insert into public.pedido_items (
-        pedido_id,
-        nombre,
-        tipo_prenda,
-        medidas,
-        empresa,
-        talla,
-        precio,
-        cantidad,
-        completo
-      )
-      values (
-        p_pedido_id,
-        v_catalogo.nombre,
-        v_catalogo.tipo_prenda,
-        coalesce(v_item.medidas, '{}'::jsonb),
-        v_catalogo.empresa,
-        v_catalogo.talla,
-        v_item.precio,
-        coalesce(v_item.cantidad, 1),
-        coalesce(v_item.completo, false)
-      );
-    else
-      v_actualizada := null;
-
-      update public.pedido_items i
-         set medidas = coalesce(v_item.medidas, i.medidas),
-             precio = v_item.precio,
-             cantidad = coalesce(v_item.cantidad, i.cantidad),
-             completo = coalesce(v_item.completo, i.completo)
-       where i.id = v_item.item_id
-         and i.pedido_id = p_pedido_id
-       returning i.id into v_actualizada;
-
-      if v_actualizada is null then
-        raise exception 'Una de las líneas no pertenece a este pedido.'
-          using errcode = '22023';
-      end if;
-    end if;
-  end loop;
-
-  if not exists (
-    select 1
-    from public.pedido_items i
-    where i.pedido_id = p_pedido_id
-  ) then
-    raise exception 'El pedido debe conservar al menos un producto.'
-      using errcode = '23514';
-  end if;
-
-  if v_entregado and exists (
-    select 1
-    from public.pedido_items i
-    where i.pedido_id = p_pedido_id
-      and i.completo = false
-  ) then
-    raise exception 'No se puede entregar un pedido con productos incompletos.'
-      using errcode = '23514';
-  end if;
-
-  -- Total oficial del pedido recalculado desde PostgreSQL.
+  -- Total oficial del pedido calculado desde PostgreSQL.
   select coalesce(pg_catalog.sum(i.precio * i.cantidad), 0)
     into v_total
   from public.pedido_items i
@@ -768,7 +600,7 @@ begin
   if v_abonado > v_total then
     raise exception 'El total abonado no puede superar el total del pedido.'
       using errcode = '23514',
-            hint = 'Si el total del pedido baja, ajusta los pagos antes de guardar.';
+            hint = 'Ajusta el monto del pago al saldo pendiente antes de guardar.';
   end if;
 
   -- Aplica las operaciones de pago: altas y ediciones.
@@ -823,28 +655,49 @@ begin
         using errcode = '22023';
     end if;
   end if;
-
-  update public.pedidos p
-     set nombre_cliente = v_nombre,
-         telefono_cliente = v_telefono,
-         fecha_entrega = p_fecha_entrega,
-         empresa_id = p_empresa_id,
-         entregado = v_entregado
-   where p.id = p_pedido_id;
 end;
 $$;
 
-comment on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) is
-  'Actualiza un pedido, sincroniza sus líneas, aplica altas y ediciones de pagos y elimina físicamente los pagos indicados en p_pagos_eliminar_ids en una sola transacción, validando el saldo pendiente.';
+comment on function public.update_pedido_pagos(uuid, jsonb, uuid[]) is
+  'Administra solo los pagos de un pedido (altas, ediciones y eliminaciones físicas) en una sola transacción. No modifica pedidos ni pedido_items, por lo que sigue disponible para pedidos entregados.';
 
-revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from public;
-revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from anon;
-grant execute on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) to authenticated;
+revoke all on function public.update_pedido_pagos(uuid, jsonb, uuid[]) from public;
+revoke all on function public.update_pedido_pagos(uuid, jsonb, uuid[]) from anon;
+grant execute on function public.update_pedido_pagos(uuid, jsonb, uuid[]) to authenticated;
+
+-- RPC de consulta: cuentas con pagos asociados ------------------------------------
+-- Devuelve las cuentas que tienen pagos registrados para deshabilitar su
+-- eliminación sin consultas N+1. La FK ON DELETE RESTRICT es la protección
+-- definitiva.
+
+create function public.cuentas_bancarias_con_pagos()
+returns table (cuenta_bancaria_id uuid)
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if public.current_app_role() is null
+    or public.current_app_role() not in ('admin', 'manager') then
+    raise exception 'No tienes permisos para consultar los pagos de las cuentas bancarias.'
+      using errcode = '42501';
+  end if;
+
+  return query
+  select distinct p.cuenta_bancaria_id
+  from public.pagos p;
+end;
+$$;
 
 comment on function public.cuentas_bancarias_con_pagos() is
   'Devuelve las cuentas bancarias con pagos registrados asociados en una sola consulta agregada.';
 
--- 11. RLS y privilegios definitivos de pagos ---------------------------------------
+revoke all on function public.cuentas_bancarias_con_pagos() from public;
+revoke all on function public.cuentas_bancarias_con_pagos() from anon;
+grant execute on function public.cuentas_bancarias_con_pagos() to authenticated;
+
+-- RLS y privilegios de pagos ------------------------------------------------------
 -- Las escrituras directas quedan revocadas: los pagos solo se crean, editan y
 -- eliminan mediante las RPC transaccionales de Pedidos.
 
@@ -854,44 +707,10 @@ revoke all on public.pagos from public;
 revoke all on public.pagos from anon;
 revoke all on public.pagos from authenticated;
 grant select on public.pagos to authenticated;
-
-drop policy if exists "pagos_select_admins_managers" on public.pagos;
 create policy "pagos_select_admins_managers"
   on public.pagos
   for select
   to authenticated
   using (public.current_app_role() in ('admin', 'manager'));
-
-revoke all on function public.cuentas_bancarias_con_pagos() from public;
-revoke all on function public.cuentas_bancarias_con_pagos() from anon;
-grant execute on function public.cuentas_bancarias_con_pagos() to authenticated;
-
--- 12. Verificación final ------------------------------------------------------------
-
-do $$
-begin
-  if exists (
-    select 1
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'pagos'
-      and column_name in ('anulado', 'anulado_at', 'anulado_by')
-  ) then
-    raise exception 'La migración no pudo retirar todas las columnas de anulación de public.pagos.';
-  end if;
-
-  if exists (
-    select 1
-    from pg_catalog.pg_constraint c
-    where c.conrelid = 'public.pagos'::regclass
-      and c.conname in ('pagos_pedido_id_fkey', 'pagos_cuenta_bancaria_id_fkey')
-      and c.confdeltype <> 'r'
-  ) then
-    raise exception 'Las claves foráneas de public.pagos no conservan ON DELETE RESTRICT.';
-  end if;
-
-  raise notice 'Eliminación física de pagos aplicada correctamente.';
-end;
-$$;
 
 commit;
