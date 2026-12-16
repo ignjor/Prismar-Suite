@@ -182,7 +182,7 @@
 }
 
 .pedido-detalle-item {
-    grid-template-areas: 'producto empresa estado total acciones';
+    grid-template-areas: 'producto empresa total estado acciones';
     padding: 9px 14px;
     border-bottom: 1px solid var(--line);
     transition: background-color 0.14s ease;
