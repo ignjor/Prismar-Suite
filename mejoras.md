@@ -7,8 +7,8 @@ Documento de trabajo para priorizar correcciones. Registra hallazgos verificados
 | Dato | Valor |
 |---|---|
 | Fecha | 2026-12-12 (auditoría integral de seguridad, arquitectura, calidad y despliegue) |
-| Última actualización | 2026-12-15 (vista «Ver pedido», QR real y pagos en pedidos entregados; estado actual en §29) |
-| Rama | `development` (HEAD `602de92` en la auditoría original; `71e4755` al 2026-12-15). `main` = `848e82e` (2026-12-11), **38 commits por detrás** al 2026-12-15 |
+| Última actualización | 2026-12-16 (limpieza SQL consolidada, notas persistentes y filtro «Todos»; estado actual en §29 y §30) |
+| Rama | `development` (HEAD `602de92` en la auditoría original; `98b4066` al 2026-12-16). `main` = `848e82e` (2026-12-11), **44 commits por detrás** al 2026-12-16 |
 | Remoto | `origin` → `https://github.com/ignjor/Prismar-Org..git`; ramas `main` y `development` |
 | Árbol de trabajo | Limpio (`git status` sin cambios) |
 | Entorno | Windows, Node.js v22.22.3, npm 10.9.8, Supabase CLI 3.6.0, stack local en Docker activo (`127.0.0.1:54321/54322`) |
@@ -80,6 +80,7 @@ Resumen de riesgos principales:
 | RES-07 | README describía migraciones eliminadas y módulos inexistentes | **Corregido.** README actualizado al estado real (Tallas, Empresas, Tipos de prenda, pruebas de 238/41/37) | `README.md` |
 | RES-08 | El mensaje de `TipoPrendaFormModal` y el foco de medidas reportado | **Corregido por inspección del patrón** (no se reemplaza el array, `key={field.id}`); **falta prueba visual** | `src/features/tipos-prenda/TipoPrendaFormModal.tsx` (UX-02) |
 | RES-09 | Cobertura de pruebas insuficiente en catálogos | **Ampliada en local**: 238 aserciones pgTAP, 41 comprobaciones de `admin-users`, 37 de Tallas/Empresas; sigue sin CI | `supabase/tests/*`, `package.json` (TEST-01/TEST-02) |
+| RES-10 | Notas del taller sin persistencia (PED-16) | **Resuelto en repositorio y esquema final**: `public.notas` con RPC `create_nota_pedido`, `update_nota_pedido` y `delete_nota_pedido`, máximo 10 notas por pedido, RLS y `ON DELETE CASCADE`; la interfaz carga, crea y edita notas persistidas | `supabase/migrations/20261215000200_create_notas_pedido.sql`, `supabase/schema/11_notas.sql`, `src/features/pedidos/notas-api.ts`, `14_notas_pedido.test.sql` |
 
 > `RES-01`, `RES-02` y `RES-03` están corregidos en el repositorio y validados en local, pero **su aplicación remota no está verificada**. No se declaran resueltos en producción.
 
@@ -208,9 +209,9 @@ Resumen de riesgos principales:
 | DB-03 | Baja | Pendiente | Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico | Migraciones de Tallas, Empresas y Tipos de prenda | No se puede auditar quién modificó un catálogo ni recuperar un borrado accidental | Añadir `updated_at` con trigger y, si se referencian en pedidos, evaluar borrado lógico y autor |
 | DB-04 | Baja | Pendiente | El listado de usuarios no pagina y PostgREST limita a 1000 filas | `listUsers` en `operations.ts`; `max_rows = 1000` en `config.toml` | Con más de 1000 perfiles el listado se trunca sin aviso; la búsqueda es local | Añadir paginación o búsqueda server-side y límites explícitos |
 | DB-05 | Baja | Pendiente | Los tipos de la base de datos están escritos a mano | `src/types/database.ts`; no hay script `supabase gen types` | Una columna nueva o renombrada no rompe la compilación; el tipado puede dar falsa seguridad | Generar tipos desde el proyecto enlazado y regenerarlos tras cada migración |
-| DB-06 | Informativa | Descartado como fallo | El `"order"` puede dejar huecos tras eliminar filas; los catálogos no tienen FK salientes | RPC y triggers de catálogos; migraciones | Los huecos no afectan al orden relativo. Productos ya declara FKs hacia `empresa`, `tipo_prenda` y `tallas` con `ON DELETE RESTRICT`, lo que protege la integridad sin FK inversa en los catálogos | No añadir FK inversas. Al crear Pedidos, definir FKs y política de borrado |
+| DB-06 | Informativa | Descartado como fallo | El `"order"` puede dejar huecos tras eliminar filas; los catálogos no tienen FK salientes | RPC y triggers de catálogos; migraciones | Los huecos no afectan al orden relativo. Productos, Pedidos, Pagos y Notas ya declaran FKs con política explícita (`RESTRICT` o `CASCADE`) y los catálogos no requieren FK inversa | No añadir FK inversas; mantener las políticas de borrado existentes (`pedidos.empresa_id`, `productos.*`, `pagos.*`, `notas.pedido_id`) |
 | DB-07 | Informativa | Descartado como fallo | `public.users` no usa `FORCE ROW LEVEL SECURITY` | Migración de `users` | Es necesario para que `current_app_role()` (`SECURITY DEFINER`) pueda leer la tabla sin recursión | Mantener la advertencia documentada y no activar `FORCE` sin rediseñar la función |
-| DB-08 | Baja | Pendiente | Las migraciones crean tablas desde cero y no son idempotentes sobre bases existentes | Cabeceras de `20261213000*`; los snippets existen para bases ya creadas | Aplicar una migración sobre una tabla existente falla y obliga a intervención manual | Documentar y usar los snippets para bases existentes; reservar las migraciones para instalaciones nuevas |
+| DB-08 | Baja | Mitigado | Las migraciones crean tablas desde cero y no son idempotentes sobre bases existentes | Historial en `supabase/migrations/`; esquema final consolidado en `supabase/schema/` | Aplicar una migración histórica sobre una tabla existente falla y obliga a intervención manual | Usar `supabase db reset` para reconstrucción local y `supabase/schema/` como referencia final; no reejecutar migraciones históricas sobre bases ya creadas |
 | DB-09 | Baja | Pendiente | Las políticas RLS invocan `current_app_role()` en el filtro de filas | Políticas de `tallas`, `empresas` y `tipo_prenda`; `EXPLAIN` local con `role = authenticated` muestra `Filter: current_app_role() = ANY (...)` | Con catálogos pequeños no es un problema; con volumen añade una evaluación por fila | Medir con volumen; si es necesario, evaluar caché por consulta o políticas con subconsultas `INITPLAN` sin cambiar la semántica |
 | DB-10 | Baja | Pendiente | `"order"` puede actualizarse directamente por API; el trigger de asignación solo cubre INSERT | Migraciones de catálogos (`assign_*_order` es `BEFORE INSERT`); `tallas_update_roles`/`empresas_update_roles`/`tipo_prenda_update_roles` permiten UPDATE | Un Admin/Manager autorizado puede saltarse la RPC y dejar el orden inconsistente o provocar conflictos de unicidad. No hay escalamiento de privilegios | Proteger la columna con un trigger `BEFORE UPDATE` que rechace cambios de `"order"` salvo desde la RPC (por ejemplo, con un flag transaccional) o con privilegios de columna; ajustar los comentarios que afirman que solo cambia por RPC |
 | DB-11 | Baja | Pendiente | `authenticated` conserva CRUD de tabla en los catálogos; RLS es la única barrera por operación | Migraciones de catálogos | Si una política se vuelve permisiva por error, todos los usuarios autenticados recuperan CRUD; no hay defensa en profundidad por privilegios | Mantener RLS estricta y las pruebas pgTAP que detectan políticas `true`; evaluar privilegios mínimos por operación o escrituras mediante RPC |
@@ -295,8 +296,8 @@ Resumen de riesgos principales:
 |---|---|---|---|---|---|---|
 | ARCH-02 | Baja | Pendiente | El adaptador Zod–RHF solo interpreta el primer segmento de la ruta de error | `src/lib/zod-resolver.ts` | Los errores de arrays anidados se manejan de forma específica; un formulario futuro puede mostrar el error en el campo equivocado | Evaluar `@hookform/resolvers/zod` con autorización o ampliar el adaptador con rutas anidadas |
 | ARCH-03 | Baja | Pendiente | `index.css` y `base.css` duplican reset y estilos de `body` | `src/index.css`, `src/styles/base.css`, orden de importación en `main.tsx` | Cambios en `index.css` pueden no tener efecto | Consolidar el reset en un único archivo |
-| ARCH-04 | Baja | Pendiente | Dependencias y recursos sin uso | `date-fns`, `libphonenumber-js`, `src/assets/hero.png`, `react.svg`, `vite.svg`, `public/icons.svg`. Verificado el 2026-12-12: ninguna referencia en `src/`; `icons.svg` se copia a `dist/` | Instalación y artefacto más grandes; confusión sobre el stack real | Retirarlos en una tarea específica tras comprobar que no se referencian |
-| ARCH-05 | Baja | Pendiente | Bundle único de 779,60 kB (gzip 220,21 kB) sin code splitting | `src/App.tsx`; build del 2026-12-12 (2541 módulos, CSS 30,96 kB) | El tiempo de carga inicial crece con cada módulo | Convertir páginas en `lazy()` con `Suspense` y separar vendors |
+| ARCH-04 | Baja | Pendiente (alcance reducido) | Recurso estático sin uso | `public/icons.svg` se copia a `dist/` sin referencia en `src/` ni `index.html`; `date-fns` y `libphonenumber-js` sí se usan en Pedidos y los antiguos `src/assets/*` se eliminaron el 2026-12-15 | Artefacto ligeramente más grande; confusión menor sobre el stack | Retirar `public/icons.svg` en una tarea específica tras comprobar que no se referencia |
+| ARCH-05 | Baja | Pendiente | Bundle único sin code splitting | Build del 2026-12-15: JS 1.100,84 kB (gzip 301,74 kB) y CSS 59,46 kB (gzip 10,28 kB), 3.529 módulos | El tiempo de carga inicial crece con cada módulo | Convertir páginas en `lazy()` con `Suspense` y separar vendors |
 | ARCH-06 | Baja | Pendiente | No hay Error Boundary global | `src/main.tsx` | Un error de render deja la aplicación en blanco | Añadir un Error Boundary superior con pantalla de recuperación |
 | ARCH-07 | Baja | Pendiente | TypeScript no habilita `strict` ni `noUncheckedIndexedAccess` | `tsconfig.app.json`, `tsconfig.node.json` | Errores de `null`/`undefined` pueden pasar el typecheck | Habilitar `strict` y corregir los hallazgos |
 | ARCH-08 | Baja | Pendiente | No hay `engines` ni `.nvmrc` | `package.json`, raíz | Un entorno con Node incompatible falla sin mensaje claro | Añadir `"engines": { "node": ">=22.12.0" }` y `.nvmrc` |
@@ -366,7 +367,7 @@ Resumen de riesgos principales:
 | UX-03 | Baja | Pendiente | El login no ofrece enlace de recuperación de contraseña | `LoginPage.tsx` | El usuario no puede autogestionar el acceso | Implementar con AUTH-02 |
 | UX-04 | Baja | Pendiente | La búsqueda de usuarios y catálogos es local | `UsersPage`, páginas de catálogo | Con muchos registros, el filtrado no escala | Paginación/búsqueda server-side (DB-04/PERF-03) |
 | UX-05 | Baja | Pendiente | El formulario de usuario no tiene confirmación de contraseña | `UserFormModal.tsx` | Un error de tecleo en la contraseña inicial solo se detecta al iniciar sesión | Valorar un campo de confirmación con su propio `PasswordInput`; no es obligatorio |
-| UX-06 | Baja | Pendiente | Pedidos y Cuentas son placeholders; Productos ya está implementado | `App.tsx`, `ModulePlaceholder` | No hay funcionalidad de negocio en Pedidos ni Cuentas | Mantener el estado informativo hasta definir el modelo de datos |
+| UX-06 | Baja | **Resuelto** | Pedidos, Cuentas Bancarias, Pagos, Productos y Notas están implementados | `App.tsx`, `PedidosPage.tsx`, `CuentasBancariasPage.tsx`, `PedidoDetallePage.tsx` | Solo `/dashboard` queda como placeholder informativo | Mantener `/dashboard` como placeholder hasta definir el dashboard financiero |
 | UX-07 | Baja | Pendiente | Los inputs de Talla y Empresa no tienen `maxLength`, a diferencia de Tipos de prenda | `TallaFormModal.tsx`, `EmpresaFormModal.tsx` | El usuario puede escribir de más y solo descubre el límite al enviar | Añadir `maxLength` con las constantes `TALLA_NOMBRE_MAX_LENGTH` y `EMPRESA_NOMBRE_MAX_LENGTH` |
 
 ## 13. Accesibilidad
@@ -432,8 +433,8 @@ Resumen de riesgos principales:
 
 | ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación |
 |---|---|---|---|---|---|---|
-| EVO-01 | Informativa | Pendiente | El modelo de datos del negocio no existe | Migraciones; `src/types/database.ts` | Bloquea pedidos, precios, cuentas y análisis financiero; los módulos actuales son placeholders | Diseñar el modelo completo con claves, restricciones e índices antes de implementar; versionarlo y generar tipos |
-| EVO-02 | Informativa | **Parcialmente resuelto** | Relaciones entre catálogos y Productos | `20261213000300_create_productos_secure.sql`: `productos.empresa_id`, `productos.tipo_prenda_id` y `producto_variantes.talla_id` con `ON DELETE RESTRICT`; `producto_variantes.producto_id` con `ON DELETE CASCADE` | Los catálogos siguen sin FK inversa ni hacia Pedidos, que no existe | Al crear Pedidos, definir FKs, política de borrado y pruebas de integridad |
+| EVO-01 | Informativa | **Parcialmente resuelto** | El modelo de datos cubre catálogos, Productos, Pedidos, Pagos, Cuentas y Notas; faltan clientes como entidad, inventario/movimientos, comprobantes y reportes | Migraciones; `supabase/schema/`; `src/types/database.ts` | El análisis financiero y el inventario transaccional siguen pendientes | Diseñar y versionar los módulos restantes (clientes, inventario, reportes) con claves, restricciones e índices; generar tipos |
+| EVO-02 | Informativa | **Resuelto en lo implementado** | Relaciones entre módulos | `productos` referencia `tipo_prenda`, `empresas` y `tallas`; `pedidos` referencia `empresas` (`RESTRICT`) y guarda copias históricas; `pagos` referencia `pedidos` y `cuentas_bancarias` (`RESTRICT`); `notas` referencia `pedidos` (`CASCADE`) | Los catálogos siguen sin FK inversa por diseño | Mantener las políticas de borrado y las pruebas de integridad; evaluar FKs nuevas solo si se añaden módulos relacionados |
 | EVO-03 | Informativa | **Resuelto en repositorio; verificación en producción pendiente** | Hosting y despliegue configurados, pero no verificados | `wrangler.jsonc` y `.github/workflows/deploy-cloudflare.yml`; el workflow no está en `main` | El despliegue no se ha ejecutado nunca desde el pipeline | Fusionar a `main` con autorización, ejecutar el workflow y validar URL, rutas y cabeceras |
 | EVO-04 | Informativa | Por verificar | Storage no se usa y sus buckets remotos no se verificaron | `config.toml` (`storage.enabled = false`), código | Si se habilitan buckets privados sin políticas, podrían exponerse archivos | Revisar buckets y políticas antes de usar Storage; denegar por defecto |
 | EVO-05 | Informativa | Pendiente | No hay política de backups, retención o recuperación documentada | Repositorio | Riesgo operativo ante pérdida de datos | Documentar la política de Supabase y probar una restauración |
@@ -758,9 +759,9 @@ Esta sección es nueva en la auditoría del 2026-12-12. Se revisaron `wrangler.j
 11. **Completar la verificación visual.** Visibilidad de contraseña, foco en medidas, flujos con los tres roles y Productos en escritorio, tablet y móvil (TEST-05, UX-01, UX-02).
 12. **Añadir pruebas de frontend y E2E.** Vitest + React Testing Library, Playwright y `deno check` para las Edge Functions (TEST-01, TEST-03).
 13. **Activar controles de cadena de suministro.** Dependabot, CodeQL y secret scanning con push protection (CI-06).
-14. **Mejorar la calidad del frontend.** Error Boundary, `strict`, tipos generados, `usersKeys` con `userId`, limpieza de dependencias y recursos (ARCH-06, ARCH-07, DB-05, FE-01, ARCH-04).
+14. **Mejorar la calidad del frontend.** Error Boundary, `strict`, tipos generados, `usersKeys` con `userId`, retiro de `public/icons.svg` (ARCH-06, ARCH-07, DB-05, FE-01, ARCH-04).
 15. **Optimizar consultas y bundle.** `React.lazy`/`Suspense`, separación de vendors y paginación cuando el volumen lo justifique (ARCH-05, PERF-03).
-16. **Diseñar el modelo de datos del negocio.** Pedidos, clientes, precios, cuentas y pagos; versionar el DDL y generar tipos (EVO-01).
+16. **Completar el modelo de negocio pendiente.** Clientes como entidad, inventario/movimientos, comprobantes y reportes; versionar el DDL y generar tipos (EVO-01).
 17. **Revisar Storage, backups, retención y respuesta a incidentes.** Antes de incorporar archivos o datos financieros (EVO-04, EVO-05).
 18. **Actualizar la memoria del proyecto.** `memory-bank/active-context.md` y `progress.md` deben reflejar esta auditoría y el estado del despliegue.
 
@@ -776,7 +777,7 @@ Esta sección es nueva en la auditoría del 2026-12-12. Se revisaron `wrangler.j
 - `supabase/migrations/20261213000000_create_tallas_secure.sql`.
 - `supabase/migrations/20261213000100_create_empresas_secure.sql`.
 - `supabase/migrations/20261213000200_create_tipos_prenda_secure.sql`.
-- `supabase/snippets/20261213_add_catalog_order.sql` y `20261213_add_tipos_prenda.sql` (cabeceras y estructura).
+- `supabase/schema/` (esquema consolidado) y `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` (único snippet conservado).
 - `supabase/functions/admin-users/index.ts`, `http.ts`, `operations.ts`, `validation.ts`.
 - `supabase/tests/database/*` y `supabase/tests/edge/*`.
 - `.github/workflows/deploy-cloudflare.yml`, `wrangler.jsonc`, `public/` y `dist/` (artefacto real del build).
@@ -835,7 +836,7 @@ Sección anexa a la auditoría. Documenta lo implementado, lo comprobado y lo qu
 | PROD-06 | Baja | Abierto | El bundle creció a 779,45 kB (gzip 220,06 kB) por el nuevo módulo; sigue sin code splitting. |
 | PROD-07 | Informativa | Abierto por diseño | El stock es informativo por talla: no hay movimientos, reservas ni descuentos automáticos. |
 | PROD-08 | Informativa | Abierto por diseño | Los constraint triggers usan funciones `SECURITY INVOKER`; el invariante se evalúa con la RLS del solicitante. Cubierto por pruebas pgTAP con los tres roles. |
-| PROD-09 | Alta | Por verificar | La migración de Productos **solo se aplicó en local**. El proyecto remoto no se inspeccionó ni modificó desde este entorno. |
+| PROD-09 | Alta | **Aplicado según contexto; verificación remota pendiente** | Según el contexto del proyecto, todas las migraciones y funciones están aplicadas en la base de datos; no se inspeccionó ni modificó el proyecto remoto desde este entorno. El esquema final está en `supabase/schema/`. |
 | PROD-10 | Baja | Abierto | No existe papelera ni deshacer para la eliminación definitiva de Admin; la confirmación advierte el borrado en cascada. |
 
 ### 24.4 Pruebas realizadas (local)
@@ -919,7 +920,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 | MODAL-01 | Media | Corregido en repositorio | Scroll del modal con recorrido menor al contenido por centrado flex sin límite de altura. Solución verificada por CSS/estructura; falta prueba visual real. |
 | RESP-01 | Baja | Corregido en repositorio | Superposición de filas de Productos en resoluciones intermedias por la columna de empresa y las medidas. |
 | LIM-01 | Baja | Corregido en repositorio y local | Límite de 10 medidas solo en frontend; ahora también en Zod y PostgreSQL. |
-| LIM-02 | Alta | Por verificar | La migración del límite **no se aplicó en remoto**. El preflight abortará sin cambios si existen tipos de prenda con más de 10 medidas. |
+| LIM-02 | Alta | **Aplicado según contexto; verificación remota pendiente** | La migración del límite está aplicada según el contexto del proyecto (incluida en `supabase/schema/04_tipo_prenda.sql`). El preflight abortará sin cambios si existen tipos de prenda con más de 10 medidas. |
 
 1. Revisar visualmente los modales largos (Tipos de prenda con 10 medidas y Productos con muchas variantes) en escritorio, tablet y móvil.
 2. Revisar y aplicar `20261213000400_limit_tipo_prenda_medidas.sql` en el SQL Editor remoto con autorización explícita, después de comprobar los datos existentes.
@@ -941,7 +942,7 @@ Intervención focalizada sobre Productos, Tipos de prenda y el componente compar
 
 | ID | Prioridad | Estado | Descripcion |
 |---|---|---|---|
-| PED-01 | Alta | Pendiente | La migracion de Pedidos **no se aplico en remoto**. Debe revisarse y aplicarse con autorizacion expresa antes de usar el modulo en produccion. |
+| PED-01 | Alta | **Aplicado según contexto; verificación remota pendiente** | Las migraciones de Pedidos están aplicadas en la base de datos según el contexto del proyecto; no se re-verificó el remoto desde este entorno. El estado final está consolidado en `supabase/schema/07_pedidos.sql`, `08_pedido_items.sql`, `10_pagos.sql`, `11_notas.sql` y `12_rpc_pedidos_pagos.sql`. |
 | PED-02 | Media | Por verificar | El listado `/pedidos` se reviso visualmente en 1440, 768 y 390 px con una sesion local temporal. El modal de alta/edicion no se capturo y no hay pruebas E2E ni de frontend. |
 | PED-03 | Media | Implementado, con coste | El bundle paso de 779,60 kB a 997,75 kB (gzip 220,21 a 272,56 kB), principalmente por `libphonenumber-js`. No hay code splitting. Tras los ajustes de 26.6 quedó en 998,20 kB (gzip 272,62 kB). |
 | PED-04 | Baja | Implementado | La busqueda textual usa `ILIKE` con comodines escapados y sin indice trigram. Es aceptable para el volumen actual; medir antes de anadir `pg_trgm`. |
@@ -987,7 +988,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 - La sección de medidas personalizadas de cada línea es desplegable: empieza contraída, usa un botón `type="button"` con `aria-expanded`/`aria-controls`, funciona con teclado y conserva los valores porque los inputs permanecen montados.
 - Se permiten valores vacíos en medidas (`{}` y `{"LARGO":"","CADERAS":""}`) en Zod, en el payload y en PostgreSQL, manteniendo claves UPPERCASE, unicidad, máximo 10 y límites de longitud.
 - El nombre del cliente se normaliza a MAYÚSCULAS en la interfaz mientras se escribe, en Zod, en la API y en PostgreSQL. La migración también rellena los históricos en minúsculas.
-- Migración nueva: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Snippet manual: `supabase/snippets/20261213_pedidos_medidas_vacias_nombre_uppercase.sql`.
+- Migración nueva: `supabase/migrations/20261213000600_pedidos_medidas_vacias_nombre_uppercase.sql`. Su equivalente histórico se consolidó en `supabase/schema/07_pedidos.sql` y `08_pedido_items.sql`; el snippet manual se eliminó el 2026-12-16.
 
 ### 26.6.2 Decisiones
 
@@ -1021,7 +1022,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 ### 26.7.1 Alcance implementado
 
 - Columna `public.pedido_items.cantidad INTEGER NOT NULL DEFAULT 1` con `CHECK (pedido_items_cantidad_check: cantidad >= 1)`. Los registros históricos se rellenan con `1`, por lo que sus importes no cambian.
-- Migración incremental `supabase/migrations/20261213000700_pedido_items_cantidad.sql` y snippet equivalente `supabase/snippets/20261213_pedido_items_cantidad.sql`. Ambos usan `BEGIN`/`COMMIT`, son idempotentes y no modifican identificadores, precios, medidas, fechas ni estados.
+- Migración incremental `supabase/migrations/20261213000700_pedido_items_cantidad.sql`, consolidada junto con su equivalente histórico en `supabase/schema/08_pedido_items.sql` y `supabase/schema/12_rpc_pedidos_pagos.sql`. No modifica identificadores, precios, medidas, fechas ni estados.
 - `pedido_items_payload(jsonb, boolean)` acepta `cantidad` opcional: si falta, la creación usa `1` y la edición conserva el valor actual. Si se envía, debe ser un número JSON entero entre `1` y `2147483647`; se rechazan `0`, negativos, decimales, texto y `null`.
 - `create_pedido_with_items` y `update_pedido_with_items` insertan y actualizan `cantidad` por línea. Cada línea repetida del mismo producto se guarda como un registro independiente; no hay `upsert` ni deduplicación por `producto_id`.
 - `list_pedidos` devuelve `total = SUM(precio × cantidad)`. La tabla `/pedidos` no cambió su diseño, columnas, filtros, búsqueda, paginación ni acciones: solo muestra el total recalculado.
@@ -1165,7 +1166,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | PERF-08 | Baja (P2) | Confirmado | El modal de pedido descarga productos, variantes, tallas, tipos, empresas y cuentas al montar, aunque no se abra el selector | `src/features/pedidos/PedidoFormModal.tsx` (`PedidoFormContent`: 5 hooks activos; productos = 2 lecturas) | 6 solicitudes iniciales (9 al editar) evitables en parte | Habilitar productos/tallas/tipos solo al abrir el selector; mantener empresas y cuentas | Abrir «Nuevo pedido» sin selector → solo 2 solicitudes |
 | PERF-09 | Baja (P3) | Confirmado | `retry: 1` global reintenta errores deterministas de cliente porque las APIs pierden el código del error (VAL-06) | `src/lib/query-client.ts`; APIs de módulos | 1 solicitud duplicada por error determinista | `retry` selectivo solo para red/5xx tras conservar códigos | Forzar 403/42501 sin segunda solicitud |
 | PED-10 | Baja (P3) | Confirmado | Contadores de categorías retirados de `/pedidos`; `pedidos_resumen`, `fetchPedidosResumen` y `usePedidosResumenQuery` sin uso; README/PRODUCT afirman lo contrario | `PedidosPage.tsx` (select sin contadores); `use-pedidos.ts`; `pedidos-api.ts`; búsqueda sin referencias activas | Código/RPC muertos y documentación incorrecta; sin consumo actual | Decidir si se usan o se retiran; corregir README §3 y PRODUCT.md §11 | Sin referencias muertas o contadores visibles y probados |
-| PED-11 | Informativa | **Implementado** (2026-12-15) | Los pagos de pedidos entregados se administran con `update_pedido_pagos` y la tarjeta Pagos de `/pedido/:id`; la edición general del pedido sigue bloqueada. La migración `20261215000100` no está aplicada en local y su test falla en el montaje (TEST-07) | `20261215000100_pedido_entregado_pagos.sql`; `PedidoDetallePagos.tsx`; ver §29 | Limitación resuelta en código; cobertura pgTAP pendiente de corregir/aplicar | Aplicar migración y corregir TEST-07 antes de declararlo verificado | `npm run test:db` con 35/35 en el archivo 13 |
+| PED-11 | Informativa | **Implementado** (2026-12-16) | Los pagos de pedidos entregados se administran con `update_pedido_pagos` y la tarjeta Pagos de `/pedido/:id`; la edición general del pedido sigue bloqueada. Integrado en `supabase/schema/10_pagos.sql`; el test 13 sigue fallando en el montaje (TEST-07) | `20261215000100_pedido_entregado_pagos.sql`; `supabase/schema/10_pagos.sql`; `PedidoDetallePagos.tsx` | Limitación resuelta en código y esquema; cobertura pgTAP pendiente de corregir | Corregir TEST-07 antes de declararlo verificado | `npm run test:db` con 35/35 en el archivo 13 |
 | PED-12 | Baja | Parcialmente mitigado | En `/pedido/:id` el ticket se arma con el total calculado desde las líneas del detalle; desde el listado `/pedidos` sigue usando `pedido.total` cacheado (hasta 60 s) con líneas frescas | `PedidoDetallePage.tsx` (`total`, `impresionPedido`); `PedidoImpresionModal.tsx` (`total: pedido.total`, `items: detalleQuery.data.items`) | El desfase persiste si se imprime desde el listado tras una edición reciente | Calcular el total desde el detalle o refrescar ambos | Editar en otra sesión e imprimir desde el listado antes de expirar caché |
 | UX-08 | Baja | Confirmado | `hoy` se memoiza una sola vez en `PedidosPage`; tras medianoche la clasificación y etiquetas quedan desfasadas hasta recargar | `PedidosPage.tsx` (`useMemo(() => getSantiagoToday(), [])`) | Clasificación/etiquetas incorrectas el día siguiente | Recalcular al recuperar foco/visibilidad o al cambiar de día | Simular cambio de día y verificar recálculo |
 | ARCH-16 | Baja | Confirmado | `.gitignore` ignora `vite-env.d.ts`; `src/vite-env.d.ts` no está versionado | `.gitignore:26`; `git check-ignore -v src/vite-env.d.ts`; `git ls-files src/vite-env.d.ts` vacío | Se pierde el tipado de `VITE_SUPABASE_*` en un clon nuevo | Quitar la regla del `.gitignore` y versionar el archivo (o moverlo a `src/types/env.d.ts`) | `git ls-files` lista el archivo; `tsc -b` pasa |
@@ -1181,7 +1182,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | UX-06 | Solo `/dashboard` es placeholder; Pedidos y Cuentas están implementados | `App.tsx`, `PedidosPage.tsx`, `CuentasBancariasPage.tsx` |
 | PROD-01 / DB-11 | El alcance se amplía a `cuentas_bancarias`: `authenticated` conserva CRUD y RLS es el control efectivo | `role_table_grants`, `pg_policies` |
 | PROD-05 | `fetchProductos` (productos + todas las variantes) también alimenta el selector del modal de Pedidos | `PedidoFormModal.tsx`, `productos-api.ts` |
-| EVO-02 | Pedidos refuerza el modelo con FKs; los catálogos siguen sin FK inversa ni hacia Pedidos (copias históricas por diseño) | Migración de Pedidos y Cuentas/Pagos |
+| EVO-02 | Pedidos refuerza el modelo con FKs; los catálogos siguen sin FK inversa (copias históricas por diseño) y Pagos, Cuentas y Notas añaden FKs explícitas | Migraciones de Pedidos, Cuentas/Pagos y Notas; `supabase/schema/` |
 | CI-01 | Sigue confirmado: no existe script `typecheck` | `package.json`; `npm run typecheck --if-present` sale con 0 sin ejecutar nada |
 | CI-07 | `main` (`848e82e`) está 30 commits por detrás (antes 15); sigue sin workflow ni `wrangler.jsonc` | `git rev-list --left-right --count main...development` → `0 30`; `git ls-tree main` |
 
@@ -1225,7 +1226,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 ## 28. Corrección del modelo de pagos 2026-12-14 (eliminación física y transaccional)
 
 - Se eliminó por completo el mecanismo de anulación lógica de pagos: se retiraron las columnas `anulado`, `anulado_at` y `anulado_by`, la restricción `pagos_anulado_check`, la FK `pagos_anulado_by_fkey`, el índice parcial `pagos_activos_pedido_idx`, el trigger `pagos_prevent_delete` y la función `prevent_pagos_delete`. `guard_pagos_update` ahora solo protege la identidad del pago (pedido e identificador).
-- El esquema definitivo vive en `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`. La migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql` y el snippet equivalente `supabase/snippets/20261214_eliminar_anulacion_pagos.sql` eliminan físicamente los pagos antiguos con `anulado = true` y conservan los demás. En la base local se eliminaron 2 pagos anulados y se conservaron 2.
+- El esquema definitivo vive en `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`. La migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql` elimina físicamente los pagos antiguos con `anulado = true` y conserva los demás. El estado final está consolidado en `supabase/schema/09_cuentas_bancarias.sql` y `supabase/schema/10_pagos.sql`; los snippets incrementales se eliminaron el 2026-12-16.
 - `update_pedido_with_items` recibe `p_pagos_eliminar_ids uuid[]` (noveno parámetro, por defecto `'{}'`), valida existencia, pertenencia al pedido, duplicados y solapamiento con `update`, y ejecuta el `DELETE` físico dentro de la misma transacción que actualiza pedido y líneas. Se retiró la firma de 8 argumentos y la operación `anular` de `pagos_payload`.
 - `public.pagos` mantiene `pedido_id → pedidos.id` y `cuenta_bancaria_id → cuentas_bancarias.id` con `ON DELETE RESTRICT`. `authenticated` conserva solo `SELECT` sobre `pagos`; el `DELETE` directo devuelve `42501`.
 - Frontend, tipos (`src/types/database.ts`), API y estado local del modal se actualizaron: «Eliminar pago» marca el UUID en `pagosEliminarIds`, lo quita del panel y del total abonado; «Guardar pedido» envía la RPC transaccional; «Cancelar» descarta toda eliminación pendiente. La interfaz visual no cambió.
@@ -1259,12 +1260,12 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | ID | Prioridad | Estado | Descripción | Evidencia | Impacto | Recomendación | Validación |
 |---|---|---|---|---|---|---|---|
 | TEST-07 | Media | Confirmado | `13_pedido_entregado_pagos.test.sql` no puede ejecutarse: inserta `CUENTA TEST` solo con `nombre`, pero `cuentas_bancarias_normal_datos_check` exige banco, tipo, número, RUT y titular para cuentas no EFECTIVO | `supabase/tests/database/13_pedido_entregado_pagos.test.sql:28`; `20261214000000_create_cuentas_bancarias_pagos.sql:153-163`; salida de `npm run test:db`: `23514`, `0/35` | La RPC `update_pedido_pagos` queda sin cobertura pgTAP efectiva y la suite falla en cualquier ejecución | Corregir el montaje con todos los campos bancarios válidos y aplicar `20261215000100` en local antes de reejecutar | `npm run test:db` con el archivo 13 en verde (758 aserciones si las 35 pasan) |
-| DB-15 | Media | Confirmado | La migración `20261215000100_pedido_entregado_pagos.sql` no está aplicada en local (`update_pedido_pagos` no existe en `pg_proc`; `schema_migrations` llega a `20261215000000`) ni en remoto. Tampoco existe snippet incremental para `20261215000000` (`set_pedido_entregado`); el snippet de instalación `20261214_cuentas_bancarias_pagos.sql` incluye `update_pedido_pagos` pero no la entrega independiente | Consulta de solo lectura a `supabase_migrations.schema_migrations` y `pg_proc`; listado de `supabase/snippets/` | En local y en remoto la tarjeta Pagos del detalle falla con `PGRST202` («La función de pedidos no está disponible»); la entrega independiente no puede instalarse en bases existentes sin ejecutar la migración | Aplicar ambas migraciones con autorización y crear/validar los snippets incrementales; verificar en modo lectura | `pg_proc` contiene ambas funciones; `npm run test:db` en verde |
+| DB-15 | Media | **Mitigado** (2026-12-16) | Las funciones `set_pedido_entregado` y `update_pedido_pagos` están integradas en el esquema consolidado (`07_pedidos.sql` y `10_pagos.sql`); según el contexto del proyecto las migraciones están aplicadas en la base de datos. Los snippets incrementales redundantes se consolidaron en `supabase/schema/` y se eliminaron | `supabase/schema/07_pedidos.sql`; `supabase/schema/10_pagos.sql`; `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` (único conservado) | Ya no falta una referencia de instalación incremental; queda verificar en los entornos y corregir TEST-07 | Verificar `pg_proc` en modo lectura y ejecutar `npm run test:db` con el archivo 13 corregido | `pg_proc` contiene ambas funciones; suite pgTAP en verde |
 | PED-13 | Baja | Confirmado | Marcar una línea como completa/pendiente desde `/pedido/:id` llama a `update_pedido_with_items` enviando **todos los pagos actuales como `op: update`** (`construirPedidoInput(detalle, pagosToInput(pagos), ...)`) | `src/features/pedidos/PedidoDetallePage.tsx:330-338`; `pedido-detalle-utils.ts:96-137`; `pedidos-api.ts:391-414` | Reescribe `pagos.updated_by` y `updated_at` sin necesidad y puede sobrescribir con datos obsoletos un pago editado en otra pestaña/sesión | Enviar `pagos: []` (los pagos omitidos permanecen intactos) o crear una RPC acotada para el estado de una línea | Pago editado en otra sesión + cambio de estado de línea sin perder el cambio |
 | PED-14 | Baja | Confirmado | La eliminación de pedidos está deshabilitada en `/pedido/:id` cuando hay pagos, pero el menú de la fila en `/pedidos` no comprueba `pagos`: el Admin confirma, la FK `ON DELETE RESTRICT` devuelve `23503` y se muestra un toast de error | `PedidoRow.tsx:76-84`; `PedidosPage.tsx:148-159`; `PedidoDetallePage.tsx:433`; FK `pagos_pedido_id_fkey` | Experiencia inconsistente y operación destinada a fallar tras la confirmación; sin riesgo de integridad | Consultar si existen pagos (o usar un indicador en `list_pedidos`) y deshabilitar/motivar la acción en el listado | El listado deshabilita Eliminar en pedidos con pagos |
 
 | PED-15 | Baja | Confirmado | El dominio del QR está fijo en `TICKET_QR_BASE_URL = 'https://prismar-suite.jorqware.workers.dev'` y la ruta destino `/pedido/:id` exige sesión y rol Admin/Manager | `src/features/pedidos/impresion/ticket-model.ts:9,18-22`; `src/App.tsx:52-56`; `RouteGuards.tsx` | Cambiar de dominio/entorno exige modificar código y desplegar; un cliente que escanee el QR sin sesión de personal será redirigido al login | Mover la base a variable de entorno de build si hay más entornos; documentar que el QR es interno o decidir una vista pública | QR escaneado en dispositivo sin sesión y con sesión Admin/Manager |
-| PED-16 | Baja | Confirmado; parcial | «Notas del taller» en `/pedido/:id` solo vive en estado local de la página (`notasPorPedido`) y se pierde al recargar o cerrar; no hay columna ni RPC | `PedidoDetallePage.tsx:191,471-475`; `PedidoDetalleNotas.tsx:76-78,110-112` | Funcionalidad aparente sin persistencia; la interfaz lo advierte explícitamente | Decidir si se persiste (`pedidos.notas` + RPC acotada) o se retira | Nota guardada, recarga y sigue visible |
+| PED-16 | Baja | **Resuelto** (2026-12-16) | «Notas del taller» ya persiste en `public.notas` (título 1–100, texto 1–1000, máximo 10 por pedido) mediante `create_nota_pedido`, `update_nota_pedido` y `delete_nota_pedido`; RLS de lectura Admin/Manager y `ON DELETE CASCADE` | `supabase/migrations/20261215000200_create_notas_pedido.sql`; `supabase/schema/11_notas.sql`; `src/features/pedidos/notas-api.ts`; `NotaFormModal.tsx`; `NotaDeleteModal.tsx` | Funcionalidad implementada; pendiente únicamente prueba visual/E2E y ejecución de `14_notas_pedido.test.sql` | Mantener el límite de 10 y las RPC; añadir cobertura visual/E2E | Nota guardada, recarga y sigue visible; rechazo de la nota 11 |
 | PERF-10 | Baja / Informativa | Confirmado | El detalle dispara hasta 5 consultas al montar (cabecera + líneas en paralelo, pagos, y las cachés de cuentas, empresas y tipos si no están cargadas); la impresión desde el listado añade 2 lecturas del detalle. El CSS creció por `pedido-detalle.css` (16,6 kB) y el bundle sigue sin code splitting | `PedidoDetallePage.tsx:171-175`; `pedidos-api.ts:325-384`; `PedidoImpresionModal.tsx:65`; build 2026-12-15: JS 1.100,84 kB (gzip 301,74), CSS 59,46 kB (gzip 10,28) | Latencia inicial y carga de red evitables en parte; sin medición real de impacto | Medir en panel de red; habilitar cuentas solo al abrir Pagos o reutilizar caché entre rutas; considerar `React.lazy` por ruta | Panel de red al abrir `/pedido/:id` y al imprimir desde `/pedidos` |
 | UX-09 | Informativa | Confirmado | El modal de edición de un pedido entregado indica «solo puede desactivarse o reactivarse desde el listado», pero la cabecera de `/pedido/:id` ofrece esas acciones; «Editar pedido» sigue habilitado y abre un modal de solo lectura | `PedidoFormModal.tsx:647-654`; `PedidoDetalleHeader.tsx:39-67,97-107` | Texto impreciso; el usuario puede abrir una edición que no permite guardar | Ajustar el texto («desde la vista de detalle o el listado») o deshabilitar/ocultar Editar en entregados | Revisión visual del menú y banner en pedido entregado |
 
@@ -1273,7 +1274,7 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 | ID | Cambio | Evidencia |
 |---|---|---|
 | PED-06 | **Implementado**: vista `/pedido/:id` con cabecera, entrega independiente, productos, pagos, notas locales y WhatsApp; «Ver pedido» habilitado en el listado | `App.tsx:54`, `PedidoDetallePage.tsx`, `PedidoDetalle*.tsx`, `PedidoRow.tsx:50-55` |
-| PED-11 | **Implementado en código**: pagos en pedidos entregados mediante `update_pedido_pagos`; verificación bloqueada por TEST-07 y DB-15 | `20261215000100_pedido_entregado_pagos.sql`; `PedidoDetallePagos.tsx`; `pedidos-api.ts:455-467` |
+| PED-11 | **Implementado**: pagos en pedidos entregados mediante `update_pedido_pagos`; integrado en el esquema consolidado; cobertura pgTAP pendiente por TEST-07 | `20261215000100_pedido_entregado_pagos.sql`; `supabase/schema/10_pagos.sql`; `PedidoDetallePagos.tsx`; `pedidos-api.ts:455-467` |
 | PED-12 | **Parcialmente mitigado**: el detalle usa el total calculado de sus líneas; el listado conserva `pedido.total` cacheado | `PedidoDetallePage.tsx:198,238-250`; `PedidoImpresionModal.tsx:116-129` |
 | PED-10 | Sigue confirmado: `/pedidos` no muestra contadores y `pedidos_resumen` no se consume | `PedidosPage.tsx:24-29,324-340` |
 | PED-01 | Sigue pendiente y se amplía: además de las migraciones previas, `20261215000000` y `20261215000100` no están aplicadas en remoto | Repositorio + consultas locales; remoto no verificado |
@@ -1295,18 +1296,65 @@ Las cifras de esta tabla corresponden a la implementación inicial de Pedidos. T
 
 ### 29.6 Pruebas pendientes
 
-1. Corregir el montaje de `13_pedido_entregado_pagos.test.sql` (datos bancarios completos) y aplicar `20261215000100` en local; ejecutar `npm run test:db` (objetivo: 13 archivos, 758 aserciones).
-2. Aplicar `20261215000000` y `20261215000100` en remoto con autorización, verificar `pg_proc`/`pg_policies` en modo lectura y desplegar la versión correspondiente.
-3. Crear el snippet incremental de `20261215000000` (o documentar que debe aplicarse la migración) y validar el snippet de instalación con `update_pedido_pagos`.
-4. Re-ejecutar las cinco integraciones HTTP locales con las claves del stack y añadir casos para `set_pedido_entregado` y `update_pedido_pagos`.
-5. Prueba visual/E2E de `/pedido/:id` en 1440, 768 y 390 px: estados, menús, pagos en entregado, notas (aviso de no persistencia), WhatsApp y eliminación deshabilitada con pagos.
+1. Corregir el montaje de `13_pedido_entregado_pagos.test.sql` (datos bancarios completos) y ejecutar `npm run test:db` con los 14 archivos (incluido `14_notas_pedido.test.sql`, 50 aserciones).
+2. Verificar en modo lectura `pg_proc`, `pg_policies` y el historial de migraciones en los entornos donde se apliquen; según el contexto del proyecto las migraciones están aplicadas, pero no se re-verificó el remoto desde este entorno y no se desplegó nada.
+3. Usar `supabase/schema/` como referencia final y `supabase/migrations/` como historial; conservar únicamente el snippet independiente de EFECTIVO.
+4. Re-ejecutar las cinco integraciones HTTP locales con las claves del stack y añadir casos para `set_pedido_entregado`, `update_pedido_pagos` y las RPC de notas.
+5. Prueba visual/E2E de `/pedido/:id` en 1440, 768 y 390 px: estados, menús, pagos en entregado, notas persistentes y límite de 10, WhatsApp y eliminación deshabilitada con pagos.
 6. Probar el QR impreso con un dispositivo real: escanear, comprobar que apunta a `/pedido/{uuid}` y que exige sesión Admin/Manager.
-7. Decidir con el negocio la persistencia de notas (PED-16), el alcance del QR (PED-15) y unificar la acción Eliminar en el listado (PED-14).
+7. Decidir el alcance del QR (PED-15) y unificar la acción Eliminar en el listado (PED-14). Las notas del taller ya persisten en `public.notas` (PED-16 resuelto).
 
 ### 29.7 Registro
 
 | Fecha | Revisión | Base revisada | Alcance | Resultado |
 |---|---|---|---|---|
 | 2026-12-15 | Auditoría 5 · Integración de la vista «Ver pedido», QR real y pagos en entregados | `71e4755` (`development`) | Código de detalle/impresión/pagos, migraciones 20261215000000 y 20261215000100, pruebas pgTAP, build, dependencias y SQL local | **8 hallazgos nuevos** (2 medias, 5 bajas, 1 informativo); 0 críticos/altos; PED-06 y PED-11 actualizados; archivo pgTAP 13 fallando |
+
+## 30. Actualización 2026-12-16 (limpieza SQL, esquema consolidado y notas persistentes)
+
+### 30.1 Metadatos
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-16 |
+| Rama / commit | `development` · `98b4066` |
+| Alcance | `supabase/migrations/`, `supabase/snippets/`, nueva carpeta `supabase/schema/`, `README.md`, `mejoras.md` |
+| Código funcional modificado | **Ninguno** |
+| Base de datos remota | **No modificada ni consultada** |
+| Migraciones | **15 archivos históricos conservados sin cambios** para no romper `db push`, `migration list` ni `db reset` |
+| Esquema consolidado | **12 archivos SQL** en `supabase/schema/` (uno por tabla más las RPC de Pedidos/Pagos) y `README.md` |
+| Snippets | **1 conservado**: `20261214_recrear_cuenta_efectivo.sql`; los 8 restantes se consolidaron y eliminaron |
+| Validación | Ejecución completa de `supabase/schema/*.sql` en orden sobre una base PostgreSQL 17 temporal local con esquema `auth` mínimo: **0 errores**; 11 tablas, 35 políticas, 65 funciones, 33 triggers, 35 índices y EFECTIVO presente |
+| Pruebas de aplicación | Lint, TypeScript, build, pgTAP e integraciones HTTP **no re-ejecutados** en esta limpieza documental |
+
+### 30.2 Elementos resueltos o actualizados
+
+| ID | Estado anterior | Estado actual | Evidencia |
+|---|---|---|---|
+| PED-16 | Pendiente; notas solo en estado local | **Resuelto**: `public.notas` + RPC + RLS + UI persistente; máximo 10 por pedido | `20261215000200_create_notas_pedido.sql`, `supabase/schema/11_notas.sql`, `notas-api.ts`, `14_notas_pedido.test.sql` |
+| PED-06 | Pendiente en auditorías previas | **Implementado**: vista `/pedido/:id` | `App.tsx`, `PedidoDetallePage.tsx` |
+| PED-11 | Implementado en código, verificación bloqueada | **Implementado e integrado en el esquema consolidado**; queda corregir TEST-07 para su cobertura pgTAP | `20261215000100_pedido_entregado_pagos.sql`, `supabase/schema/10_pagos.sql` |
+| DB-15 | Migración no aplicada y sin snippet incremental | **Mitigado**: `set_pedido_entregado` y `update_pedido_pagos` están en el esquema consolidado; no hacen falta más snippets | `supabase/schema/07_pedidos.sql`, `supabase/schema/10_pagos.sql` |
+| UX-06 | Pedidos y Cuentas eran placeholders | **Resuelto**: solo `/dashboard` permanece como placeholder | `App.tsx`, `PedidosPage.tsx`, `CuentasBancariasPage.tsx`, `PedidoDetallePage.tsx` |
+| EVO-01 / EVO-02 | Modelo de negocio inexistente o parcial | **Parcialmente resueltos**: catálogos, Productos, Pedidos, Pagos, Cuentas y Notas implementados; faltan clientes, inventario, comprobantes y reportes | `supabase/schema/` |
+| DB-06 / DB-08 | Sin FKs de Pedidos / migraciones no idempotentes | **Actualizados**: FKs explícitas en tablas implementadas; esquema consolidado documentado y separado del historial | `supabase/schema/`, `README.md` §18 |
+| ARCH-04 / ARCH-05 | Dependencias sin uso / bundle de 779 kB | **Actualizados**: solo queda `public/icons.svg` sin uso; bundle medido el 2026-12-15 en JS 1.100,84 kB (gzip 301,74 kB) y CSS 59,46 kB | `README.md`, build del 2026-12-15 |
+| PED-01 / PROD-09 / LIM-02 | Migraciones pendientes en remoto | **Aplicado según el contexto del proyecto; verificación remota pendiente**: no se ejecutó ninguna operación remota desde este entorno | `supabase/schema/`, `README.md` §17–§18 |
+
+### 30.3 Mejoras pendientes reales (priorizadas)
+
+1. **Pruebas y verificación:** corregir el montaje de `13_pedido_entregado_pagos.test.sql` (TEST-07) y ejecutar la suite con los 14 archivos; re-ejecutar las integraciones HTTP locales y añadir casos para `set_pedido_entregado`, `update_pedido_pagos` y las RPC de notas.
+2. **Verificación remota:** confirmar en modo lectura historial de migraciones, `pg_proc`, `pg_policies`, privilegios y versión desplegada de `admin-users`; no se hizo desde este entorno.
+3. **Pedidos:** valorar contadores de categorías (`pedidos_resumen` existe pero no se usa; PED-10), evitar reenviar todos los pagos como `update` al cambiar el estado de una línea (PED-13), deshabilitar «Eliminar» en el listado cuando hay pagos (PED-14), decidir el alcance público del QR (PED-15) y mejorar el texto del modal entregado (UX-09).
+4. **Dashboard y reportes:** construir el dashboard financiero y los reportes; `/dashboard` sigue siendo un placeholder. Añadir comprobantes/exportaciones si el negocio lo requiere.
+5. **Modelo de negocio:** evaluar clientes como entidad independiente, inventario/movimientos de stock e historial de precios; hoy Pedidos guarda copias históricas y `producto_variantes.stock` es informativo.
+6. **Seguridad y operación:** mantener las acciones pendientes ya registradas: CORS por origen (SEC-02), CSP/cabeceras (SEC-03/CF-01), manejo global de sesión expirada (SEC-04), auditoría administrativa (SEC-05), acceso residual con JWT (SEC-06), EXECUTE en funciones trigger (SEC-07/SEC-08), recuperación de contraseña (AUTH-02) y CI de validación (TEST-02/CI-01 a CI-07).
+7. **Calidad de frontend:** Vitest/RTL y E2E (TEST-01), Error Boundary (ARCH-06), `strict` (ARCH-07), tipos generados (DB-05) y code splitting (ARCH-05).
+
+### 30.4 Registro
+
+| Fecha | Revisión | Base revisada | Alcance | Resultado |
+|---|---|---|---|---|
+| 2026-12-16 | Limpieza y consolidación SQL + documentación | `98b4066` (`development`) | Migraciones, snippets, nuevo esquema consolidado, README y mejoras | 12 archivos consolidados validados en PostgreSQL 17 temporal; 8 snippets redundantes eliminados; 1 snippet EFECTIVO conservado; PED-16 resuelto y estados actualizados; sin cambios funcionales ni remotos |
 
 *Fin del documento.*

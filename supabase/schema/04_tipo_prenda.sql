@@ -1,36 +1,11 @@
--- PRISMAR SUITE · Tipos de prenda: creación segura, plantilla de medidas y RLS
+-- PRISMAR SUITE · Tipos de prenda (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Incluye desde la creación:
---   * Tabla, clave primaria, restricciones e índices únicos.
---   * Normalización UPPERCASE y trim de `nombre` en INSERT/UPDATE.
---   * Columna `medidas` JSONB: plantilla de nombres de medidas (array de strings).
---     Normaliza cada elemento a UPPERCASE, sin espacios externos, sin vacíos y
---     sin duplicados, conservando el orden de ingreso.
---   * Restricciones canónicas que protegen el invariante aunque el trigger se
---     desactive.
---   * Campo "order" con asignación automática MAX("order") + 1 y unicidad.
---   * RPC atómica de reordenamiento (up, down, first, last).
---   * RLS habilitado y políticas por rol.
---   * Privilegios SQL mínimos para authenticated; anon sin acceso.
---
--- Depende de 20261212000000_create_users_rbac.sql (public.current_app_role()).
---
--- `medidas` es solo la plantilla del tipo de prenda. Los valores de medidas de
--- cada cliente se almacenarán más adelante en `pedidos`; esta migración no los
--- crea ni los modifica.
---
--- Esta migración crea la tabla desde cero. No incluye DROP TABLE ni CASCADE.
--- Para una base existente se usa el snippet idempotente
--- supabase/snippets/20261213_add_tipos_prenda.sql.
+-- Equivale a:
+--   * supabase/migrations/20261213000200_create_tipos_prenda_secure.sql
+--   * supabase/migrations/20261213000400_limit_tipo_prenda_medidas.sql
+-- Requiere: 01_users.sql
 
 begin;
-
--- Predicado canónico de medidas ------------------------------------------------
--- Se usa en una restricción CHECK: no consulta tablas, solo evalúa el JSONB.
--- Devuelve false si el valor no es un array de textos, si algún elemento tiene
--- espacios externos, está vacío, no está en UPPERCASE o se repite.
--- La restricción necesita EXECUTE para el rol que escribe; por eso la función
--- conserva el privilegio por defecto y solo evalúa el valor recibido.
 
 create function public.tipo_prenda_medidas_canonical(p_medidas jsonb)
 returns boolean
@@ -96,8 +71,14 @@ create table public.tipo_prenda (
   ),
   constraint tipo_prenda_medidas_canonical_check check (
     public.tipo_prenda_medidas_canonical(medidas)
+  ),
+  constraint tipo_prenda_medidas_max_check check (
+    pg_catalog.jsonb_array_length(medidas) <= 10
   )
 );
+
+comment on constraint tipo_prenda_medidas_max_check on public.tipo_prenda is
+  'Un tipo de prenda admite como máximo 10 medidas.';
 
 comment on table public.tipo_prenda is
   'Tipos de prenda que define Prismar y la plantilla de medidas que requiere cada uno.';
@@ -151,11 +132,6 @@ comment on trigger tipo_prenda_normalize_nombre on public.tipo_prenda is
 revoke all on function public.normalize_tipo_prenda_nombre() from public;
 revoke all on function public.normalize_tipo_prenda_nombre() from anon;
 
--- Normalización de la plantilla de medidas -------------------------------------
--- Convierte cada elemento a UPPERCASE sin espacios externos, rechaza valores que
--- no sean un array de textos, elementos vacíos y duplicados, y conserva el orden
--- en que se ingresaron las medidas.
-
 create function public.normalize_tipo_prenda_medidas()
 returns trigger
 language plpgsql
@@ -208,6 +184,12 @@ begin
 
     v_vistos := v_vistos || v_nombre;
     v_normalizadas := v_normalizadas || pg_catalog.to_jsonb(v_nombre);
+
+    if pg_catalog.jsonb_array_length(v_normalizadas) > 10 then
+      raise exception 'Cada tipo de prenda admite como máximo 10 medidas.'
+        using errcode = '23514',
+              hint = 'Quita una medida antes de agregar otra.';
+    end if;
   end loop;
 
   new.medidas := v_normalizadas;
@@ -216,7 +198,7 @@ end;
 $$;
 
 comment on function public.normalize_tipo_prenda_medidas() is
-  'Normaliza public.tipo_prenda.medidas a un array JSONB de textos UPPERCASE, sin vacíos ni duplicados.';
+  'Normaliza public.tipo_prenda.medidas a un array JSONB de textos UPPERCASE, sin vacíos, sin duplicados y con un máximo de 10 elementos.';
 
 create trigger tipo_prenda_normalize_medidas
   before insert or update of medidas on public.tipo_prenda

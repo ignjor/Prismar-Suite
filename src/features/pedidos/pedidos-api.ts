@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import type { Json } from '../../types/database'
 import { normalizeNombreCliente } from './pedido-utils'
 
-export type PedidoCategoria = 'activos' | 'atrasados' | 'entregados' | 'inactivos'
+export type PedidoCategoria = 'activos' | 'atrasados' | 'entregados' | 'todos' | 'inactivos'
 
 export type PedidoResumen = {
   activos: number

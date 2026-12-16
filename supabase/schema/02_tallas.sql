@@ -1,24 +1,7 @@
--- PRISMAR SUITE · Tallas: creación segura, normalización y RLS
+-- PRISMAR SUITE · Tallas (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Migración definitiva. Sustituye a las migraciones separadas:
---   * 20261211000000_create_tallas.sql      (creación con RLS permisivo)
---   * 20261212000100_secure_tallas_rls.sql  (RLS correctivo posterior)
---
--- Incluye desde la creación:
---   * Tabla, clave primaria, restricciones e índices únicos.
---   * Normalización UPPERCASE y trim en INSERT/UPDATE mediante trigger.
---   * Rechazo de nombres vacíos o compuestos solo por espacios.
---   * Unicidad sobre el valor ya normalizado (segura ante concurrencia).
---   * Campo "order" con asignación automática MAX("order") + 1 y unicidad.
---   * RPC atómica de reordenamiento (up, down, first, last).
---   * RLS habilitado y políticas por rol.
---   * Privilegios SQL mínimos para authenticated; anon sin acceso.
---
--- Depende de 20261212000000_create_users_rbac.sql (public.current_app_role()).
---
--- Esta migración crea la tabla desde cero. No incluye DROP TABLE ni CASCADE.
--- Si public.tallas ya existe, revisa y elimina manualmente la tabla vacía antes
--- de aplicarla, siguiendo la estrategia de consolidación del informe de entrega.
+-- Equivale a: supabase/migrations/20261213000000_create_tallas_secure.sql
+-- Requiere: 01_users.sql
 
 begin;
 

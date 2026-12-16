@@ -1,25 +1,11 @@
--- PRISMAR SUITE · Actualización de bases existentes: Notas del taller por pedido
+-- PRISMAR SUITE · Notas del taller por pedido (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Añade public.notas con su FK ON DELETE CASCADE, restricciones, índice,
--- trigger de fechas, RLS y las RPC create_nota_pedido, update_nota_pedido y
--- delete_nota_pedido. Equivalente a 20261215000200_create_notas_pedido.sql.
---
--- Características:
---   * No elimina tablas, columnas ni datos existentes.
---   * Es idempotente: puede ejecutarse de nuevo sin recrear objetos existentes
---     ni duplicar políticas, restricciones, triggers o funciones.
---   * No modifica pedidos ni otras tablas.
---
--- Requisitos:
---   * public.current_app_role() debe existir (RBAC de 20261212000000).
---   * public.pedidos debe existir (Pedidos de 20261213000500).
---
--- Ejecutar manualmente en el SQL Editor con un rol administrativo dentro de su
--- transacción. No se ejecutó contra el proyecto remoto.
+-- Equivale a: supabase/migrations/20261215000200_create_notas_pedido.sql
+-- Requiere: 01_users.sql, 07_pedidos.sql
 
 begin;
 
-create table if not exists public.notas (
+create table public.notas (
   id uuid not null default gen_random_uuid(),
   pedido_id uuid not null,
   titulo text not null,
@@ -40,46 +26,6 @@ create table if not exists public.notas (
   )
 );
 
--- Garantiza las restricciones aunque la tabla ya existiera de una ejecución
--- parcial o de una definición anterior.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'notas_pedido_id_fkey'
-      and conrelid = 'public.notas'::regclass
-  ) then
-    alter table public.notas
-      add constraint notas_pedido_id_fkey
-      foreign key (pedido_id) references public.pedidos (id) on delete cascade;
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'notas_titulo_check'
-      and conrelid = 'public.notas'::regclass
-  ) then
-    alter table public.notas
-      add constraint notas_titulo_check check (
-        char_length(titulo) between 1 and 100
-        and btrim(titulo) <> ''
-      );
-  end if;
-
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'notas_texto_check'
-      and conrelid = 'public.notas'::regclass
-  ) then
-    alter table public.notas
-      add constraint notas_texto_check check (
-        char_length(texto) between 1 and 1000
-        and btrim(texto) <> ''
-      );
-  end if;
-end;
-$$;
-
 comment on table public.notas is
   'Notas del taller asociadas a un pedido. Un pedido admite hasta 10 notas; las escrituras se realizan mediante RPC autorizadas.';
 comment on column public.notas.pedido_id is
@@ -89,10 +35,12 @@ comment on column public.notas.titulo is
 comment on column public.notas.texto is
   'Contenido de la nota (1–1000 caracteres, no solo espacios). Se conservan los saltos de línea.';
 
-create index if not exists notas_pedido_id_created_idx
+-- Índice respaldado por la consulta real: notas de un pedido en orden de creación.
+create index notas_pedido_id_created_idx
   on public.notas (pedido_id, created_at asc, id asc);
 
-create or replace function public.set_notas_timestamps()
+-- Trigger de fechas: mantiene created_at y updated_at sin confiar en el cliente.
+create function public.set_notas_timestamps()
 returns trigger
 language plpgsql
 set search_path = ''
@@ -110,7 +58,6 @@ $$;
 comment on function public.set_notas_timestamps() is
   'Mantiene created_at y updated_at de public.notas.';
 
-drop trigger if exists notas_set_timestamps on public.notas;
 create trigger notas_set_timestamps
   before insert or update on public.notas
   for each row
@@ -119,7 +66,11 @@ create trigger notas_set_timestamps
 revoke all on function public.set_notas_timestamps() from public;
 revoke all on function public.set_notas_timestamps() from anon;
 
-create or replace function public.create_nota_pedido(
+-- RPC: crear una nota del pedido -----------------------------------------------
+-- Bloquea la fila del pedido (FOR UPDATE) antes de contar las notas existentes
+-- para serializar altas concurrentes y garantizar el máximo de 10.
+
+create function public.create_nota_pedido(
   p_pedido_id uuid,
   p_titulo text,
   p_texto text
@@ -202,7 +153,9 @@ revoke all on function public.create_nota_pedido(uuid, text, text) from public;
 revoke all on function public.create_nota_pedido(uuid, text, text) from anon;
 grant execute on function public.create_nota_pedido(uuid, text, text) to authenticated;
 
-create or replace function public.update_nota_pedido(
+-- RPC: actualizar una nota del pedido ------------------------------------------
+
+create function public.update_nota_pedido(
   p_nota_id uuid,
   p_pedido_id uuid,
   p_titulo text,
@@ -291,7 +244,9 @@ revoke all on function public.update_nota_pedido(uuid, uuid, text, text) from pu
 revoke all on function public.update_nota_pedido(uuid, uuid, text, text) from anon;
 grant execute on function public.update_nota_pedido(uuid, uuid, text, text) to authenticated;
 
-create or replace function public.delete_nota_pedido(
+-- RPC: eliminar físicamente una nota del pedido --------------------------------
+
+create function public.delete_nota_pedido(
   p_nota_id uuid,
   p_pedido_id uuid
 )
@@ -351,6 +306,9 @@ revoke all on function public.delete_nota_pedido(uuid, uuid) from public;
 revoke all on function public.delete_nota_pedido(uuid, uuid) from anon;
 grant execute on function public.delete_nota_pedido(uuid, uuid) to authenticated;
 
+-- RLS y privilegios de public.notas ---------------------------------------------
+-- Lectura directa solo para Admin/Manager; escrituras únicamente por las RPC.
+
 alter table public.notas enable row level security;
 
 revoke all on public.notas from public;
@@ -358,7 +316,6 @@ revoke all on public.notas from anon;
 revoke all on public.notas from authenticated;
 grant select on public.notas to authenticated;
 
-drop policy if exists "notas_select_admins_managers" on public.notas;
 create policy "notas_select_admins_managers"
   on public.notas
   for select

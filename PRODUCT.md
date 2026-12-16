@@ -114,6 +114,7 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - `medidas` es un objeto JSONB con claves UPPERCASE sin espacios externos, sin duplicados, valores de texto de hasta 60 caracteres (pueden estar vacíos) y máximo 10 medidas.
 - Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. No se puede entregar un pedido con líneas incompletas ni dejar un pedido sin líneas. Sus pagos sí pueden administrarse (crear, editar y eliminar) sin desbloquear la edición general.
 - Categorías derivadas y excluyentes del listado: Inactivos (`activo = false`) > Entregados (`activo` y `entregado`) > Atrasados (`activo`, pendiente, fecha anterior a hoy en Santiago) > Activos (resto).
+- El filtro «Todos», ubicado entre Entregados e Inactivos, muestra todos los pedidos con `activo = true`: incluye Activos, Atrasados y Entregados, y excluye los Inactivos.
 - Búsqueda por cliente, empresa o número (`PED-100001` o `100001`), paginación de 25, orden `fecha_entrega ASC, numero_pedido DESC`.
 - Fecha de entrega: fecha calendario de `America/Santiago` (`DATE`, sin hora).
 - `activo` permite ocultar un pedido sin borrar datos; `delete_pedido` (solo Admin) solo es posible si el pedido no tiene pagos registrados.

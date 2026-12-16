@@ -21,6 +21,7 @@ type PedidoDetalleProductosProps = {
 const TONO_CLASE: Record<TonoTiempo, string> = {
   neutral: 'pedido-tiempo--neutral',
   soon: 'pedido-tiempo--soon',
+  warning: 'pedido-tiempo--warning',
   urgent: 'pedido-tiempo--urgent',
 }
 
@@ -187,8 +188,8 @@ export function PedidoDetalleProductos({
   )
   const tiempo = tiempoRestante(fechaEntrega, hoy)
   const tonoBanner = entregado ? 'neutral' : tiempo.tono
-  const claseTiempo = entregado ? 'pedido-tiempo--neutral' : TONO_CLASE[tiempo.tono]
-  const textoTiempo = entregado ? 'Pedido entregado' : tiempo.texto
+  const claseTiempo = entregado ? 'pedido-tiempo--entregado' : TONO_CLASE[tiempo.tono]
+  const textoTiempo = entregado ? 'Pedido Entregado' : tiempo.texto
 
   const limpiarFiltros = () => {
     setBusqueda('')

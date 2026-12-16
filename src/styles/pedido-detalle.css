@@ -134,6 +134,15 @@
     color: var(--danger);
 }
 
+.pedido-detalle__entrega--warning {
+    border-color: var(--warning-line);
+    background-color: var(--warning-surface);
+}
+
+.pedido-detalle__entrega--warning svg {
+    color: var(--warning-ink);
+}
+
 .pedido-detalle__entrega strong {
     color: var(--ink);
     font-weight: 600;

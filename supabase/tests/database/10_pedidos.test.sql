@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(185);
+select plan(187);
 
 -- Aislamiento: la transacción termina en rollback. La identidad de numero_pedido
 -- no se reinicia: los saltos son esperados y no se usan setval ni TRUNCATE.
@@ -1338,6 +1338,20 @@ select is(
    where id = (select id from pedido_inactivo)),
   1,
   'El pedido desactivado aparece en Inactivos'
+);
+select is_empty(
+  $$ select 1 from public.list_pedidos('todos', '', current_date, 1, 50)
+     where id = (select id from pedido_inactivo) $$,
+  'Un pedido inactivo no aparece en Todos'
+);
+select is(
+  (select count(*)::integer from public.list_pedidos('todos', '', current_date, 1, 50)
+   where id in (
+     (select id from pedido_creado),
+     (select id from pedido_atrasado)
+   )),
+  2,
+  'Todos incluye los pedidos entregados y atrasados activos'
 );
 
 select is(

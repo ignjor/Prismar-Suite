@@ -1,23 +1,7 @@
--- PRISMAR SUITE · Empresas: creación segura, normalización y RLS
+-- PRISMAR SUITE · Empresas (estado final consolidado)
 -- -----------------------------------------------------------------------------
--- Migración definitiva. Sustituye a 20261212000200_secure_empresas_rls.sql,
--- que solo configuraba RLS de forma condicional y no versionaba la tabla.
---
--- Incluye desde la creación:
---   * Tabla, clave primaria, restricciones e índices únicos.
---   * Normalización UPPERCASE y trim en INSERT/UPDATE mediante trigger.
---   * Rechazo de nombres vacíos o compuestos solo por espacios.
---   * Unicidad sobre el valor ya normalizado (segura ante concurrencia).
---   * Campo "order" con asignación automática MAX("order") + 1 y unicidad.
---   * RPC atómica de reordenamiento (up, down, first, last).
---   * RLS habilitado y políticas por rol.
---   * Privilegios SQL mínimos para authenticated; anon sin acceso.
---
--- Depende de 20261212000000_create_users_rbac.sql (public.current_app_role()).
---
--- Esta migración crea la tabla desde cero. No incluye DROP TABLE ni CASCADE.
--- Si public.empresas ya existe, revisa y elimina manualmente la tabla vacía
--- antes de aplicarla, siguiendo la estrategia de consolidación del informe.
+-- Equivale a: supabase/migrations/20261213000100_create_empresas_secure.sql
+-- Requiere: 01_users.sql
 
 begin;
 

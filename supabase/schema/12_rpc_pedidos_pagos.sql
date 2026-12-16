@@ -1,46 +1,12 @@
--- Cantidad por línea de pedido ------------------------------------------------
--- Añade pedido_items.cantidad (integer, default 1, CHECK >= 1) y adapta el
--- payload, las RPC transaccionales y el listado.
--- Los pedidos históricos quedan con cantidad = 1, de modo que sus importes no
--- cambian. No se alteran identificadores, precios, medidas, fechas ni estados.
+-- PRISMAR SUITE · RPC transaccionales de Pedidos y Pagos (estado final consolidado)
+-- -----------------------------------------------------------------------------
+-- Reúne las funciones que operan conjuntamente sobre pedidos, pedido_items y pagos:
+--   * pedido_items_payload (20261213000700_pedido_items_cantidad.sql)
+--   * pedido_item_catalogo (20261213000500_create_pedidos_secure.sql)
+--   * create_pedido_with_items y update_pedido_with_items (20261214000000 / 20261214000100)
+-- Requiere: 07_pedidos.sql, 08_pedido_items.sql, 10_pagos.sql
 
 begin;
-
-alter table public.pedido_items
-  add column if not exists cantidad integer;
-
-update public.pedido_items
-   set cantidad = 1
- where cantidad is null;
-
-alter table public.pedido_items
-  alter column cantidad set default 1;
-
-alter table public.pedido_items
-  alter column cantidad set not null;
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_catalog.pg_constraint c
-    where c.conname = 'pedido_items_cantidad_check'
-      and c.conrelid = 'public.pedido_items'::regclass
-  ) then
-    alter table public.pedido_items
-      add constraint pedido_items_cantidad_check check (cantidad >= 1);
-  end if;
-end;
-$$;
-
-comment on column public.pedido_items.cantidad is
-  'Cantidad de unidades de la línea: entero positivo. El importe de la línea es precio × cantidad.';
-
--- Payload de líneas con cantidad -----------------------------------------------
--- El tipo de retorno cambia, por lo que la función se recrea. Solo la usan las
--- RPC de este mismo archivo y no expone EXECUTE a ningún rol.
-
-drop function if exists public.pedido_items_payload(jsonb, boolean);
 
 create function public.pedido_items_payload(p_items jsonb, p_permitir_id boolean)
 returns table (
@@ -235,15 +201,42 @@ revoke all on function public.pedido_items_payload(jsonb, boolean) from public;
 revoke all on function public.pedido_items_payload(jsonb, boolean) from anon;
 revoke all on function public.pedido_items_payload(jsonb, boolean) from authenticated;
 
--- RPC: crear pedido con sus productos -----------------------------------------
+create function public.pedido_item_catalogo(p_producto_id uuid, p_variante_id uuid)
+returns table (nombre text, tipo_prenda text, empresa text, talla text)
+language sql
+stable
+set search_path = ''
+as $$
+  select
+    p.nombre,
+    tp.nombre,
+    e.nombre,
+    t.nombre
+  from public.productos p
+  join public.producto_variantes v on v.producto_id = p.id
+  join public.tallas t on t.id = v.talla_id
+  left join public.tipo_prenda tp on tp.id = p.tipo_prenda_id
+  left join public.empresas e on e.id = p.empresa_id
+  where p.id = p_producto_id
+    and v.id = p_variante_id
+    and p.activo = true;
+$$;
 
-create or replace function public.create_pedido_with_items(
+comment on function public.pedido_item_catalogo(uuid, uuid) is
+  'Resuelve las copias históricas de una línea nueva desde el catálogo vigente; exige producto activo y variante del producto.';
+
+revoke all on function public.pedido_item_catalogo(uuid, uuid) from public;
+revoke all on function public.pedido_item_catalogo(uuid, uuid) from anon;
+revoke all on function public.pedido_item_catalogo(uuid, uuid) from authenticated;
+
+create function public.create_pedido_with_items(
   p_nombre_cliente text,
   p_telefono_cliente text,
   p_fecha_entrega date,
   p_empresa_id uuid,
   p_entregado boolean,
-  p_items jsonb
+  p_items jsonb,
+  p_pagos jsonb
 )
 returns uuid
 language plpgsql
@@ -258,6 +251,10 @@ declare
   v_item record;
   v_catalogo record;
   v_entregado boolean := coalesce(p_entregado, false);
+  v_total numeric;
+  v_abonado numeric := 0;
+  v_pago record;
+  v_cuenta_activa boolean;
 begin
   v_role := public.current_app_role();
 
@@ -280,8 +277,12 @@ begin
       using errcode = '23503';
   end if;
 
+  -- Valida todo el payload antes de escribir. Un error aborta la transacción completa.
   perform pg_catalog.count(*)
   from public.pedido_items_payload(p_items, false) as payload;
+
+  perform pg_catalog.count(*)
+  from public.pagos_payload(p_pagos, false) as payload;
 
   insert into public.pedidos (nombre_cliente, telefono_cliente, fecha_entrega, empresa_id)
   values (v_nombre, v_telefono, p_fecha_entrega, p_empresa_id)
@@ -342,26 +343,78 @@ begin
      where id = v_pedido_id;
   end if;
 
+  -- Total oficial desde PostgreSQL y validación del saldo de los pagos nuevos.
+  select coalesce(pg_catalog.sum(i.precio * i.cantidad), 0)
+    into v_total
+  from public.pedido_items i
+  where i.pedido_id = v_pedido_id;
+
+  for v_pago in
+    select payload.cuenta_bancaria_id, payload.monto, payload.fecha_pago
+    from public.pagos_payload(p_pagos, false) as payload
+  loop
+    select c.activo
+      into v_cuenta_activa
+    from public.cuentas_bancarias c
+    where c.id = v_pago.cuenta_bancaria_id;
+
+    if not found then
+      raise exception 'La cuenta bancaria seleccionada ya no existe.'
+        using errcode = '23503';
+    end if;
+
+    if v_cuenta_activa is not true then
+      raise exception 'La cuenta bancaria seleccionada está inactiva y no admite pagos nuevos.'
+        using errcode = '23514';
+    end if;
+
+    v_abonado := v_abonado + v_pago.monto;
+
+    if v_abonado > v_total then
+      raise exception 'El total abonado no puede superar el total del pedido.'
+        using errcode = '23514',
+              hint = 'Ajusta los pagos antes de guardar el pedido.';
+    end if;
+
+    insert into public.pagos (
+      pedido_id,
+      cuenta_bancaria_id,
+      monto,
+      fecha_pago,
+      created_by,
+      updated_by
+    )
+    values (
+      v_pedido_id,
+      v_pago.cuenta_bancaria_id,
+      v_pago.monto,
+      v_pago.fecha_pago,
+      auth.uid(),
+      auth.uid()
+    );
+  end loop;
+
   return v_pedido_id;
 end;
 $$;
 
-comment on function public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb) is
-  'Crea un pedido y todas sus líneas en una sola transacción, copiando el catálogo vigente, la cantidad indicada y asignando el número por identidad.';
+comment on function public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb) is
+  'Crea un pedido, sus líneas y sus pagos en una sola transacción, validando cuentas activas y saldo pendiente.';
 
--- RPC: actualizar pedido y sincronizar sus productos ---------------------------
--- Conserva las copias históricas de las líneas existentes y su cantidad cuando
--- el payload no la envía. Cada línea repetida del mismo producto se mantiene
--- como un registro independiente.
+revoke all on function public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb) from public;
+revoke all on function public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb) from anon;
+grant execute on function public.create_pedido_with_items(text, text, date, uuid, boolean, jsonb, jsonb) to authenticated;
 
-create or replace function public.update_pedido_with_items(
+create function public.update_pedido_with_items(
   p_pedido_id uuid,
   p_nombre_cliente text,
   p_telefono_cliente text,
   p_fecha_entrega date,
   p_empresa_id uuid,
   p_entregado boolean,
-  p_items jsonb
+  p_items jsonb,
+  p_pagos jsonb,
+  p_pagos_eliminar_ids uuid[] default '{}'::uuid[]
 )
 returns void
 language plpgsql
@@ -378,6 +431,16 @@ declare
   v_item record;
   v_catalogo record;
   v_actualizada uuid;
+  v_pago_ids_existentes uuid[];
+  v_pagos_eliminar uuid[] := '{}';
+  v_eliminar_id uuid;
+  v_eliminados integer;
+  v_pago record;
+  v_pago_actual_monto numeric;
+  v_pago_actual_cuenta uuid;
+  v_cuenta_activa boolean;
+  v_total numeric;
+  v_abonado numeric;
 begin
   v_role := public.current_app_role();
 
@@ -436,6 +499,79 @@ begin
       using errcode = '22023';
   end if;
 
+  -- Pagos: valida el payload y que los pagos existentes pertenezcan al pedido.
+  perform pg_catalog.count(*)
+  from public.pagos_payload(p_pagos, true) as payload;
+
+  select coalesce(
+    pg_catalog.array_agg(payload.pago_id) filter (where payload.pago_id is not null),
+    '{}'
+  )
+    into v_pago_ids_existentes
+  from public.pagos_payload(p_pagos, true) as payload;
+
+  if exists (
+    select 1
+    from pg_catalog.unnest(v_pago_ids_existentes) as t(pago_id)
+    where not exists (
+      select 1
+      from public.pagos p
+      where p.id = t.pago_id
+        and p.pedido_id = p_pedido_id
+    )
+  ) then
+    raise exception 'Uno de los pagos no pertenece a este pedido.'
+      using errcode = '22023';
+  end if;
+
+  -- Eliminaciones físicas: lista explícita de UUID, sin duplicados, todos del pedido.
+  if p_pagos_eliminar_ids is not null then
+    if exists (
+      select 1
+      from pg_catalog.unnest(p_pagos_eliminar_ids) as t(pago_id)
+      where t.pago_id is null
+    ) then
+      raise exception 'La lista de pagos a eliminar contiene identificadores no válidos.'
+        using errcode = '22023';
+    end if;
+
+    if pg_catalog.array_length(p_pagos_eliminar_ids, 1) is not null
+      and pg_catalog.array_length(p_pagos_eliminar_ids, 1) <> (
+        select pg_catalog.count(distinct t.pago_id)::integer
+        from pg_catalog.unnest(p_pagos_eliminar_ids) as t(pago_id)
+      ) then
+      raise exception 'Un pago a eliminar está repetido en la solicitud.'
+        using errcode = '22023';
+    end if;
+
+    v_pagos_eliminar := p_pagos_eliminar_ids;
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.unnest(v_pagos_eliminar) as t(pago_id)
+    where not exists (
+      select 1
+      from public.pagos p
+      where p.id = t.pago_id
+        and p.pedido_id = p_pedido_id
+    )
+  ) then
+    raise exception 'Uno de los pagos a eliminar no existe o no pertenece a este pedido.'
+      using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.unnest(v_pago_ids_existentes) as t(pago_id)
+    where t.pago_id = any (v_pagos_eliminar)
+  ) then
+    raise exception 'Un pago no puede modificarse y eliminarse en la misma solicitud.'
+      using errcode = '22023';
+  end if;
+
+  -- Quita las líneas omitidas. Los estados y valores de las conservadas no se
+  -- tocan salvo que el payload los modifique expresamente.
   delete from public.pedido_items i
   where i.pedido_id = p_pedido_id
     and not (i.id = any (v_item_ids));
@@ -516,6 +652,157 @@ begin
       using errcode = '23514';
   end if;
 
+  -- Total oficial del pedido recalculado desde PostgreSQL.
+  select coalesce(pg_catalog.sum(i.precio * i.cantidad), 0)
+    into v_total
+  from public.pedido_items i
+  where i.pedido_id = p_pedido_id;
+
+  -- Total abonado actual y saldo resultante después de todas las operaciones.
+  select coalesce(pg_catalog.sum(pa.monto), 0)
+    into v_abonado
+  from public.pagos pa
+  where pa.pedido_id = p_pedido_id;
+
+  for v_pago in
+    select payload.op, payload.pago_id, payload.cuenta_bancaria_id,
+           payload.monto, payload.fecha_pago
+    from public.pagos_payload(p_pagos, true) as payload
+  loop
+    if v_pago.op = 'insert' then
+      select c.activo
+        into v_cuenta_activa
+      from public.cuentas_bancarias c
+      where c.id = v_pago.cuenta_bancaria_id;
+
+      if not found then
+        raise exception 'La cuenta bancaria seleccionada ya no existe.'
+          using errcode = '23503';
+      end if;
+
+      if v_cuenta_activa is not true then
+        raise exception 'La cuenta bancaria seleccionada está inactiva y no admite pagos nuevos.'
+          using errcode = '23514';
+      end if;
+
+      v_abonado := v_abonado + v_pago.monto;
+    elsif v_pago.op = 'update' then
+      select p.monto, p.cuenta_bancaria_id
+        into v_pago_actual_monto, v_pago_actual_cuenta
+      from public.pagos p
+      where p.id = v_pago.pago_id
+        and p.pedido_id = p_pedido_id;
+
+      if not found then
+        raise exception 'Uno de los pagos no pertenece a este pedido.'
+          using errcode = '22023';
+      end if;
+
+      -- La cuenta actual puede estar inactiva; cambiarla exige una cuenta activa.
+      if v_pago.cuenta_bancaria_id is distinct from v_pago_actual_cuenta then
+        select c.activo
+          into v_cuenta_activa
+        from public.cuentas_bancarias c
+        where c.id = v_pago.cuenta_bancaria_id;
+
+        if not found then
+          raise exception 'La cuenta bancaria seleccionada ya no existe.'
+            using errcode = '23503';
+        end if;
+
+        if v_cuenta_activa is not true then
+          raise exception 'La cuenta bancaria seleccionada está inactiva y no admite pagos nuevos.'
+            using errcode = '23514';
+        end if;
+      end if;
+
+      v_abonado := v_abonado - v_pago_actual_monto + v_pago.monto;
+    end if;
+  end loop;
+
+  -- Los pagos eliminados físicamente descuentan su monto del total abonado.
+  for v_eliminar_id in
+    select t.pago_id
+    from pg_catalog.unnest(v_pagos_eliminar) as t(pago_id)
+  loop
+    select p.monto
+      into v_pago_actual_monto
+    from public.pagos p
+    where p.id = v_eliminar_id
+      and p.pedido_id = p_pedido_id;
+
+    if not found then
+      raise exception 'Uno de los pagos a eliminar no existe o no pertenece a este pedido.'
+        using errcode = '22023';
+    end if;
+
+    v_abonado := v_abonado - v_pago_actual_monto;
+  end loop;
+
+  if v_abonado < 0 then
+    raise exception 'El total abonado no puede ser negativo.'
+      using errcode = '23514';
+  end if;
+
+  if v_abonado > v_total then
+    raise exception 'El total abonado no puede superar el total del pedido.'
+      using errcode = '23514',
+            hint = 'Si el total del pedido baja, ajusta los pagos antes de guardar.';
+  end if;
+
+  -- Aplica las operaciones de pago: altas y ediciones.
+  for v_pago in
+    select payload.op, payload.pago_id, payload.cuenta_bancaria_id,
+           payload.monto, payload.fecha_pago
+    from public.pagos_payload(p_pagos, true) as payload
+  loop
+    if v_pago.op = 'insert' then
+      insert into public.pagos (
+        pedido_id,
+        cuenta_bancaria_id,
+        monto,
+        fecha_pago,
+        created_by,
+        updated_by
+      )
+      values (
+        p_pedido_id,
+        v_pago.cuenta_bancaria_id,
+        v_pago.monto,
+        v_pago.fecha_pago,
+        auth.uid(),
+        auth.uid()
+      );
+    elsif v_pago.op = 'update' then
+      update public.pagos p
+         set cuenta_bancaria_id = v_pago.cuenta_bancaria_id,
+             monto = v_pago.monto,
+             fecha_pago = v_pago.fecha_pago,
+             updated_by = auth.uid()
+       where p.id = v_pago.pago_id
+         and p.pedido_id = p_pedido_id;
+
+      if not found then
+        raise exception 'Uno de los pagos no pertenece a este pedido.'
+          using errcode = '22023';
+      end if;
+    end if;
+  end loop;
+
+  -- Eliminación física de los pagos indicados, dentro de la misma transacción.
+  if pg_catalog.array_length(v_pagos_eliminar, 1) is not null then
+    delete from public.pagos p
+    where p.id = any (v_pagos_eliminar)
+      and p.pedido_id = p_pedido_id;
+
+    get diagnostics v_eliminados = row_count;
+
+    if v_eliminados <> pg_catalog.array_length(v_pagos_eliminar, 1) then
+      raise exception 'No se pudieron eliminar todos los pagos solicitados.'
+        using errcode = '22023';
+    end if;
+  end if;
+
   update public.pedidos p
      set nombre_cliente = v_nombre,
          telefono_cliente = v_telefono,
@@ -526,134 +813,11 @@ begin
 end;
 $$;
 
-comment on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb) is
-  'Actualiza un pedido y sincroniza sus líneas en una sola transacción, conservando las copias históricas y la cantidad de las líneas mantenidas.';
+comment on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) is
+  'Actualiza un pedido, sincroniza sus líneas, aplica altas y ediciones de pagos y elimina físicamente los pagos indicados en p_pagos_eliminar_ids en una sola transacción, validando el saldo pendiente.';
 
--- Listado con total por cantidad ----------------------------------------------
-
-create or replace function public.list_pedidos(
-  p_categoria text,
-  p_busqueda text,
-  p_fecha_referencia date,
-  p_page integer,
-  p_page_size integer
-)
-returns table (
-  id uuid,
-  numero_pedido bigint,
-  nombre_cliente text,
-  telefono_cliente text,
-  fecha_entrega date,
-  entregado boolean,
-  activo boolean,
-  empresa_nombre text,
-  total numeric,
-  total_count bigint
-)
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
-declare
-  v_role text;
-  v_categoria text := pg_catalog.lower(pg_catalog.btrim(coalesce(p_categoria, '')));
-  v_busqueda text := pg_catalog.btrim(coalesce(p_busqueda, ''));
-  v_patron text;
-  v_numero bigint := null;
-  v_page integer := coalesce(p_page, 1);
-  v_page_size integer := coalesce(p_page_size, 25);
-begin
-  v_role := public.current_app_role();
-
-  if v_role is null or v_role not in ('admin', 'manager') then
-    raise exception 'No tienes permisos para consultar pedidos.'
-      using errcode = '42501';
-  end if;
-
-  if v_categoria not in ('activos', 'atrasados', 'entregados', 'inactivos') then
-    raise exception 'La categoría de pedidos no es válida.'
-      using errcode = '22023';
-  end if;
-
-  if p_fecha_referencia is null then
-    raise exception 'La fecha de referencia es obligatoria.'
-      using errcode = '23514';
-  end if;
-
-  if v_page < 1 then
-    raise exception 'La página debe ser mayor o igual a 1.'
-      using errcode = '22023';
-  end if;
-
-  if v_page_size < 1 or v_page_size > 50 then
-    raise exception 'El tamaño de página debe estar entre 1 y 50.'
-      using errcode = '22023';
-  end if;
-
-  if v_busqueda ~* '^PED-[0-9]{1,18}$' then
-    v_numero := pg_catalog.substring(v_busqueda, 5)::bigint;
-  elsif v_busqueda ~ '^[0-9]{1,18}$' then
-    v_numero := v_busqueda::bigint;
-  end if;
-
-  v_patron := '%' || pg_catalog.replace(
-    pg_catalog.replace(
-      pg_catalog.replace(v_busqueda, '\', '\\'),
-      '%',
-      '\%'
-    ),
-    '_',
-    '\_'
-  ) || '%';
-
-  return query
-  select
-    p.id,
-    p.numero_pedido,
-    p.nombre_cliente,
-    p.telefono_cliente,
-    p.fecha_entrega,
-    p.entregado,
-    p.activo,
-    e.nombre as empresa_nombre,
-    coalesce(pg_catalog.sum(i.precio * i.cantidad), 0)::numeric as total,
-    pg_catalog.count(*) over ()::bigint as total_count
-  from public.pedidos p
-  left join public.empresas e on e.id = p.empresa_id
-  left join public.pedido_items i on i.pedido_id = p.id
-  where (
-      (v_categoria = 'inactivos' and not p.activo)
-      or (v_categoria = 'entregados' and p.activo and p.entregado)
-      or (
-        v_categoria = 'atrasados'
-        and p.activo and not p.entregado and p.fecha_entrega < p_fecha_referencia
-      )
-      or (
-        v_categoria = 'activos'
-        and p.activo and not p.entregado and p.fecha_entrega >= p_fecha_referencia
-      )
-    )
-    and (
-      v_busqueda = ''
-      or (v_numero is not null and p.numero_pedido = v_numero)
-      or (
-        v_numero is null
-        and (
-          p.nombre_cliente ilike v_patron escape '\'
-          or coalesce(e.nombre, '') ilike v_patron escape '\'
-        )
-      )
-    )
-  group by p.id, e.nombre
-  order by p.fecha_entrega asc, p.numero_pedido desc
-  offset ((v_page - 1) * v_page_size)
-  limit v_page_size;
-end;
-$$;
-
-comment on function public.list_pedidos(text, text, date, integer, integer) is
-  'Listado paginado por categoría, con búsqueda por cliente, empresa o número y total SUM(precio × cantidad) sin consultas N+1.';
+revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from public;
+revoke all on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) from anon;
+grant execute on function public.update_pedido_with_items(uuid, text, text, date, uuid, boolean, jsonb, jsonb, uuid[]) to authenticated;
 
 commit;
-

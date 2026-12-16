@@ -26,6 +26,7 @@ type PedidoRowProps = {
 const TONO_CLASE: Record<TonoTiempo, string> = {
   neutral: 'pedido-tiempo--neutral',
   soon: 'pedido-tiempo--soon',
+  warning: 'pedido-tiempo--warning',
   urgent: 'pedido-tiempo--urgent',
 }
 
@@ -95,7 +96,11 @@ export function PedidoRow({
       <div className="pedido-row__entrega">
         <span className="pedido-row__fecha">{formatFechaEntrega(pedido.fechaEntrega)}</span>
 
-        <span className={`pedido-tiempo ${TONO_CLASE[tiempo.tono]}`}>{tiempo.texto}</span>
+        {pedido.entregado ? (
+          <span className="pedido-tiempo pedido-tiempo--entregado">Pedido Entregado</span>
+        ) : (
+          <span className={`pedido-tiempo ${TONO_CLASE[tiempo.tono]}`}>{tiempo.texto}</span>
+        )}
       </div>
 
       <div className="pedido-row__empresa">
