@@ -121,12 +121,13 @@ export function PedidosPage() {
       if (formTarget.pedidoId) {
         await updateMutation.mutateAsync({ id: formTarget.pedidoId, input })
         toast.success('Pedido actualizado.')
+        setFormTarget(null)
       } else {
-        await createMutation.mutateAsync(input)
+        const pedidoId = await createMutation.mutateAsync(input)
         toast.success('Pedido creado.')
+        setFormTarget(null)
+        navigate(`/pedido/${pedidoId}`)
       }
-
-      setFormTarget(null)
     } catch (error) {
       toast.error(getErrorMessage(error, 'No se pudo guardar el pedido.'))
     }

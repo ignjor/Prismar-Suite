@@ -84,12 +84,6 @@ function FilaProducto({
         )}
       </div>
 
-      <div className="pedido-detalle-item__estado">
-        <span className={item.completo ? 'pill pill--new' : 'pill pill--used'}>
-          {item.completo ? 'Completo' : 'Pendiente'}
-        </span>
-      </div>
-
       <div className="pedido-detalle-item__total">
         <span className="pedido-detalle-item__cantidad">
           {item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'}
@@ -97,6 +91,12 @@ function FilaProducto({
 
         <span className="pedido-row__total pedido-detalle-item__importe">
           {formatCLP(subtotal)}
+        </span>
+      </div>
+
+      <div className="pedido-detalle-item__estado">
+        <span className={item.completo ? 'pill pill--new' : 'pill pill--used'}>
+          {item.completo ? 'Completo' : 'Pendiente'}
         </span>
       </div>
 
@@ -248,8 +248,8 @@ export function PedidoDetalleProductos({
         <div className="pedido-detalle-items__head" aria-hidden="true">
           <span>Producto</span>
           <span>Empresa</span>
-          <span>Estado</span>
           <span className="is-num">Total</span>
+          <span>Estado</span>
           <span />
         </div>
 
