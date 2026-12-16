@@ -157,7 +157,7 @@ export function NotaFormModal({ nota, isSaving, onClose, onSave }: NotaFormModal
             </p>
           ) : (
             <p className="field__hint" id={textoAyudaId}>
-              Máximo 1.000 caracteres. Se conservan los saltos de línea.
+              Máximo 1.000 caracteres.
             </p>
           )}
         </div>

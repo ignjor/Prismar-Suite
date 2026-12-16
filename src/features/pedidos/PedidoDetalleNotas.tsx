@@ -151,8 +151,8 @@ export function PedidoDetalleNotas({
 
   const contador =
     isLoading || error
-      ? `—/${NOTAS_POR_PEDIDO_MAX} notas`
-      : `${notas.length}/${NOTAS_POR_PEDIDO_MAX} notas`
+      ? `0 notas`
+      : `${notas.length} notas`
 
   return (
     <section
@@ -162,7 +162,7 @@ export function PedidoDetalleNotas({
       <div className="pedido-detalle__card-head pedido-detalle__notas-head">
         <div className="pedido-detalle__notas-titulo">
           <h2 className="pedido-detalle__card-title" id="pedido-notas-title">
-            Notas del taller
+            Notas del pedido
           </h2>
 
           <span className="pedido-detalle__notas-contador">{contador}</span>
@@ -212,7 +212,7 @@ export function PedidoDetalleNotas({
               />
             </div>
           ) : notas.length === 0 ? (
-            <p className="pedido-detalle__vacio">Sin notas del taller.</p>
+            <p className="pedido-detalle__vacio">Este pedido no tiene notas. Puedes agregar notas seleccionando el ícono del lápiz en la esquina superior derecha.</p>
           ) : (
             <ul className="pedido-detalle__notas-lista">
               {notas.map((nota) => (
