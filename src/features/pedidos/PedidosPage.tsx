@@ -25,6 +25,7 @@ const CATEGORIAS: { value: PedidoCategoria; label: string }[] = [
   { value: 'activos', label: 'Activos' },
   { value: 'atrasados', label: 'Atrasados' },
   { value: 'entregados', label: 'Entregados' },
+  { value: 'todos', label: 'Todos' },
   { value: 'inactivos', label: 'Inactivos' },
 ]
 

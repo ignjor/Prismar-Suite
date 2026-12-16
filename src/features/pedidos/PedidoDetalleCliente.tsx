@@ -21,6 +21,7 @@ type PedidoDetalleClienteProps = {
 const TONO_CLASE: Record<TonoTiempo, string> = {
   neutral: 'pedido-tiempo--neutral',
   soon: 'pedido-tiempo--soon',
+  warning: 'pedido-tiempo--warning',
   urgent: 'pedido-tiempo--urgent',
 }
 

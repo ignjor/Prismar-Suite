@@ -128,8 +128,16 @@
     color: var(--success-ink);
 }
 
+.pedido-tiempo--warning {
+    color: var(--warning-ink);
+}
+
 .pedido-tiempo--urgent {
     color: var(--danger);
+}
+
+.pedido-tiempo--entregado {
+    color: var(--accent);
 }
 
 .pedido-row__empresa {

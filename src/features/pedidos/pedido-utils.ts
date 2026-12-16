@@ -13,7 +13,7 @@ export function normalizeNombreCliente(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toUpperCase()
 }
 
-export type TonoTiempo = 'neutral' | 'soon' | 'urgent'
+export type TonoTiempo = 'neutral' | 'soon' | 'warning' | 'urgent'
 
 export type TiempoRestante = {
   texto: string
@@ -80,7 +80,7 @@ function textoDias(dias: number): string {
 
 /**
  * Texto y tono del tiempo restante. Los colores se resuelven con los tokens de
- * Prismar Suite en src/styles/pedidos.css (neutral, success-ink, danger).
+ * Prismar Suite en src/styles/pedidos.css (neutral, success-ink, warning-ink, danger).
  */
 export function tiempoRestante(fecha: string, hoy: string = getSantiagoToday()): TiempoRestante {
   const diferencia = diasHasta(fecha, hoy)
@@ -90,11 +90,11 @@ export function tiempoRestante(fecha: string, hoy: string = getSantiagoToday()):
   }
 
   if (diferencia === 0) {
-    return { texto: 'Entrega hoy', tono: 'urgent' }
+    return { texto: 'Entrega hoy', tono: 'warning' }
   }
 
-  if (diferencia <= 2) {
-    return { texto: `Faltan ${textoDias(diferencia)}`, tono: 'urgent' }
+  if (diferencia <= 3) {
+    return { texto: `Faltan ${textoDias(diferencia)}`, tono: 'warning' }
   }
 
   if (diferencia <= 6) {
