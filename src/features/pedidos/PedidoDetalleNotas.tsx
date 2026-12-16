@@ -1,128 +1,246 @@
-import { useId, useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, Pencil, Trash2 } from 'lucide-react'
 
-import { Modal } from '../../components/Modal'
+import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
+import { NOTAS_POR_PEDIDO_MAX } from './nota-schema'
+import type { NotaPedido } from './notas-api'
 
-type PedidoNotasModalProps = {
-  nota: string
-  onClose: () => void
-  onGuardar: (nota: string) => void
+type PedidoDetalleNotasProps = {
+  notas: NotaPedido[]
+  isLoading: boolean
+  error: string | null
+  isBusy: boolean
+  onRetry: () => void
+  onCreate: () => void
+  onEdit: (nota: NotaPedido) => void
+  onDelete: (nota: NotaPedido) => void
 }
 
-function PedidoNotasModal({ nota, onClose, onGuardar }: PedidoNotasModalProps) {
-  const [texto, setTexto] = useState(nota)
-  const inputId = useId()
-  const hintId = useId()
+type NotaTarjetaProps = {
+  nota: NotaPedido
+  isBusy: boolean
+  onEdit: (nota: NotaPedido) => void
+  onDelete: (nota: NotaPedido) => void
+}
+
+/** Nota individual con menú, contenido plegable a 3 líneas y estado propio. */
+function NotaTarjeta({ nota, isBusy, onEdit, onDelete }: NotaTarjetaProps) {
+  const [expandida, setExpandida] = useState(false)
+  const [desborda, setDesborda] = useState(false)
+  const textoRef = useRef<HTMLParagraphElement>(null)
+  const textoId = useId()
+
+  const medirDesborde = useCallback(() => {
+    const elemento = textoRef.current
+    if (!elemento) return
+
+    const estilo = window.getComputedStyle(elemento)
+    const lineHeight = Number.parseFloat(estilo.lineHeight)
+    const alturaTresLineas =
+      Number.isFinite(lineHeight) && lineHeight > 0 ? Math.ceil(lineHeight * 3) + 1 : 0
+
+    if (!alturaTresLineas) return
+
+    const siguiente = elemento.scrollHeight > alturaTresLineas
+    setDesborda((anterior) => (anterior === siguiente ? anterior : siguiente))
+  }, [])
+
+  useLayoutEffect(() => {
+    medirDesborde()
+  }, [medirDesborde, nota.texto])
+
+  useEffect(() => {
+    const elemento = textoRef.current
+    if (!elemento || typeof ResizeObserver === 'undefined') return
+
+    const observador = new ResizeObserver(() => medirDesborde())
+    observador.observe(elemento)
+
+    return () => observador.disconnect()
+  }, [medirDesborde, nota.texto])
+
+  const contraida = desborda && !expandida
+  const acciones: RowMenuItem[] = [
+    {
+      label: 'Editar nota',
+      icon: Pencil,
+      disabled: isBusy,
+      onSelect: () => onEdit(nota),
+    },
+    {
+      label: 'Eliminar nota',
+      icon: Trash2,
+      tone: 'danger',
+      disabled: isBusy,
+      onSelect: () => onDelete(nota),
+    },
+  ]
 
   return (
-    <Modal
-      title="Notas del taller"
-      description="Observaciones internas de confección del pedido."
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn--secondary" onClick={onClose}>
-            Cancelar
-          </button>
+    <li className="pedido-detalle__nota-item">
+      <div className="pedido-detalle__nota-head">
+        <h3 className="pedido-detalle__nota-titulo">{nota.titulo}</h3>
 
-          <button type="submit" form="pedido-nota-form" className="btn btn--primary">
-            Guardar nota
-          </button>
-        </>
-      }
-    >
-      <form
-        id="pedido-nota-form"
-        className="form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          onGuardar(texto.trim())
-        }}
-        noValidate
+        <RowActionsMenu
+          label={`Acciones para la nota ${nota.titulo}`}
+          items={acciones}
+          disabled={isBusy}
+        />
+      </div>
+
+      <p
+        ref={textoRef}
+        id={textoId}
+        className={
+          contraida
+            ? 'pedido-detalle__nota pedido-detalle__nota--contraida'
+            : 'pedido-detalle__nota'
+        }
       >
-        <div className="field">
-          <label className="field__label" htmlFor={inputId}>
-            Observaciones
-          </label>
+        {nota.texto}
+      </p>
 
-          <textarea
-            id={inputId}
-            className="input pedido-detalle__textarea"
-            rows={5}
-            maxLength={500}
-            placeholder="Ej.: entregar antes del acto cívico; bordado en delantal…"
-            aria-describedby={hintId}
-            data-autofocus
-            value={texto}
-            onChange={(event) => setTexto(event.target.value)}
+      {desborda && (
+        <button
+          type="button"
+          className="pedido-detalle__nota-toggle"
+          onClick={() => setExpandida((actual) => !actual)}
+          aria-expanded={expandida}
+          aria-controls={textoId}
+          aria-label={expandida ? 'Contraer nota' : 'Ver nota completa'}
+          title={expandida ? 'Contraer nota' : 'Ver nota completa'}
+        >
+          <ChevronDown
+            size={15}
+            strokeWidth={1.75}
+            className={
+              expandida
+                ? 'pedido-detalle__nota-chevron is-open'
+                : 'pedido-detalle__nota-chevron'
+            }
+            aria-hidden="true"
           />
-
-          <p className="field__hint" id={hintId}>
-            Por ahora las notas son solo visuales: no se guardan en la base de datos y se pierden
-            al recargar la página.
-          </p>
-        </div>
-      </form>
-    </Modal>
+        </button>
+      )}
+    </li>
   )
 }
 
-type PedidoDetalleNotasProps = {
-  nota: string
-  onGuardar: (nota: string) => void
-}
-
 /**
- * Tarjeta «Notas del taller». El texto vive únicamente en el estado local de
- * la vista: no existe columna ni persistencia en la base de datos.
+ * Tarjeta «Notas del taller». Las notas se cargan desde Supabase por pedido;
+ * la tarjeta solo presenta datos y delega las acciones a la vista.
  */
-export function PedidoDetalleNotas({ nota, onGuardar }: PedidoDetalleNotasProps) {
-  const [edicionAbierta, setEdicionAbierta] = useState(false)
+export function PedidoDetalleNotas({
+  notas,
+  isLoading,
+  error,
+  isBusy,
+  onRetry,
+  onCreate,
+  onEdit,
+  onDelete,
+}: PedidoDetalleNotasProps) {
+  const limiteAlcanzado = notas.length >= NOTAS_POR_PEDIDO_MAX
+  const crearDeshabilitado = isLoading || Boolean(error) || isBusy || limiteAlcanzado
+
+  const motivoCrear = limiteAlcanzado
+    ? `Alcanzaste el máximo de ${NOTAS_POR_PEDIDO_MAX} notas por pedido.`
+    : error
+      ? 'No se pudieron cargar las notas del pedido.'
+      : undefined
+
+  const contador =
+    isLoading || error
+      ? `—/${NOTAS_POR_PEDIDO_MAX} notas`
+      : `${notas.length}/${NOTAS_POR_PEDIDO_MAX} notas`
 
   return (
     <section
       className="card pedido-detalle__side-card pedido-detalle__notas"
       aria-labelledby="pedido-notas-title"
     >
-      <div className="pedido-detalle__card-head">
-        <h2 className="pedido-detalle__card-title" id="pedido-notas-title">
-          Notas del taller
-        </h2>
+      <div className="pedido-detalle__card-head pedido-detalle__notas-head">
+        <div className="pedido-detalle__notas-titulo">
+          <h2 className="pedido-detalle__card-title" id="pedido-notas-title">
+            Notas del taller
+          </h2>
+
+          <span className="pedido-detalle__notas-contador">{contador}</span>
+        </div>
 
         <button
           type="button"
           className="btn btn--ghost btn--icon btn--sm"
-          onClick={() => setEdicionAbierta(true)}
-          aria-label="Editar notas del taller"
-          title="Editar notas del taller"
+          onClick={onCreate}
+          disabled={crearDeshabilitado}
+          aria-label="Crear nota"
+          aria-describedby={
+            limiteAlcanzado && !isLoading && !error ? 'pedido-notas-limite' : undefined
+          }
+          title={motivoCrear ?? 'Crear nota'}
         >
           <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="pedido-detalle__card-body">
-        {nota ? (
-          <p className="pedido-detalle__nota">{nota}</p>
-        ) : (
-          <p className="pedido-detalle__vacio">Sin notas del taller.</p>
-        )}
+      {error ? (
+        <div className="pedido-detalle__feedback">
+          <div className="banner banner--error" role="alert">
+            <span>{error}</span>
 
-        <p className="field__hint">
-          Las notas son solo visuales por ahora: no se guardan en la base de datos y se pierden al
-          recargar.
-        </p>
-      </div>
+            <button type="button" className="btn btn--sm btn--secondary" onClick={onRetry}>
+              Reintentar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="pedido-detalle__card-body">
+          {isLoading ? (
+            <div
+              className="pedido-detalle__notas-cargando"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="visually-hidden">Cargando notas…</span>
+              <span
+                className="skeleton pedido-detalle__nota-skeleton"
+                aria-hidden="true"
+              />
+              <span
+                className="skeleton pedido-detalle__nota-skeleton pedido-detalle__nota-skeleton--short"
+                aria-hidden="true"
+              />
+            </div>
+          ) : notas.length === 0 ? (
+            <p className="pedido-detalle__vacio">Sin notas del taller.</p>
+          ) : (
+            <ul className="pedido-detalle__notas-lista">
+              {notas.map((nota) => (
+                <NotaTarjeta
+                  key={nota.id}
+                  nota={nota}
+                  isBusy={isBusy}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
+              ))}
+            </ul>
+          )}
 
-      {edicionAbierta && (
-        <PedidoNotasModal
-          nota={nota}
-          onClose={() => setEdicionAbierta(false)}
-          onGuardar={(siguiente) => {
-            onGuardar(siguiente)
-            setEdicionAbierta(false)
-          }}
-        />
+          {!isLoading && !error && limiteAlcanzado && (
+            <p
+              className="field__hint pedido-detalle__notas-limite"
+              id="pedido-notas-limite"
+              role="status"
+            >
+              Alcanzaste el máximo de {NOTAS_POR_PEDIDO_MAX} notas por pedido. Elimina una nota
+              para crear otra.
+            </p>
+          )}
+        </div>
       )}
     </section>
   )
 }
+
+

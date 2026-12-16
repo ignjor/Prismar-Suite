@@ -417,6 +417,41 @@ export type Database = {
           },
         ]
       }
+
+      notas: {
+        Row: {
+          id: string
+          pedido_id: string
+          titulo: string
+          texto: string
+          created_at: string
+          updated_at: string
+        }
+
+        Insert: {
+          id?: string
+          pedido_id: string
+          titulo: string
+          texto: string
+          created_at?: string
+          updated_at?: string
+        }
+
+        Update: {
+          titulo?: string
+          texto?: string
+        }
+
+        Relationships: [
+          {
+            foreignKeyName: 'notas_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'pedidos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
 
     Views: {
@@ -533,6 +568,30 @@ export type Database = {
       }
       set_pedido_entregado: {
         Args: {
+          p_pedido_id: string
+        }
+        Returns: undefined
+      }
+      create_nota_pedido: {
+        Args: {
+          p_pedido_id: string
+          p_titulo: string
+          p_texto: string
+        }
+        Returns: string
+      }
+      update_nota_pedido: {
+        Args: {
+          p_nota_id: string
+          p_pedido_id: string
+          p_titulo: string
+          p_texto: string
+        }
+        Returns: undefined
+      }
+      delete_nota_pedido: {
+        Args: {
+          p_nota_id: string
           p_pedido_id: string
         }
         Returns: undefined
