@@ -880,7 +880,7 @@
 }
 
 @media (max-width: 1023px) {
-    /* Una columna y orden obligatorio: notas, entrega, cliente, productos, pagos. */
+    /* Una columna y orden obligatorio: entrega, notas, cliente, productos, pagos. */
     .pedido-detalle__layout {
         display: flex;
         flex-direction: column;
@@ -893,11 +893,11 @@
         display: contents;
     }
 
-    .pedido-detalle__notas {
+    .pedido-detalle__entrega {
         order: 1;
     }
 
-    .pedido-detalle__entrega {
+    .pedido-detalle__notas {
         order: 2;
     }
 
