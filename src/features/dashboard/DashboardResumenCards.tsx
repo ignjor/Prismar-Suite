@@ -1,7 +1,7 @@
 import { ClipboardList, Minus, Receipt, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 
 import { formatCLP } from '../../lib/currency'
-import type { ResumenMesDashboard } from './dashboard-api'
+import type { IndicadoresDashboard } from './dashboard-api'
 import {
   etiquetaMes,
   formatearCantidad,
@@ -11,26 +11,21 @@ import {
 } from './dashboard-utils'
 
 type DashboardResumenCardsProps = {
-  meses: ResumenMesDashboard[]
+  indicadores: IndicadoresDashboard
   mesSeleccionado: MesDashboard
-}
-
-function calcularVariacion(valorActual: number, valorAnterior: number): number | null {
-  if (valorAnterior <= 0) return null
-
-  return ((valorActual - valorAnterior) / valorAnterior) * 100
 }
 
 /**
  * Cuatro indicadores del mes seleccionado. Pagos recibidos y su variación usan
  * la fecha del pago; pedidos creados y valor de pedidos usan la fecha de creación.
  */
-export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResumenCardsProps) {
-  const actual = meses[meses.length - 1]
+export function DashboardResumenCards({
+  indicadores,
+  mesSeleccionado,
+}: DashboardResumenCardsProps) {
   const mesAnterior = sumarMeses(mesSeleccionado, -1)
-  const anterior = meses.find((mes) => mes.mes === mesAnterior)
-  const pagosAnterior = anterior?.pagosRecibidos ?? 0
-  const variacion = calcularVariacion(actual.pagosRecibidos, pagosAnterior)
+  const pagosAnterior = indicadores.pagosMesAnterior
+  const variacion = indicadores.variacionPorcentaje
 
   const tonoVariacion =
     variacion === null ? 'sin-base' : variacion > 0 ? 'positiva' : variacion < 0 ? 'negativa' : 'neutral'
@@ -54,7 +49,7 @@ export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResum
           />
         </div>
 
-        <p className="dashboard-card__value">{formatCLP(actual.pagosRecibidos)}</p>
+        <p className="dashboard-card__value">{formatCLP(indicadores.pagosRecibidos)}</p>
         <p className="dashboard-card__meta">Pagos con fecha en el período</p>
       </article>
 
@@ -69,7 +64,7 @@ export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResum
           />
         </div>
 
-        <p className="dashboard-card__value">{formatearCantidad(actual.pedidos)}</p>
+        <p className="dashboard-card__value">{formatearCantidad(indicadores.pedidosCreados)}</p>
         <p className="dashboard-card__meta">Según fecha de creación</p>
       </article>
 
@@ -84,7 +79,7 @@ export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResum
           />
         </div>
 
-        <p className="dashboard-card__value">{formatCLP(actual.valorPedidos)}</p>
+        <p className="dashboard-card__value">{formatCLP(indicadores.valorPedidos)}</p>
         <p className="dashboard-card__meta">Total oficial de los pedidos</p>
       </article>
 

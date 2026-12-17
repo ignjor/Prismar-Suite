@@ -144,6 +144,11 @@ create index pedidos_orden_idx
 create index pedidos_empresa_id_idx
   on public.pedidos (empresa_id);
 
+-- Dashboard: filtros por fecha de creación y paginación keyset de Últimos pedidos.
+create index pedidos_created_at_id_idx
+  on public.pedidos (created_at desc, id desc);
+
+
 create function public.set_pedidos_timestamps()
 returns trigger
 language plpgsql
