@@ -1038,3 +1038,43 @@ Sin embargo, **el estado actual no está completamente verificado**: la migraci�
 No se puede afirmar que el sistema sea «100 % seguro» ni que el rendimiento sea óptimo: no hay mediciones de producción, el proyecto remoto no se verificó y persisten los riesgos de endurecimiento y proceso del informe base. Antes de considerar estas funcionalidades operativas en producción deben corregirse TEST-07 y DB-15, aplicarse las migraciones con autorización, verificarse en remoto y completarse las pruebas visuales y funcionales pendientes descritas en `mejoras.md` §29.6. Ningún archivo de la aplicación, SQL funcional, configuración o dependencia fue modificado en esta auditoría.
 
 *Auditoría realizada sin modificar código fuente, SQL funcional, configuración, dependencias ni entornos remotos. Documentos actualizados: `AUDITORIA_TECNICA.md`, `README.md`, `mejoras.md` (revisión original 2026-12-14 y actualización 2026-12-15 en §16).*
+
+## 17. Actualización de auditoría — 2026-12-16 (Dashboard financiero y scripts demo)
+
+### 17.1 Información general
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-16 |
+| Rama / commits revisados | `development` · `955441b`; implementación y correcciones en `f475866`, `9d09f94` y `955441b` |
+| Rama `main` | `848e82e` (2026-12-11), **48 commits por detrás**; sin workflow ni `wrangler.jsonc` |
+| Árbol de trabajo | Limpio al inicio; en esta tarea solo se modificaron documentos (`README.md`, `mejoras.md`, `AUDITORIA_TECNICA.md`, `PRODUCT.md`, `DESIGN.md`) |
+| Alcance | Cambios recientes del Dashboard (`src/features/dashboard/`, `src/styles/dashboard.css`, `App.tsx`, `main.tsx`), scripts `supabase/snippets/dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql`, eliminación de `supabase/schema/README.md` y coherencia documental |
+| Acceso remoto | **No utilizado**. Sin operaciones en Supabase ni Cloudflare; no se ejecutaron los scripts demo ni migraciones |
+| Verificación | `npm run lint`, `npx tsc -b`, `npm run build`; 11/11 comprobaciones Node/esbuild de cálculos; `impeccable detect`; fixture del CSS compilado a 1440/768/390/320 px |
+| Limitaciones | Sin prueba con sesión autenticada/E2E; pgTAP, integraciones HTTP y `npm audit` no re-ejecutados en esta tarea; scripts demo no ejecutados; sin medición de rendimiento con volúmenes grandes |
+
+### 17.2 Estado funcional actualizado
+
+- **Dashboard (`/dashboard`):** implementado para Admin y Manager; deja de ser placeholder. La antigua `/cuentas` redirige a `/dashboard`. `ModulePlaceholder.tsx` queda en el repositorio sin uso. **Esta sección reemplaza las referencias históricas a Dashboard como placeholder de §1–§16.**
+- **Selector y tarjetas:** mes actual de Santiago por defecto, últimos 12 meses o desde el mes con actividad más antiguo, sin meses futuros. Pagos recibidos y variación se calculan por `fecha_pago`; pedidos creados y valor de pedidos por `created_at` con `SUM(precio × cantidad)`; la variación compara pagos recibidos contra el mes calendario anterior y muestra «Sin base de comparación» si el mes anterior es `$0`.
+- **Actividad mensual:** gráfico CSS de seis meses terminando en el mes seleccionado con tooltip en portal sobre `.menu`/`--shadow-menu` (mes/año, pedidos, pagos recibidos, valor de pedidos).
+- **Cuentas por cobrar:** suma de saldos positivos por pedido (`total oficial − todos sus pagos`) de pedidos creados hasta el último día del mes seleccionado, incluidos meses anteriores y excluidos los posteriores. El texto secundario muestra el saldo pendiente de pedidos de meses anteriores y el criterio indica la fecha límite del mes. Los pedidos inactivos conservan su deuda; no existe anulación; no se cuentan saldos negativos.
+- **Pagos por cuenta:** pagos del mes agrupados por `cuenta_bancaria_id` según `fecha_pago`, con nombre real de la cuenta y orden descendente.
+- **Últimos pedidos:** pedidos del mes seleccionado, orden más reciente → más antiguo, filtro **Con saldo pendiente** (predeterminado) / **Sin saldo pendiente** / **Todos**, cinco filas iniciales, botón **Cargar más pedidos** / **Mostrar menos** centrado bajo la tabla, saldo pendiente con tokens `warning` (> 0) y `success` (= 0), y `RowActionsMenu` → `/pedido/:id`.
+- **Seguridad y datos:** el Dashboard solo lee `pedidos`, `pedido_items`, `pagos` y `cuentas_bancarias` mediante las RLS vigentes (Admin/Manager); no se crearon tablas, columnas, RPC, vistas, triggers, índices, políticas ni migraciones. Las consultas usan paginación de 1000 filas y bloques de 100 pedidos, con agregación en cliente por `America/Santiago` y claves TanStack Query bajo `['pedidos', userId, 'dashboard', ...]`.
+- **Scripts demo manuales:** `dashboard_demo_seed.sql` (50 pedidos sep 11 / oct 14 / nov 10 / dic 15 de 2026, 101 líneas desde catálogo real, 65 pagos con escenarios completos/parciales/sin pago) y `dashboard_demo_cleanup.sql` (eliminación exclusiva por UUID reservados `d3a00000-`, `d3a00001-`, `d3a00002-`, transaccional e idempotente). No son migraciones, no modifican el esquema y **no se ejecutaron**; el seed avanza 50 números de `numero_pedido` y exige al menos 2 productos activos, 3 variantes con precio > 0 y una cuenta activa.
+- **Esquema:** `supabase/schema/README.md` fue eliminado en `f475866`; permanecen los 12 archivos SQL consolidados y ahora hay 3 snippets manuales en `supabase/snippets/`.
+
+### 17.3 Verificación y riesgos
+
+- **Resultados registrados (2026-12-16):** lint correcto; `tsc -b` correcto; build correcto (3542 módulos; JS 1.131,03 kB / gzip 308,97 kB; CSS 71,29 kB / gzip 11,87 kB; aviso de chunk >500 kB; sin sourcemaps); 11/11 comprobaciones Node de pagos por fecha, variación, cuentas por cobrar con meses anteriores y exclusión de pedidos posteriores; `impeccable detect` sin hallazgos en los archivos tocados (solo reglas regex); fixture visual en 1440/768/390/320 px.
+- **No verificado:** ejecución real contra Supabase con sesión autenticada, pruebas E2E, ejecución de los scripts demo en PostgreSQL/Supabase, pruebas pgTAP y de integración actualizadas para el Dashboard (no existen pruebas específicas de frontend), comportamiento con grandes volúmenes históricos y estado remoto de Supabase/Cloudflare.
+- **Riesgos/limitaciones abiertos:** sin reportes adicionales, exportaciones, comprobantes ni vista pública por QR; los scripts demo requieren revisión manual antes de ejecutarse y consumen la secuencia de `numero_pedido`; la agregación en cliente de pedidos históricos y todos sus pagos para cuentas por cobrar es adecuada al volumen de una PYME pero debe medirse si el volumen crece; siguen pendientes TEST-07, la verificación remota y los hallazgos de endurecimiento de §10 y `mejoras.md` §31.
+- **Documentación:** `README.md`, `mejoras.md` (§31), `PRODUCT.md` y `DESIGN.md` se actualizaron para eliminar las referencias obsoletas a Dashboard como placeholder y describir el estado real; esta revisión no modificó código, SQL, configuración, dependencias ni entornos.
+
+### 17.4 Conclusión
+
+El Dashboard financiero mensual está implementado en el repositorio con cálculos separados por criterio temporal, sin cambios de base de datos y reutilizando las RLS y patrones existentes. La verificación disponible cubre compilación, tipos, lint, lógica de cálculos, detector y revisión con fixture; quedan explícitamente pendientes la prueba autenticada/E2E, la ejecución de los scripts demo y la verificación remota. Este documento no re-audita el resto del proyecto ni modifica afirmaciones históricas anteriores más allá de la sustitución indicada en §17.2.
+
+*Actualización documental del 2026-12-16 sin modificar código fuente, SQL funcional, configuración, dependencias ni entornos remotos.*
