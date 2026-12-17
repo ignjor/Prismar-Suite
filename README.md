@@ -2,13 +2,13 @@
 
 Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa, y que se publica como assets estáticos mediante **Cloudflare Workers**.
 
-Este documento describe el estado verificable del repositorio al **2026-12-16**, rama `development` (HEAD `98b4066`, con el filtro «Todos» en `/pedidos`, las notas del taller persistentes en `public.notas` y el esquema SQL consolidado en `supabase/schema/`). La rama `main` (`848e82e`, 2026-12-11) está **44 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
+Este documento describe el estado verificable del repositorio al **2026-12-16**, rama `development` (HEAD `955441b`, con el Dashboard financiero mensual implementado, sus correcciones de pagos/cuentas por cobrar/historial, los scripts manuales de datos demo y el esquema SQL consolidado en `supabase/schema/`). La rama `main` (`848e82e`, 2026-12-11) está **48 commits por detrás** y **todavía no contiene** el workflow de despliegue ni `wrangler.jsonc`.
 
 | Elemento | Estado |
 |---|---|
-| Código y documentación | Revisados en `development` (HEAD `98b4066`); incluye vista de detalle `/pedido/:id`, QR real del ticket, pagos editables en pedidos entregados, notas del taller persistentes y filtro «Todos» |
-| Lint, TypeScript y build | **Correctos** en la última verificación registrada (2026-12-15); no se re-ejecutaron durante la limpieza SQL del 2026-12-16 porque no hubo cambios de código |
-| Bundle de producción | JS 1.100,84 kB (gzip 301,74 kB) y CSS 59,46 kB (gzip 10,28 kB), en un único chunk; sin sourcemaps (medición del 2026-12-15) |
+| Código y documentación | Revisados en `development` (HEAD `955441b`); incluye vista de detalle `/pedido/:id`, QR real del ticket, pagos editables en pedidos entregados, notas del taller persistentes, filtro «Todos», Dashboard financiero mensual y scripts manuales demo del Dashboard |
+| Lint, TypeScript y build | **Correctos** en la última verificación registrada (2026-12-16, tras la corrección del Dashboard); no se re-ejecutaron pruebas pgTAP ni integraciones HTTP en esa tarea |
+| Bundle de producción | JS 1.131,03 kB (gzip 308,97 kB) y CSS 71,29 kB (gzip 11,87 kB), en un único chunk; sin sourcemaps (medición del 2026-12-16) |
 | Pruebas pgTAP locales | **14 archivos** en `supabase/tests/database/` (incluye `14_notas_pedido.test.sql`, 50 aserciones). No re-ejecutadas el 2026-12-16. Última ejecución registrada (2026-12-15): **723/723 PASS en 12 archivos**; `13_pedido_entregado_pagos.test.sql` **falla en el montaje** (35 planificadas, 0 ejecutadas) por un `INSERT` inválido en `cuentas_bancarias` (ver §16) |
 | Integración local `admin-users` | **41/41 PASS** (última ejecución: 2026-12-14; no re-ejecutada el 2026-12-15 ni 2026-12-16) |
 | Integración local Tallas/Empresas/Tipos de prenda (RLS, orden, normalización, límite) | **42/42 PASS** (última ejecución: 2026-12-14) |
@@ -17,11 +17,11 @@ Este documento describe el estado verificable del repositorio al **2026-12-16**,
 | Integración local Cuentas Bancarias y Pagos (normalización, EFECTIVO, orden, RLS, reglas financieras, eliminación física) | **62/62 PASS** (última ejecución: 2026-12-14) |
 | Dependencias | `npm audit`: **0 vulnerabilidades** (verificado el 2026-12-15) |
 | Proyecto remoto de Supabase | **No verificado** desde este entorno |
-| Migraciones y esquema SQL | **15 migraciones históricas** conservadas en `supabase/migrations/` y **esquema final consolidado** en `supabase/schema/` (un archivo por tabla más las RPC de Pedidos/Pagos). **1 snippet independiente** en `supabase/snippets/`: recuperación de la cuenta EFECTIVO. Según el contexto del proyecto, todas las migraciones y funciones existentes están aplicadas en la base de datos; no se re-verificó el estado remoto |
+| Migraciones y esquema SQL | **15 migraciones históricas** conservadas en `supabase/migrations/` y **esquema final consolidado** en `supabase/schema/` (12 archivos: un archivo por tabla más las RPC de Pedidos/Pagos). **3 snippets manuales independientes** en `supabase/snippets/`: recuperación de la cuenta EFECTIVO y scripts `dashboard_demo_seed.sql` / `dashboard_demo_cleanup.sql` para datos de prueba del Dashboard (no son migraciones y no se han ejecutado contra Supabase). Según el contexto del proyecto, todas las migraciones y funciones existentes están aplicadas en la base de datos; no se re-verificó el estado remoto |
 | Esquema consolidado | **Validado localmente el 2026-12-16**: los 12 archivos se ejecutaron en orden sin errores sobre una base PostgreSQL 17 temporal con esquema `auth` mínimo; resultado: **11 tablas, 35 políticas RLS, 65 funciones, 33 triggers, 35 índices y la fila EFECTIVO** |
 | Hosting | `wrangler.jsonc` y workflow revisados; **el despliegue real y la cuenta de Cloudflare no se verificaron** |
 | CI/CD | Workflow `deploy-cloudflare.yml` existe en `development`; **no está en `main`**, por lo que aún no se ejecuta |
-| Prueba visual | Fixtures con el CSS compilado real en 1440, 768 y 390 px (tabla de Cuentas, formularios, panel de pagos, menús y resumen); la vista `/pedido/:id` y la app autenticada no se capturaron por no existir un flujo E2E |
+| Prueba visual | Fixtures con el CSS compilado real en 1440, 768, 390 y 320 px (tabla de Cuentas, formularios, panel de pagos, menús, resumen y Dashboard); la vista `/pedido/:id` y la app autenticada no se capturaron por no existir un flujo E2E |
 | Secretos | No hay archivos de entorno versionados. El bundle no contiene claves (`sb_secret_` aparece solo como literal de detección de `supabase-js`); revisado el 2026-12-14 |
 
 ### Índice
@@ -57,9 +57,9 @@ Este documento describe el estado verificable del repositorio al **2026-12-16**,
 | Tipo | SPA empresarial + Supabase (Auth, PostgREST, PostgreSQL y Edge Functions) |
 | Propósito | Centralizar la gestión administrativa de PRISMAR CONFECCIONES |
 | Rama de trabajo | `development` |
-| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios, Productos, Pedidos, vista de detalle «Ver pedido», Cuentas Bancarias, Pagos y Notas del taller persistentes implementados; Dashboard es un placeholder informativo; hosting y despliegue automatizado configurados en código pero **no verificados en producción** |
+| Estado general | Autenticación, RBAC, catálogos (Tallas, Empresas, Tipos de prenda), administración de usuarios, Productos, Pedidos, vista de detalle «Ver pedido», Cuentas Bancarias, Pagos, Notas del taller persistentes y Dashboard financiero mensual implementados; hosting y despliegue automatizado configurados en código pero **no verificados en producción** |
 
-Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas, el catálogo comercial de Productos, el módulo Pedidos con copias históricas, numeración permanente y filtro «Todos», la vista de detalle `/pedido/:id` con entrega global, estados por producto, pagos, notas del taller persistentes por pedido y WhatsApp, el catálogo de Cuentas Bancarias con la cuenta especial EFECTIVO y el registro de pagos por pedido con eliminación física. Dashboard financiero, reportes, comprobantes y vista pública por QR todavía no existen.
+Prismar Suite **no es un producto terminado**. La implementación actual cubre acceso, autorización por roles, tres catálogos maestros, la administración de cuentas, el catálogo comercial de Productos, el módulo Pedidos con copias históricas, numeración permanente y filtro «Todos», la vista de detalle `/pedido/:id` con entrega global, estados por producto, pagos, notas del taller persistentes por pedido y WhatsApp, el catálogo de Cuentas Bancarias con la cuenta especial EFECTIVO, el registro de pagos por pedido con eliminación física y un Dashboard financiero mensual con indicadores de pagos, pedidos, cuentas por cobrar, pagos por cuenta e historial de pedidos del mes. Reportes adicionales, exportaciones, comprobantes y vista pública por QR todavía no existen.
 
 ## 2. Objetivo y alcance
 
@@ -79,6 +79,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 - **Vista de detalle del pedido** (`/pedido/:id`, Admin/Manager): cabecera con estado, entrega global (`set_pedido_entregado`) independiente del estado de las líneas, productos con búsqueda/filtro y cambio de estado por línea, tarjeta de pagos, notas del taller persistentes (tabla `public.notas`, máximo 10), enlace de WhatsApp, impresión, edición y eliminación.
 - Módulo **Cuentas Bancarias**: catálogo con nombre normalizado, bancos y tipos de cuenta de Chile centralizados, orden manual y cuenta especial **EFECTIVO** predeterminada y protegida.
 - **Pagos por pedido**: en los modales Nuevo Pedido / Editar Pedido el registro, la edición y la eliminación física se confirman al pulsar **Guardar pedido** (panel flotante, validación del saldo pendiente y guardado atómico junto con el pedido). En `/pedido/:id`, la tarjeta Pagos aplica altas, ediciones y eliminaciones al instante mediante `update_pedido_pagos`, también en pedidos entregados.
+- **Dashboard financiero** (`/dashboard`, Admin/Manager): selector mensual en Santiago, tarjetas de pagos recibidos, pedidos creados, valor de pedidos y variación de pagos recibidos; gráfico de seis meses con tooltip; cuentas por cobrar con saldo de meses anteriores; pagos por cuenta; e historial de pedidos del mes con filtro por saldo y carga de todos los resultados. Ver «Dashboard financiero (`/dashboard`)».
 - Módulo **Gestionar usuarios** (solo Admin) a través de la Edge Function `admin-users`.
 - RLS y privilegios SQL por rol en `public.users`, en los tres catálogos y en las tablas de Productos, Pedidos, Cuentas Bancarias y Pagos.
 - Controles para mostrar u ocultar contraseñas en el login y en el formulario de usuarios.
@@ -87,7 +88,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 
 **Fuera del alcance actual:**
 
-- Dashboard financiero, indicadores, reportes, comprobantes y exportaciones.
+- Reportes adicionales, exportaciones, comprobantes y vista pública por QR.
 - Notas del taller fuera de `public.notas`: las notas se persisten por pedido (máximo 10) mediante RPC; no hay adjuntos, notas globales ni historial de versiones de notas.
 - Vista pública del pedido por QR sin sesión: el QR abre la ruta interna `/pedido/:id`, protegida por sesión y rol Admin/Manager.
 - Clientes como entidad independiente: el pedido guarda nombre y teléfono; no existe una tabla de clientes.
@@ -108,7 +109,7 @@ Prismar Suite **no es un producto terminado**. La implementación actual cubre a
 | Gestionar usuarios | `/usuarios` | Implementado solo para Admin; usa `admin-users` | CRUD | Sin acceso | Sin acceso |
 | Pedidos | `/pedidos` | Implementado; Admin y Manager gestionan, solo Admin elimina; incluye pagos e impresión térmica del ticket | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 | Ver pedido | `/pedido/:id` | Implementado; detalle, entrega global, estado por producto, pagos, notas persistentes e impresión | Acceso + eliminar (solo sin pagos) | Acceso; pagos y estado de líneas (no en entregados); eliminar no | Sin acceso |
-| Dashboard | `/dashboard` | Placeholder informativo (antes `/cuentas`) | Acceso | Acceso | Sin acceso |
+| Dashboard | `/dashboard` | Implementado (antes `/cuentas`); panel financiero y operativo mensual | Acceso | Acceso | Sin acceso |
 | Cuentas Bancarias | `/cuentas-bancarias` | Catálogo implementado con EFECTIVO protegido y orden manual | CRUD + reordenar | CRUD + reordenar | Sin acceso |
 | Productos | `/productos` | Implementado; Admin y Manager gestionan, solo Admin elimina | CRUD + eliminar | Crear, editar, desactivar, reactivar | Sin acceso |
 
@@ -221,6 +222,20 @@ Los tres catálogos comparten el mismo patrón de implementación:
 - La fecha seleccionada se guarda como `DATE` sin transformación de zona horaria y se muestra en formato español (`d MMM yyyy`).
 - Migración del esquema definitivo: `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`. Retira las columnas, restricciones, índices, triggers y funciones de anulación y recrea las RPC sin estado de anulación. El estado final está consolidado en `supabase/schema/09_cuentas_bancarias.sql` y `supabase/schema/10_pagos.sql`.
 
+### Dashboard financiero (`/dashboard`)
+
+- **Acceso y alcance:** ruta protegida para Admin y Manager (`BUSINESS_ROLES`); la antigua `/cuentas` redirige a `/dashboard`. Reemplaza el antiguo `ModulePlaceholder`; no modifica datos ni crea objetos en Supabase.
+- **Selector mensual:** en el encabezado de página; usa el mes actual de Santiago (`getSantiagoToday`/`getSantiagoMesActual`), permite los últimos 12 meses o desde el mes con actividad más antiguo y no ofrece meses futuros. Todo el contenido (tarjetas, gráfico, panel financiero e historial) se recalcula con el mes seleccionado.
+- **Cuatro tarjetas:** **Pagos recibidos** (suma de `pagos.monto` por `fecha_pago` del mes), **Pedidos creados** (conteo por `created_at`), **Valor de pedidos** (`SUM(precio × cantidad)` oficial de los pedidos creados en el mes) y **Variación del valor de pagos recibidos** (`pagosRecibidos` del mes frente al mes calendario anterior, ambos por `fecha_pago`; muestra «Sin base de comparación» si el mes anterior es `$0`). Conserva colores semánticos de éxito/error y `formatCLP`.
+- **Actividad mensual:** gráfico CSS de seis meses consecutivos cuyo último mes es el seleccionado; cada columna representa pedidos creados en ese mes. Tooltip en portal con la superficie `.menu` y `--shadow-menu` que muestra mes/año, pedidos, pagos recibidos y valor de pedidos; se abre con mouse, foco o toque y se cierra con Escape, clic exterior, scroll o resize, evitando recortes del viewport.
+- **Cuentas por cobrar:** saldo individual por pedido (`total oficial − todos sus pagos`, sin importar la fecha de los pagos) de los pedidos creados hasta el último día del mes seleccionado, incluidos los de meses anteriores y excluidos los creados después. Solo suma saldos positivos; los pedidos pagados no aportan deuda. El texto secundario muestra `$X del saldo pendiente corresponde a pedidos de meses anteriores.` (pedidos creados antes del primer día del mes seleccionado) y el criterio incluye la fecha límite del mes. En Prismar Suite no existe anulación de pedidos: los eliminados ya no existen y los inactivos conservan sus datos y pagos.
+- **Pagos por cuenta:** pagos del mes agrupados por `cuenta_bancaria_id` según `fecha_pago`, con el nombre de la cuenta real, orden descendente por monto y `Cuenta no disponible` como respaldo si faltara la referencia.
+- **Últimos pedidos:** pedidos creados en el mes seleccionado (no de meses anteriores), del más reciente al más antiguo, con número visible, total, saldo pendiente y `RowActionsMenu` → `/pedido/:id`. Filtro junto al título: **Con saldo pendiente** (predeterminado), **Sin saldo pendiente** y **Todos**. Muestra cinco inicialmente y ofrece **Cargar más pedidos** / **Mostrar menos** (centrado bajo la tabla); al cambiar filtro o mes se reinicia la vista inicial. El saldo pendiente usa indicador compacto con tokens `warning` si es mayor que cero y `success` si es cero. Incluye estados vacíos por filtro y skeletons/errores reutilizados.
+- **Consultas y caché:** lee `pedidos`, `pedido_items`, `pagos` y `cuentas_bancarias` existentes con sus RLS (Admin/Manager). Consulta todos los pedidos creados hasta el final del mes seleccionado, los pagos por `fecha_pago` de la ventana de seis meses y todos los pagos de los pedidos considerados (bloques de 100 pedidos y paginación de 1000 filas de PostgREST); agrupa por mes calendario de `America/Santiago` en el cliente. Usa claves TanStack Query bajo `['pedidos', userId, 'dashboard', ...]`, que se invalidan con las mutaciones de pedidos/pagos, y `staleTime: 0`. Sin consultas N+1 ni cambios de esquema.
+- **Responsive:** cuatro tarjetas en escritorio, dos en tablet/móvil desde 360 px y una por debajo de 360 px; gráfico y panel en dos columnas en escritorio y apilados en ≤1023 px; las filas del historial se apilan en ≤560 px y el pie con el botón se centra.
+- **Archivos:** `src/features/dashboard/` (`DashboardPage`, `DashboardResumenCards`, `DashboardActividadChart`, `DashboardPanelFinanciero`, `DashboardUltimosPedidos`, `dashboard-api`, `dashboard-utils`, `use-dashboard`) y `src/styles/dashboard.css`.
+- **Datos demo manuales:** `supabase/snippets/dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql` permiten cargar y eliminar 50 pedidos de prueba para validar el Dashboard (ver §18); no se ejecutaron contra Supabase.
+
 ### Impresión térmica de pedidos (MPT-II)
 
 La opción **Imprimir pedido** del menú de tres puntos de `/pedidos` abre un modal que genera el ticket con los datos del pedido, muestra una vista previa del papel y lo envía a la impresora Bluetooth **MPT-II** directamente desde el navegador. La impresión no crea registros, no modifica el pedido y no necesita backend ni aplicación intermediaria.
@@ -273,8 +288,8 @@ En Android con Chrome se eligió **Web Bluetooth API**. El dispositivo se busca 
 | Rol | Etiqueta | Alcance |
 |---|---|---|
 | `admin` | Administrador | Todo el sistema y administración de cuentas |
-| `manager` | Manager | Catálogos (Tallas, Empresas, Tipos de prenda) y módulos provisionales; sin usuarios |
-| `user` | Usuario | Lectura de los tres catálogos; sin módulos provisionales ni usuarios |
+| `manager` | Manager | Catálogos (Tallas, Empresas, Tipos de prenda) y módulos de negocio (Productos, Pedidos, Dashboard, Cuentas Bancarias y Pagos); sin usuarios |
+| `user` | Usuario | Lectura de los tres catálogos; sin módulos de negocio ni usuarios |
 
 La fuente de verdad es `public.users.role`. No se usa `user_metadata`. La lista de roles admitidos está replicada en `src/features/auth/roles.ts`, en el `CHECK users_role_check` y en la validación de la Edge Function.
 
@@ -296,7 +311,7 @@ Matriz de capacidades:
 | Pedidos: DELETE (pedido y productos en cascada, solo sin pagos) | Sí | No | No |
 | Cuentas Bancarias: SELECT / crear / editar / reordenar / eliminar | Sí | Sí | No |
 | Pagos: SELECT / registrar / editar / eliminar (vía RPC de Pedidos) | Sí | Sí | No |
-| Dashboard | Placeholder | Placeholder | No |
+| Dashboard: consultar indicadores mensuales | Sí | Sí | No |
 
 **Importante:** ocultar botones o rutas es solo presentación. La autorización efectiva la aplican RLS en PostgreSQL y la Edge Function `admin-users`, que valida el JWT y vuelve a leer el rol desde `public.users`.
 
@@ -379,13 +394,16 @@ Puntos clave:
 
 ```text
 src/
-├── components/            AppShell, Modal, ModulePlaceholder, RowActionsMenu,
-│                          PasswordInput y configuración de navegación
+├── components/            AppShell, Modal, RowActionsMenu, PasswordInput,
+│                          DressIcon, SiteFooter, ScrollToTop y navegación
+│                          (ModulePlaceholder.tsx permanece sin uso)
 ├── features/
 │   ├── auth/              AuthProvider, LoginPage, RouteGuards, profile-api,
 │   │                      roles, use-profile y contexto
 │   ├── cuentas-bancarias/ página, tabla, modales, API, hooks, esquema Zod y
 │   │                      opciones estáticas de bancos y tipos de cuenta
+│   ├── dashboard/         página, tarjetas, gráfico mensual, panel financiero,
+│   │                      últimos pedidos, API, hooks y utilidades de mes
 │   ├── empresas/          página, tabla, modales, API, hooks y esquema Zod
 │   ├── pedidos/           página, tabla, fila, formulario, editor de productos,
 │   │                      selector de catálogo, PagosPanel, PagoFormModal,
@@ -398,10 +416,10 @@ src/
 │   ├── tallas/            página, tabla, modales, API, hooks y esquema Zod
 │   ├── tipos-prenda/      página, tabla, modales, API, hooks y esquema Zod
 │   └── users/             página, tabla, modales, API, hooks y esquema Zod
-├── lib/                   supabase, query-client, adaptador Zod–RHF y texto
+├── lib/                   supabase, query-client, currency, adaptador Zod–RHF y texto
 ├── styles/                base, shell, auth, overlays, content-gutters, módulos,
 │                          pedidos.css, pedido-detalle.css, pedidos-pagos.css,
-│                          cuentas-bancarias.css y pedido-impresion.css
+│                          cuentas-bancarias.css, dashboard.css y pedido-impresion.css
 ├── types/database.ts      tipos manuales de las tablas y RPC
 ├── App.tsx                rutas explícitas y guardias
 └── main.tsx               QueryClientProvider, BrowserRouter y AuthProvider
@@ -409,8 +427,8 @@ src/
 supabase/
 ├── config.toml            configuración local (no modifica el remoto)
 ├── migrations/            15 migraciones históricas aplicadas por Supabase CLI (historial inmutable)
-├── schema/                esquema final consolidado: 12 archivos numerados + README de reconstrucción
-├── snippets/              1 script manual independiente: recuperación de la cuenta EFECTIVO
+├── schema/                esquema final consolidado: 12 archivos SQL numerados
+├── snippets/              3 scripts manuales: recuperación de EFECTIVO y datos demo del Dashboard (seed/cleanup)
 ├── functions/admin-users/ Edge Function (index, http, operations, validation)
 └── tests/
     ├── database/          14 archivos pgTAP (incluye 14_notas_pedido.test.sql)
@@ -959,10 +977,10 @@ Debilidades y riesgos principales (detalle en [`mejoras.md`](./mejoras.md)):
 - Sin pruebas de frontend ni E2E; el pipeline no ejecuta pruebas ni `npm audit`, y el paso de TypeScript del workflow es un no-op (`typecheck` no existe en `package.json`).
 - Las acciones del workflow usan etiquetas mayores mutables (`@v6`, `@v7`, `@v4`) en lugar de SHA fijos, incluida la acción que recibe `CLOUDFLARE_API_TOKEN`.
 - El workflow de despliegue todavía no está en `main`, por lo que el despliegue automático no está activo en la práctica.
-- Bundle único de 1.100,84 kB (gzip 301,74 kB) sin code splitting. El CSS creció a 59,46 kB (gzip 10,28 kB) con la vista de detalle.
+- Bundle único de 1.131,03 kB (gzip 308,97 kB) y CSS 71,29 kB (gzip 11,87 kB), sin code splitting ni `React.lazy` (medición 2026-12-16).
 - La sesión se persiste en el almacenamiento del navegador (comportamiento por defecto de `supabase-js`); sin una CSP estricta, un XSS podría leerla. No se encontró un XSS explotable.
 - Hallazgos nuevos de la auditoría 2026-12-14, todos de prioridad baja o informativos: PERF-07 a PERF-09, DB-12 a DB-14, VAL-07, PED-10 a PED-12, UX-08, ARCH-16 y SEC-12. Detalle en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) §10 y en `mejoras.md` §27.
-- Hallazgos nuevos de la revisión 2026-12-15: `13_pedido_entregado_pagos.test.sql` falla en el montaje (TEST-07), el cambio de estado de una línea reenvía todos los pagos como `update` (PED-13), «Ver pedido» abre la ruta protegida desde el QR (PED-15), además de PED-14, PERF-10 y UX-09. **Actualización 2026-12-16:** las notas del taller ya persisten en `public.notas` (migración `20261215000200`, PED-16 resuelto), el listado incorpora el filtro «Todos» (migración `20261216000000`) y el esquema final está consolidado en `supabase/schema/`. Detalle en `mejoras.md` §29 y §30 y `AUDITORIA_TECNICA.md` §16.
+- Hallazgos nuevos de la revisión 2026-12-15: `13_pedido_entregado_pagos.test.sql` falla en el montaje (TEST-07), el cambio de estado de una línea reenvía todos los pagos como `update` (PED-13), «Ver pedido» abre la ruta protegida desde el QR (PED-15), además de PED-14, PERF-10 y UX-09. **Actualización 2026-12-16:** las notas del taller ya persisten en `public.notas` (migración `20261215000200`, PED-16 resuelto), el listado incorpora el filtro «Todos» (migración `20261216000000`) y el esquema final está consolidado en `supabase/schema/` (sin `README.md`). El mismo 2026-12-16 se implementó el Dashboard financiero mensual, sus correcciones de pagos/cuentas por cobrar/historial y los scripts demo manuales `dashboard_demo_seed.sql`/`dashboard_demo_cleanup.sql` (no ejecutados). Detalle en `mejoras.md` §29, §30 y §31 y `AUDITORIA_TECNICA.md` §16 y §17.
 
 ### Evidencia local de RLS y planificación
 
@@ -1084,9 +1102,11 @@ Este archivo **no modifica** el proyecto remoto.
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
-| Lint | `npm run lint` | **Correcto**, sin errores (2026-12-15) |
-| Typecheck | `npx tsc -b` | **Correcto** (2026-12-15) |
-| Build | `npm run build` | **Correcto** (2026-12-15); 3529 módulos; JS 1.100,84 kB (gzip 301,74 kB); CSS 59,46 kB (gzip 10,28 kB); aviso de chunk >500 kB; **sin sourcemaps** |
+| Lint | `npm run lint` | **Correcto**, sin errores (2026-12-16, tras la corrección del Dashboard) |
+| Typecheck | `npx tsc -b` | **Correcto** (2026-12-16, tras la corrección del Dashboard) |
+| Build | `npm run build` | **Correcto** (2026-12-16); 3542 módulos; JS 1.131,03 kB (gzip 308,97 kB); CSS 71,29 kB (gzip 11,87 kB); aviso de chunk >500 kB; **sin sourcemaps** |
+| Comprobaciones de cálculo del Dashboard | script temporal Node/esbuild | **11/11 OK** (2026-12-16): pagos por `fecha_pago`, variación de pagos, cuentas por cobrar con saldos de meses anteriores, exclusión de pedidos posteriores y pagos por cuenta |
+| Detector de Impeccable | `impeccable detect <archivos>` | Sin hallazgos en los archivos tocados del Dashboard (2026-12-16; reglas regex, sin reglas que requieren página renderizada) |
 | pgTAP | `npm run test:db` | **No re-ejecutado el 2026-12-16**. Última ejecución registrada (2026-12-15): **723/723 PASS en 12 archivos**; `13_pedido_entregado_pagos.test.sql` **FAIL** en el montaje (`23514` en `cuentas_bancarias_normal_datos_check`, 0/35 aserciones). Existe además `14_notas_pedido.test.sql` (50 aserciones) |
 | Esquema consolidado | ejecución de `supabase/schema/*.sql` en orden sobre PostgreSQL 17 temporal | **12/12 archivos sin errores** (2026-12-16): 11 tablas, 35 políticas, 65 funciones, 33 triggers, 35 índices y EFECTIVO presente |
 | Integración `admin-users` | `npm run test:functions:local` | **41/41 PASS** (última ejecución: 2026-12-14) |
@@ -1096,17 +1116,17 @@ Este archivo **no modifica** el proyecto remoto.
 | Integración Cuentas Bancarias y Pagos | `npm run test:cuentas-pagos:local` | **62/62 PASS** (última ejecución: 2026-12-14) |
 | Dependencias | `npm audit` | **0 vulnerabilidades** (2026-12-15) |
 | RLS y privilegios del esquema consolidado | `pg_policies`, `information_schema.role_table_grants`, `pg_proc`, `pg_class` sobre la base temporal | 35 políticas; RLS en 11 tablas sin `FORCE`; `anon` sin privilegios; Pedidos, Pagos y Notas solo `SELECT` para `authenticated` (2026-12-16) |
-| Snippets manuales | `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` | Único snippet conservado, independiente y sin cambios de finalidad; los demás quedaron integrados en `supabase/schema/` y se eliminaron |
+| Snippets manuales | `supabase/snippets/20261214_recrear_cuenta_efectivo.sql`, `dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql` | 3 scripts manuales independientes (fuera del pipeline). EFECTIVO conserva su finalidad; seed/cleanup del Dashboard quedaron generados pero **no ejecutados** contra Supabase |
 | Plan RLS | `EXPLAIN` con `role = authenticated` | La política aparece como `Filter` sobre la tabla; `current_app_role()` no se relee fuera del plan |
 | Contenido del bundle | búsqueda de `service_role`, `SUPABASE_SECRET`, JWT en `dist/assets/*.js` | Sin claves; `sb_secret_` aparece solo como literal de detección de `supabase-js` (revisado 2026-12-14) |
 | Historial de secretos | `git log --all` con patrones de JWT, `sb_secret_*` y `sbp_*` | Sin coincidencias en 35 commits (revisado 2026-12-14) |
-| Prueba visual de la interfaz | `impeccable shot` | Fixture con el CSS real de Pedidos en 1440, 768 y 390 px (skeleton, selector y contenido del modal); vista `/pedido/:id` y app autenticada no capturadas |
+| Prueba visual de la interfaz | `impeccable shot` | Fixtures con el CSS real de Pedidos y Dashboard en 1440, 768, 390 y 320 px (skeleton, selector, modal, tarjetas, gráfico, panel financiero, filtros y badges); vista `/pedido/:id` y app autenticada no capturadas |
 | Prueba HTTP por rol para Tipos de prenda | — | No existe una matriz completa; la integración de catálogos cubre el límite de medidas y la matriz se complementa con pgTAP |
 | Prueba física de impresión térmica | Prueba manual en dispositivos (2026-12-14) | Google Chrome: laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android **funcionando**; entorno Apple probado con Chrome, Safari y Brave: incompatibilidad indicada por el navegador; Edge, Firefox y otros dispositivos no probados |
 
 Los scripts de integración crean cuentas temporales y las eliminan al final. Conservan un Admin local (`rbac-local-admin@prismar.test`). No se ejecutaron contra el proyecto remoto. El 2026-12-15 no se re-ejecutaron porque requieren `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` del entorno local (no presentes en la sesión y no leídos de `.env` por restricción de la auditoría) y el runtime de Edge estaba detenido.
 
-El **2026-12-15** se re-ejecutaron lint, `tsc -b`, build, `npm audit` (0 vulnerabilidades) y pgTAP contra el stack local. El **2026-12-16** no se re-ejecutaron lint, build, pruebas ni integraciones HTTP porque la tarea fue de consolidación SQL y documentación; solo se validó el esquema consolidado en una base temporal local. El detalle histórico está en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) §16.
+El **2026-12-15** se re-ejecutaron lint, `tsc -b`, build, `npm audit` (0 vulnerabilidades) y pgTAP contra el stack local. El **2026-12-16**, durante la implementación y corrección del Dashboard, se ejecutaron lint, `tsc -b` y build (métricas en la tabla superior), además de comprobaciones Node de sus cálculos, el detector de Impeccable y capturas con fixture; no se re-ejecutaron pgTAP, `npm audit` ni las integraciones HTTP. El detalle histórico está en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) §16 y §17.
 
 ## 17. Configuración necesaria de Supabase
 
@@ -1158,8 +1178,8 @@ La carpeta `supabase/` separa tres responsabilidades distintas:
 | Carpeta | Rol | Se ejecuta automáticamente |
 |---|---|---|
 | `supabase/migrations/` | Historial inmutable de las **15 migraciones** aplicadas por Supabase CLI | Sí (`db push`, `migration up`, `db reset`) |
-| `supabase/schema/` | **Esquema final consolidado**: 12 archivos numerados (un archivo por tabla más las RPC que cruzan tablas) y `README.md` | No |
-| `supabase/snippets/` | **1 script manual independiente**: `20261214_recrear_cuenta_efectivo.sql` | No |
+| `supabase/schema/` | **Esquema final consolidado**: 12 archivos numerados (un archivo por tabla más las RPC que cruzan tablas); su antiguo `README.md` fue eliminado en el commit del Dashboard | No |
+| `supabase/snippets/` | **3 scripts manuales independientes**: `20261214_recrear_cuenta_efectivo.sql` y los scripts demo `dashboard_demo_seed.sql` / `dashboard_demo_cleanup.sql` | No |
 
 ### Historial de migraciones (compatibilidad con Supabase CLI)
 
@@ -1208,15 +1228,21 @@ La validación local del 2026-12-16 ejecutó los 12 archivos en orden sobre una 
 
 ### Cómo consultar, reconstruir y migrar
 
-1. **Consultar el esquema final:** leer los archivos numerados de `supabase/schema/` y su `README.md`. Cada cabecera indica qué migraciones consolida.
+1. **Consultar el esquema final:** leer los archivos numerados de `supabase/schema/`; cada cabecera indica qué migraciones consolida. El `README.md` que acompañaba a esa carpeta ya no existe.
 2. **Reconstruir una base local con Supabase CLI:** `npx supabase db reset --local` aplica `supabase/migrations/` en orden. No usar `schema/` como migraciones.
 3. **Instalar en una base Supabase nueva sin el CLI:** ejecutar `supabase/schema/*.sql` en orden ascendente con el esquema `auth` y los roles de Supabase disponibles; después aplicar los `GRANT` manuales de `service_role` sobre `public.users` descritos en §9 y aprovisionar el primer Admin.
 4. **Migrar una base existente:** aplicar la migración pendiente con autorización explícita o, si se parte de una instalación incompleta, revisar primero el esquema consolidado. No renombrar migraciones aplicadas ni reejecutar las históricas.
 5. **Nunca** ejecutar este procedimiento directamente contra producción sin copia de seguridad, revisión previa y autorización.
 
-### Snippet independiente de la cuenta EFECTIVO
+### Snippets manuales
 
-`supabase/snippets/20261214_recrear_cuenta_efectivo.sql` es el único snippet que se conserva, con finalidad independiente: recuperar manualmente la fila especial `EFECTIVO` si desapareció de `public.cuentas_bancarias`. No duplica EFECTIVO si ya existe, no modifica otras cuentas ni pagos, no asigna `"order"` manualmente (lo calcula el trigger) y verifica el resultado antes de confirmar. No forma parte del pipeline ni se ejecuta automáticamente. El mismo estado inicial de EFECTIVO queda incluido en `supabase/schema/09_cuentas_bancarias.sql` para instalaciones nuevas.
+Los archivos de `supabase/snippets/` son scripts manuales para el SQL Editor de Supabase, fuera del pipeline de despliegue y sin ejecución automática.
+
+- **`20261214_recrear_cuenta_efectivo.sql`:** recupera manualmente la fila especial `EFECTIVO` si desapareció de `public.cuentas_bancarias`. No duplica EFECTIVO si ya existe, no modifica otras cuentas ni pagos, no asigna `"order"` manualmente (lo calcula el trigger) y verifica el resultado antes de confirmar. El estado inicial de EFECTIVO también está incluido en `supabase/schema/09_cuentas_bancarias.sql`.
+- **`dashboard_demo_seed.sql`:** inserta 50 pedidos de demostración (septiembre 11, octubre 14, noviembre 10 y diciembre 15 de 2026; diciembre sin fechas posteriores al 16-12-2026), sus líneas copiadas del catálogo activo real (productos, variantes, tallas y precios; empresa y tipo de prenda reales cuando existen) y 65 pagos repartidos entre las cuentas bancarias activas reales (incluida EFECTIVO si está activa). Incluye escenarios completos, parciales y sin pago, con pagos en meses posteriores al pedido. Usa UUID deterministas reservados (`d3a00000-` pedidos, `d3a00001-` líneas y `d3a00002-` pagos), transacción única, validaciones previas de esquema/catálogo/cuentas y aborta si los identificadores reservados ya existen. Requiere al menos 2 productos activos y 3 variantes con precio mayor que 0, y al menos una cuenta activa; no crea catálogos ni cuentas. La secuencia de `numero_pedido` avanza 50 posiciones (no se revierte al limpiar) y, debido al trigger que sobrescribe `created_at` en `INSERT`, el script corrige la fecha histórica de cada pedido de prueba.
+- **`dashboard_demo_cleanup.sql`:** elimina exclusivamente los registros identificados por los UUID/prefijos reservados: valida que no haya líneas, pagos ni notas ajenas bajo esos pedidos, usa la marca transaccional `prismar.autoriza_borrado_pedido` y borra en orden pagos → líneas → pedidos. Es transaccional e idempotente, muestra el resumen de eliminados y no toca catálogos ni datos reales.
+
+Estos dos scripts de demo se entregaron para revisión y ejecución manual; **no se ejecutaron en Supabase ni en PostgreSQL** desde este entorno. No modifican el esquema ni crean tablas, RPC, triggers, índices o políticas.
 
 ## 19. Despliegue e infraestructura (Cloudflare Workers y GitHub Actions)
 
@@ -1332,10 +1358,12 @@ Otros puntos de infraestructura:
 
 ### Funcionalidad
 
-- Dashboard financiero, indicadores, gráficos, reportes, comprobantes y exportaciones no existen.
+- Dashboard financiero implementado; no incluye reportes adicionales, exportaciones, comprobantes ni vista pública por QR. No se probó con una sesión autenticada real ni con pruebas E2E; la verificación visual se realizó con fixture del CSS compilado.
+- Los scripts manuales de datos demo del Dashboard (`dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql`) no se han ejecutado contra Supabase ni PostgreSQL; el seed avanza la secuencia de `numero_pedido` 50 posiciones y exige catálogo/cuentas activas suficientes.
+- El Dashboard consulta todos los pedidos creados hasta el mes seleccionado y todos sus pagos (en bloques de 100 pedidos y paginación de 1000 filas) para calcular cuentas por cobrar; está pensado para el volumen de una PYME y no se ha medido con volúmenes grandes de producción.
 - Productos, Pedidos, Cuentas Bancarias y Pagos están implementados. Los pagos no se incluyen en el ticket térmico; Pedidos conserva copias históricas y no descuenta stock; no hay inventario transaccional.
 - Pedidos no tiene tabla de clientes independiente: el nombre y el teléfono se guardan en el pedido.
-- La revisión visual de los módulos nuevos se realizó con fixtures del CSS compilado (1440, 768 y 390 px); no se capturó la app autenticada y no hay pruebas E2E ni de frontend.
+- La revisión visual de los módulos nuevos se realizó con fixtures del CSS compilado (1440, 768, 390 y 320 px, incluido Dashboard); no se capturó la app autenticada y no hay pruebas E2E ni de frontend.
 - Impresión térmica de pedidos implementada para la MPT-II. Pruebas remotas realizadas el 2026-12-14 con Google Chrome: funcionando en laptop Windows, laptop Windows 10 (tras actualizar Chrome), tablet Android y teléfono Android. En el entorno Apple probado (Chrome, Safari y Brave) el navegador indicó incompatibilidad; Microsoft Edge, Firefox y otros dispositivos no fueron probados. Requiere contexto HTTPS y un navegador compatible con Web Serial o Web Bluetooth.
 - No hay inventario ni movimientos de stock: el stock es un valor informativo por talla.
 - La eliminación definitiva de un producto está reservada a Admin y no tiene papelera ni deshacer.
@@ -1347,7 +1375,7 @@ Otros puntos de infraestructura:
 
 - `"order"` puede quedar desordenado o con huecos si un Admin/Manager autorizado actualiza la columna directamente por API; no hay trigger de protección en UPDATE (DB-10).
 - No existe `.env.example` y, si faltan variables, `supabase.ts` lanza un error genérico que deja la aplicación en blanco.
-- Bundle único de 1.100,84 kB (gzip 301,74 kB); sin división por rutas ni `React.lazy`. La vista `/pedido/:id` añadió su propio CSS (`pedido-detalle.css`, 16,6 kB).
+- Bundle único de 1.131,03 kB (gzip 308,97 kB) y CSS 71,29 kB (gzip 11,87 kB); sin división por rutas ni `React.lazy`. El Dashboard añadió `dashboard.css` y la vista `/pedido/:id` su propio CSS (`pedido-detalle.css`).
 - Los archivos de `/assets/` se sirven con `Cache-Control: public, max-age=0, must-revalidate`; no se aprovecha el hash del nombre para cachearlos a largo plazo.
 - Catálogos y usuarios se cargan completos, sin paginación; la búsqueda es local.
 - Los catálogos no tienen `updated_at`, autor de creación ni borrado lógico; `public.users` sí mantiene `updated_at`.
@@ -1368,13 +1396,13 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 | Documento o carpeta | Contenido |
 |---|---|
-| [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) | Auditoría técnica integral 2026-12-14 y actualización 2026-12-15 (§16): seguridad, base de datos, consumo de Supabase, rendimiento, funcionamiento, dependencias, infraestructura y hallazgos detallados |
-| [`DESIGN.md`](./DESIGN.md) | Sistema de diseño visual real: tokens, App Shell, tablas, botones, modales, menú contextual `RowActionsMenu`, panel de pagos y responsive |
-| [`PRODUCT.md`](./PRODUCT.md) | Comportamiento funcional: módulos, roles, Productos, Pedidos, totales, Cuentas Bancarias, EFECTIVO, Pagos, integridad financiera, RPC y limitaciones |
+| [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) | Auditoría técnica integral 2026-12-14 y actualizaciones 2026-12-15 (§16) y 2026-12-16 (§17): seguridad, base de datos, consumo de Supabase, rendimiento, funcionamiento, dependencias, infraestructura, Dashboard financiero y hallazgos detallados |
+| [`DESIGN.md`](./DESIGN.md) | Sistema de diseño visual real: tokens, App Shell, tablas, botones, modales, menú contextual `RowActionsMenu`, panel de pagos, Dashboard y responsive |
+| [`PRODUCT.md`](./PRODUCT.md) | Comportamiento funcional: módulos, roles, Productos, Pedidos, totales, Cuentas Bancarias, EFECTIVO, Pagos, Dashboard, integridad financiera, RPC y limitaciones |
 | [`mejoras.md`](./mejoras.md) | Hallazgos, severidad, estado, evidencia, riesgos, recomendaciones y pruebas pendientes |
 | `supabase/migrations/*` | 15 migraciones históricas: RBAC, Tallas, Empresas, Tipos de prenda, Productos, Pedidos, Cuentas Bancarias, Pagos, entrega independiente, pagos en entregados, notas y filtro «Todos» |
-| `supabase/schema/*` | Esquema final consolidado: 12 archivos SQL (uno por tabla y las RPC de Pedidos/Pagos) y `README.md` con el orden de aplicación |
-| `supabase/snippets/*` | 1 script manual independiente: `20261214_recrear_cuenta_efectivo.sql` para recuperar la cuenta EFECTIVO |
+| `supabase/schema/*` | Esquema final consolidado: 12 archivos SQL (uno por tabla y las RPC de Pedidos/Pagos), sin `README.md` desde el commit del Dashboard |
+| `supabase/snippets/*` | 3 scripts manuales independientes: recuperación de la cuenta EFECTIVO y `dashboard_demo_seed.sql` / `dashboard_demo_cleanup.sql` para datos de prueba del Dashboard |
 | `supabase/functions/admin-users/*` | Edge Function de administración de cuentas |
 | `supabase/tests/database/*` | 14 archivos pgTAP: esquema, RLS, orden, protecciones, Productos, Pedidos, Cuentas Bancarias, Pagos, entrega independiente, pagos en entregados y notas |
 | `supabase/tests/edge/*` | Integraciones locales de `admin-users`, catálogos, Productos, Pedidos, Cuentas Bancarias y Pagos |
@@ -1388,10 +1416,12 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 | `src/features/tipos-prenda/*` | Módulo Tipos de prenda |
 | `src/features/productos/*` | Módulo Productos, selectores y variantes |
 | `src/features/pedidos/*` | Módulo Pedidos: listado, formulario, productos, selectores, panel y modales de pagos, vista de detalle `PedidoDetalle*` (`/pedido/:id`), API, hooks e impresión MPT-II |
+| `src/features/dashboard/*` | Módulo Dashboard: página, tarjetas, gráfico, panel financiero, últimos pedidos, API, hooks y utilidades mensuales |
 | `src/features/cuentas-bancarias/*` | Módulo Cuentas Bancarias: página, tabla, modales, API, hooks, esquema y opciones de bancos/tipos |
 | `src/styles/pedidos.css` | Estilos del módulo Pedidos |
 | `src/styles/pedido-detalle.css` | Estilos de la vista `/pedido/:id` |
 | `src/styles/pedidos-pagos.css` | Panel flotante de pagos, resumen de abonos y ajustes responsive |
+| `src/styles/dashboard.css` | Estilos del Dashboard: tarjetas, gráfico CSS, tooltip, panel, tabla/filtros y responsive |
 | `src/styles/cuentas-bancarias.css` | Estilos de la tabla y el formulario de Cuentas Bancarias |
 | `src/styles/productos.css` | Estilos del módulo Productos |
 | `src/components/PasswordInput.tsx` | Campo de contraseña con visibilidad alternable |
@@ -1402,4 +1432,4 @@ El código actual de `TipoPrendaFormModal.tsx` implementa medidas para evitar el
 
 Desarrollado para **PRISMAR CONFECCIONES**. Mantenimiento: equipo de desarrollo de Prismar Suite.
 
-Última revisión documental: **2026-12-16**. Rama `development` (HEAD `98b4066`), con la vista «Ver pedido», el QR real, los pagos en pedidos entregados, las notas del taller persistentes, el filtro «Todos» y el esquema SQL consolidado en `supabase/schema/`. La revisión del 2026-12-16 consolidó el estado final de las 15 migraciones en 12 archivos SQL, eliminó los snippets redundantes (se conservó únicamente la recuperación independiente de EFECTIVO) y validó el esquema completo sobre una base PostgreSQL 17 temporal local: 11 tablas, 35 políticas, 65 funciones, 33 triggers, 35 índices y EFECTIVO presente. No se modificó el código funcional, no se tocó la base de datos remota y no se re-ejecutaron lint, build, pruebas ni integraciones HTTP. La auditoría técnica histórica está en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) (§16) y los hallazgos y su actualización en `mejoras.md` (§29 y §30). No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.
+Última revisión documental: **2026-12-16**. Rama `development` (HEAD `955441b`), con la vista «Ver pedido», el QR real, los pagos en pedidos entregados, las notas del taller persistentes, el filtro «Todos», el Dashboard financiero mensual, sus correcciones de pagos/cuentas por cobrar/historial, los scripts manuales demo del Dashboard y el esquema SQL consolidado en `supabase/schema/`. La limpieza SQL del 2026-12-16 consolidó las 15 migraciones en 12 archivos SQL, eliminó los snippets redundantes, conservó la recuperación de EFECTIVO y validó el esquema en una base PostgreSQL 17 temporal local (11 tablas, 35 políticas, 65 funciones, 33 triggers, 35 índices y EFECTIVO); el commit del Dashboard eliminó posteriormente `supabase/schema/README.md`. La implementación y corrección del Dashboard del 2026-12-16 verificó lint, `tsc -b`, build, cálculos con Node y `impeccable detect`, con capturas de fixture; no se re-ejecutaron pgTAP, `npm audit` ni integraciones HTTP y no se probó con sesión autenticada real. La auditoría técnica histórica está en [`AUDITORIA_TECNICA.md`](./AUDITORIA_TECNICA.md) (§16 y §17) y los hallazgos y su actualización en `mejoras.md` (§29, §30 y §31). No se accedió al proyecto remoto de Supabase ni a la cuenta de Cloudflare, y no se ejecutó ningún despliegue.

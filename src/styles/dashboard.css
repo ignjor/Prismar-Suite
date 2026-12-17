@@ -1,0 +1,637 @@
+/* ---------------------------------------------------------
+   Dashboard financiero
+   --------------------------------------------------------- */
+.page-head + .dashboard-cards,
+.page-head + .dashboard-skeleton {
+    margin-top: var(--sp-5);
+}
+
+.dashboard-mes {
+    display: flex;
+    align-items: center;
+}
+
+.dashboard-mes__select {
+    min-width: 200px;
+}
+
+.dashboard-feedback {
+    padding: var(--sp-4);
+}
+
+/* Indicadores del mes ---------------------------------------------------- */
+.dashboard-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-3);
+}
+
+.dashboard-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px 16px;
+}
+
+.dashboard-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-2);
+}
+
+.dashboard-card__label {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.dashboard-card__icon {
+    margin-top: 1px;
+    color: var(--ink-4);
+}
+
+.dashboard-card__value {
+    margin-top: auto;
+    color: var(--ink);
+    font-size: var(--fs-h1);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-card__value--texto {
+    color: var(--ink-3);
+    font-size: var(--fs-h2);
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.dashboard-card__meta {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+}
+
+.dashboard-card--positiva .dashboard-card__value,
+.dashboard-card--positiva .dashboard-card__icon {
+    color: var(--success-ink);
+}
+
+.dashboard-card--negativa .dashboard-card__value,
+.dashboard-card--negativa .dashboard-card__icon {
+    color: var(--danger);
+}
+
+.dashboard-card--neutral .dashboard-card__value,
+.dashboard-card--neutral .dashboard-card__icon {
+    color: var(--ink-3);
+}
+
+/* Bloque central: gráfico y panel financiero ----------------------------- */
+.dashboard-central {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+    gap: var(--sp-4);
+    margin-top: var(--sp-4);
+    align-items: stretch;
+}
+
+.dashboard-chart {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dashboard-chart__head {
+    padding: 14px 16px 0;
+}
+
+.dashboard-chart__title {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.dashboard-chart__subtitle {
+    margin-top: 2px;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.dashboard-chart__plot {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--sp-2);
+    align-items: stretch;
+    height: 220px;
+    padding: 16px 16px 14px;
+}
+
+.dashboard-chart__columna {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-sm);
+    background-color: transparent;
+    transition: color 0.14s ease;
+}
+
+.dashboard-chart__columna:focus-visible {
+    outline-offset: -2px;
+}
+
+.dashboard-chart__barra {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+}
+
+.dashboard-chart__relleno {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: min(46px, 68%);
+    border-radius: var(--r-pill) var(--r-pill) 0 0;
+    background-color: var(--ink-4);
+    transform: translateX(-50%);
+    transition: background-color 0.14s ease;
+}
+
+.dashboard-chart__cantidad {
+    position: absolute;
+    right: 0;
+    left: 0;
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.14s ease;
+}
+
+.dashboard-chart__mes {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transition: color 0.14s ease;
+}
+
+.dashboard-chart__columna--seleccionada .dashboard-chart__relleno,
+.dashboard-chart__columna:hover .dashboard-chart__relleno,
+.dashboard-chart__columna--activa .dashboard-chart__relleno {
+    background-color: var(--ink);
+}
+
+.dashboard-chart__columna--seleccionada .dashboard-chart__mes,
+.dashboard-chart__columna--seleccionada .dashboard-chart__cantidad,
+.dashboard-chart__columna--activa .dashboard-chart__mes,
+.dashboard-chart__columna--activa .dashboard-chart__cantidad {
+    color: var(--ink-2);
+}
+
+/* Tooltip del gráfico: misma superficie que .menu ------------------------ */
+.menu.dashboard-tooltip {
+    min-width: 200px;
+    max-width: min(260px, calc(100vw - 16px));
+    padding: 10px 12px;
+    pointer-events: none;
+}
+
+.dashboard-tooltip__mes {
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.4;
+}
+
+.dashboard-tooltip__lista {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.dashboard-tooltip__fila {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-4);
+}
+
+.dashboard-tooltip__fila dt {
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.dashboard-tooltip__fila dd {
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Panel financiero lateral ----------------------------------------------- */
+.dashboard-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dashboard-panel__block {
+    min-width: 0;
+    padding: 14px 16px 16px;
+}
+
+.dashboard-panel__block + .dashboard-panel__block {
+    border-top: 1px solid var(--line);
+}
+
+.dashboard-panel__title {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.dashboard-panel__monto {
+    margin-top: 6px;
+    color: var(--ink);
+    font-size: var(--fs-h1);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-panel__meta {
+    margin-top: 2px;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.dashboard-panel__vacio {
+    margin-top: 8px;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.dashboard-panel__lista {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+    list-style: none;
+}
+
+.dashboard-panel__fila {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.dashboard-panel__fila:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.dashboard-panel__cuenta {
+    color: var(--ink-2);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-panel__importe {
+    color: var(--ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Últimos pedidos del mes ------------------------------------------------ */
+.dashboard-pedidos {
+    margin-top: var(--sp-4);
+    min-width: 0;
+}
+
+.dashboard-pedidos__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+    padding: 10px 16px;
+}
+
+.dashboard-pedidos__title {
+    color: var(--ink);
+    font-size: var(--fs-h2);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.dashboard-pedidos__filtro {
+    display: flex;
+    min-width: 0;
+}
+
+.dashboard-pedidos__select {
+    width: auto;
+    min-width: 178px;
+}
+
+.dashboard-pedidos__columns,
+.dashboard-pedido {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 132px 152px 28px;
+    align-items: center;
+    gap: var(--sp-3);
+}
+
+.dashboard-pedidos__columns {
+    padding: 8px 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.dashboard-pedidos__num {
+    text-align: right;
+}
+
+.dashboard-pedidos__lista {
+    list-style: none;
+}
+
+.dashboard-pedido {
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--line);
+}
+
+.dashboard-pedido:last-child {
+    border-bottom: none;
+}
+
+.dashboard-pedido:hover {
+    background-color: #fafafa;
+}
+
+.dashboard-pedido__numero {
+    color: var(--ink);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-pedido__celda {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.dashboard-pedido__etiqueta {
+    display: none;
+    color: var(--ink-4);
+    font-size: var(--fs-sm);
+}
+
+.dashboard-pedido__valor {
+    color: var(--ink-2);
+}
+
+.dashboard-pedido__total .dashboard-pedido__valor {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.dashboard-pedido__saldo-valor {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 7px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.dashboard-pedido__saldo-valor--pendiente {
+    background-color: var(--warning-surface);
+    color: var(--warning-ink);
+}
+
+.dashboard-pedido__saldo-valor--pagado {
+    background-color: var(--success-surface);
+    color: var(--success-ink);
+}
+
+.dashboard-pedido__actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.dashboard-pedidos__footer {
+    display: flex;
+    justify-content: center;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+}
+
+/* Skeleton --------------------------------------------------------------- */
+.dashboard-skeleton__label,
+.dashboard-skeleton__valor,
+.dashboard-skeleton__meta,
+.dashboard-skeleton__titulo,
+.dashboard-skeleton__subtitulo,
+.dashboard-skeleton__grafico,
+.dashboard-skeleton__fila,
+.dashboard-skeleton__fila-ancha {
+    display: block;
+}
+
+.dashboard-skeleton__label {
+    width: 46%;
+    height: 10px;
+}
+
+.dashboard-skeleton__valor {
+    width: 68%;
+    height: 20px;
+}
+
+.dashboard-skeleton__meta {
+    width: 56%;
+    height: 10px;
+}
+
+.dashboard-skeleton__titulo {
+    width: 38%;
+    height: 13px;
+}
+
+.dashboard-skeleton__subtitulo {
+    width: 58%;
+    height: 10px;
+    margin-top: 8px;
+}
+
+.dashboard-skeleton__grafico {
+    height: 176px;
+    margin: 16px;
+}
+
+.dashboard-skeleton__fila {
+    height: 14px;
+    margin-top: 10px;
+}
+
+.dashboard-skeleton__fila-ancha {
+    height: 14px;
+    margin: 12px 16px;
+}
+
+/* Adaptación por ancho --------------------------------------------------- */
+@media (max-width: 1023px) {
+    .dashboard-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-central {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 767px) {
+    .dashboard-card {
+        padding: 12px 14px;
+    }
+
+    .dashboard-chart__head {
+        padding: 12px 14px 0;
+    }
+
+    .dashboard-chart__plot {
+        height: 196px;
+        gap: var(--sp-1);
+        padding: 14px 12px 12px;
+    }
+
+    .dashboard-panel__block {
+        padding: 12px 14px 14px;
+    }
+
+    .dashboard-pedidos__head {
+        padding: 10px 12px;
+    }
+
+    .dashboard-pedidos__columns {
+        padding: 8px 12px;
+    }
+
+    .dashboard-pedido {
+        padding: 9px 12px;
+    }
+
+    .dashboard-pedidos__footer {
+        padding: 10px 12px;
+    }
+}
+
+@media (max-width: 560px) {
+    .dashboard-mes {
+        width: 100%;
+    }
+
+    .dashboard-mes__select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dashboard-pedidos__columns {
+        display: none;
+    }
+
+    .dashboard-pedido {
+        grid-template-columns: minmax(0, 1fr) 28px;
+        grid-template-areas:
+            'numero actions'
+            'total total'
+            'saldo saldo';
+        align-items: start;
+        gap: 2px var(--sp-3);
+        padding: 10px 12px;
+    }
+
+    .dashboard-pedido__numero {
+        grid-area: numero;
+    }
+
+    .dashboard-pedido__total {
+        grid-area: total;
+        justify-content: flex-start;
+        white-space: normal;
+    }
+
+    .dashboard-pedido__saldo {
+        grid-area: saldo;
+        justify-content: flex-start;
+        white-space: normal;
+    }
+
+    .dashboard-pedido__actions {
+        grid-area: actions;
+        align-self: start;
+    }
+
+    .dashboard-pedido__etiqueta {
+        display: inline;
+    }
+}
+
+@media (max-width: 359px) {
+    .dashboard-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dashboard-pedidos__filtro {
+        flex: 1 1 100%;
+    }
+
+    .dashboard-pedidos__select {
+        width: 100%;
+        min-width: 0;
+    }
+}

@@ -20,6 +20,7 @@ import './styles/pedidos-pagos.css'
 import './styles/pedido-impresion.css'
 import './styles/pedido-detalle.css'
 import './styles/cuentas-bancarias.css'
+import './styles/dashboard.css'
 import './styles/users.css'
 
 import App from './App.tsx'

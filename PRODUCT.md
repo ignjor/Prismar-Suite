@@ -31,7 +31,7 @@ Aplicación web interna de **PRISMAR CONFECCIONES** que centraliza en un solo lu
 - La base de datos es la autoridad: permisos, validaciones e integridad financiera viven en RLS, privilegios SQL, constraints y RPC; ocultar botones o rutas es solo presentación.
 - Los pedidos conservan copias históricas independientes: cambiar o eliminar un producto del catálogo no altera un pedido existente.
 - Toda operación que afecta pedido, líneas y pagos es transaccional: si una validación falla no queda ningún cambio parcial.
-- Lo no implementado se documenta como pendiente o fuera de alcance; el producto no simula funciones ausentes (por ejemplo, Dashboard es un placeholder informativo).
+- Lo no implementado se documenta como pendiente o fuera de alcance; el producto no simula funciones ausentes (por ejemplo, reportes adicionales o comprobantes no implementados).
 
 ## 1. Propósito
 
@@ -42,6 +42,7 @@ Prismar Suite es una aplicación web interna para **PRISMAR CONFECCIONES** que c
 - El catálogo comercial de **Productos** con variantes por talla.
 - La gestión de **Pedidos** con productos personalizados, copias históricas y numeración permanente.
 - El catálogo de **Cuentas Bancarias** y el registro de **Pagos** asociados a cada pedido.
+- El **Dashboard financiero** mensual con pagos recibidos, pedidos creados, valor de pedidos, cuentas por cobrar, pagos por cuenta e historial de pedidos.
 - La impresión térmica del ticket de un pedido en impresora Bluetooth MPT-II.
 
 No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un pedido, sin pasarelas de pago, conciliación bancaria ni documentos tributarios.
@@ -52,7 +53,7 @@ No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un 
 - **Backend:** Supabase (Auth, PostgreSQL, PostgREST, RLS y una Edge Function administrativa `admin-users`). Toda la lógica de datos y permisos vive en PostgreSQL y las RPC; no hay lógica de servidor en Cloudflare Workers.
 - **Publicación:** assets estáticos de `dist/` en Cloudflare Workers con fallback SPA.
 - **Patrón de mutaciones:** las operaciones transaccionales sensibles se exponen como RPC `SECURITY DEFINER` con `search_path = ''`, validación explícita de `public.current_app_role()` y `EXECUTE` solo para `authenticated`. Los catálogos simples usan PostgREST con RLS.
-- **Caché de frontend:** las claves TanStack Query incluyen el `userId` de la sesión (`['tallas', userId]`, `['empresas', userId]`, `['tipos-prenda', userId]`, `['productos', userId]`, `['pedidos', userId, ...]`, `['cuentas-bancarias', userId]`).
+- **Caché de frontend:** las claves TanStack Query incluyen el `userId` de la sesión (`['tallas', userId]`, `['empresas', userId]`, `['tipos-prenda', userId]`, `['productos', userId]`, `['pedidos', userId, ...]`, `['pedidos', userId, 'dashboard', ...]`, `['cuentas-bancarias', userId]`).
 
 ## 3. Módulos
 
@@ -64,7 +65,7 @@ No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un 
 | Tipos de prenda | `/tipos-de-prenda` | Catálogo con nombre y plantilla de nombres de medidas (máximo 10) |
 | Productos | `/productos` | Producto, tipo de prenda y empresa opcionales, variantes por talla con precio y stock |
 | Pedidos | `/pedidos` | Pedidos con cliente, teléfono, fecha de entrega, empresa opcional, productos históricos, pagos e impresión térmica |
-| Dashboard | `/dashboard` | Placeholder informativo; no contiene métricas ni reportes |
+| Dashboard | `/dashboard` | Panel financiero y operativo mensual (Admin/Manager) |
 | Cuentas Bancarias | `/cuentas-bancarias` | Catálogo de cuentas para pagos, con la cuenta especial EFECTIVO |
 | Gestionar usuarios | `/usuarios` | Administración de cuentas de acceso mediante la Edge Function `admin-users` |
 
@@ -72,6 +73,18 @@ No es un ERP ni un sistema contable: registra cómo se recibió el dinero de un 
 - La ruta de entrada tras iniciar sesión es `/pedidos` (`DEFAULT_ROUTE`). El rol `user`, sin acceso a Pedidos, entra en `/tallas` (`FALLBACK_ROUTE`).
 - Rutas desconocidas redirigen a la ruta de entrada.
 - El orden del menú lateral es: Tallas, Empresas, Tipos de prenda, Productos, Pedidos, Dashboard, Cuentas Bancarias y Gestionar usuarios (solo Admin). Dashboard y Cuentas Bancarias son elementos independientes.
+
+### Dashboard financiero (`/dashboard`)
+
+- Disponible para Admin y Manager; la antigua ruta `/cuentas` redirige a `/dashboard`. Reemplaza el antiguo placeholder y no crea objetos ni modifica datos en Supabase.
+- Selector mensual en el encabezado: por defecto el mes actual de Santiago; permite los últimos 12 meses o desde el mes con actividad más antiguo y no ofrece meses futuros. Todo el contenido depende del mes seleccionado.
+- Indicadores: **Pagos recibidos** (`SUM(pagos.monto)` por `fecha_pago`), **Pedidos creados** (conteo por `created_at`), **Valor de pedidos** (`SUM(precio × cantidad)` oficial por `created_at`) y **Variación del valor de pagos recibidos** (pagos del mes frente al mes calendario anterior, ambos por `fecha_pago`; «Sin base de comparación» si el mes anterior es `$0`).
+- **Actividad mensual:** seis meses consecutivos terminando en el mes seleccionado; tooltip con mes/año, pedidos, pagos recibidos y valor de pedidos, accesible con mouse, foco o toque y sin recortes del viewport.
+- **Cuentas por cobrar:** suma de saldos pendientes positivos por pedido (`total oficial − todos sus pagos`, sin importar la fecha de los pagos) de los pedidos creados hasta el último día del mes seleccionado; incluye deudas de meses anteriores y excluye pedidos creados después. El texto secundario indica el saldo pendiente de pedidos de meses anteriores y el criterio muestra el último día del mes. Los pedidos inactivos conservan su deuda; los eliminados no existen; no hay sobrepagos.
+- **Pagos por cuenta:** pagos del mes agrupados por `cuenta_bancaria_id` según `fecha_pago`, con el nombre real de la cuenta y orden descendente por monto.
+- **Últimos pedidos:** pedidos del mes seleccionado, del más reciente al más antiguo, con número visible, total, saldo pendiente y menú «Ver pedido» hacia `/pedido/:id`. Filtro **Con saldo pendiente** (predeterminado), **Sin saldo pendiente** y **Todos**; cinco filas iniciales y botón **Cargar más pedidos** / **Mostrar menos** centrado bajo la tabla. El saldo positivo usa tokens `warning` y el saldo cero tokens `success`.
+- **Datos y permisos:** consulta las tablas existentes `pedidos`, `pedido_items`, `pagos` y `cuentas_bancarias` con las RLS vigentes (Admin/Manager); consultas paginadas y en bloques sin N+1; claves TanStack Query bajo `['pedidos', userId, 'dashboard', ...]` que se invalidan con las mutaciones de pedidos/pagos. Sin nuevas tablas, RPC, triggers, índices ni migraciones. No hay reportes adicionales, exportaciones ni comprobantes.
+- Los scripts manuales `supabase/snippets/dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql` permiten cargar/eliminar datos demo del Dashboard; no se han ejecutado contra Supabase.
 
 ## 4. Roles y permisos
 
@@ -112,7 +125,7 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - En líneas existentes solo se pueden editar `medidas`, `precio`, `cantidad` y `completo`.
 - Las líneas repetidas del mismo producto se guardan por separado, cada una con su cantidad, medidas y precio.
 - `medidas` es un objeto JSONB con claves UPPERCASE sin espacios externos, sin duplicados, valores de texto de hasta 60 caracteres (pueden estar vacíos) y máximo 10 medidas.
-- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. No se puede entregar un pedido con líneas incompletas ni dejar un pedido sin líneas. Sus pagos sí pueden administrarse (crear, editar y eliminar) sin desbloquear la edición general.
+- Estados independientes: `pedidos.activo`, `pedidos.entregado` y `pedido_items.completo`. Un pedido entregado no se reabre ni edita; solo se desactiva o reactiva. La entrega global se marca con `set_pedido_entregado` y es independiente del estado completo de las líneas (el alta/edición con `p_entregado = true` sigue rechazando líneas incompletas y el formulario completa todas las líneas al marcar «Pedido entregado»). No se puede dejar un pedido sin líneas. Sus pagos sí pueden administrarse (crear, editar y eliminar) sin desbloquear la edición general.
 - Categorías derivadas y excluyentes del listado: Inactivos (`activo = false`) > Entregados (`activo` y `entregado`) > Atrasados (`activo`, pendiente, fecha anterior a hoy en Santiago) > Activos (resto).
 - El filtro «Todos», ubicado entre Entregados e Inactivos, muestra todos los pedidos con `activo = true`: incluye Activos, Atrasados y Entregados, y excluye los Inactivos.
 - Búsqueda por cliente, empresa o número (`PED-100001` o `100001`), paginación de 25, orden `fecha_entrega ASC, numero_pedido DESC`.
@@ -148,7 +161,7 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - Un índice único parcial sobre `es_efectivo` garantiza que no exista más de una cuenta EFECTIVO.
 - EFECTIVO no puede editarse, desactivarse, convertirse en cuenta normal ni eliminarse; las protecciones viven en triggers y restricciones de PostgreSQL, no solo en React.
 - EFECTIVO sí puede reordenarse como cualquier otra cuenta.
-- Si el registro se perdiera por una intervención manual, `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` lo recrea de forma segura e idempotente (herramienta manual, fuera del pipeline).
+- Si el registro se perdiera por una intervención manual, `supabase/snippets/20261214_recrear_cuenta_efectivo.sql` lo recrea de forma segura e idempotente (herramienta manual, fuera del pipeline). Los scripts `dashboard_demo_seed.sql` y `dashboard_demo_cleanup.sql` son herramientas manuales independientes para datos de prueba del Dashboard y no crean ni modifican cuentas.
 
 ## 9. Pagos de pedidos
 
@@ -233,19 +246,20 @@ Implementado:
 - Catálogos Tallas, Empresas y Tipos de prenda con orden manual.
 - Gestionar usuarios mediante Edge Function.
 - Productos con variantes por talla.
-- Pedidos con copias históricas, estados, filtros, búsqueda, paginación, impresión térmica MPT-II y pagos.
+- Pedidos con copias históricas, estados, filtros (incluido «Todos»), búsqueda, paginación, impresión térmica MPT-II y pagos.
+- Vista de detalle del pedido «Ver pedido» (`/pedido/:id`), con entrega global independiente, estado por producto, pagos administrables mediante `update_pedido_pagos`, notas del taller persistentes en `public.notas` (máximo 10) y eliminación.
 - Cuentas Bancarias con EFECTIVO protegido.
-- Migración `supabase/migrations/20261214000000_create_cuentas_bancarias_pagos.sql`, migración incremental `supabase/migrations/20261214000100_eliminar_anulacion_pagos.sql`, migración incremental `supabase/migrations/20261215000100_pedido_entregado_pagos.sql` (RPC `update_pedido_pagos`), snippets idempotentes `supabase/snippets/20261214_cuentas_bancarias_pagos.sql` y `supabase/snippets/20261214_eliminar_anulacion_pagos.sql`, y recuperación manual de EFECTIVO.
-- Pruebas pgTAP (11 archivos; 706 aserciones en local) e integraciones HTTP locales. La prueba `supabase/tests/database/13_pedido_entregado_pagos.test.sql` está creada y pendiente de ejecutar en local.
+- Dashboard financiero mensual (`/dashboard`) para Admin y Manager.
+- Esquema SQL consolidado en `supabase/schema/` (12 archivos) e historial de 15 migraciones en `supabase/migrations/`. Snippets manuales: recuperación de EFECTIVO (`supabase/snippets/20261214_recrear_cuenta_efectivo.sql`) y datos demo del Dashboard (`dashboard_demo_seed.sql`, `dashboard_demo_cleanup.sql`, no ejecutados).
+- Pruebas pgTAP (14 archivos; última ejecución registrada: 723/723 PASS en 12 archivos; `13_pedido_entregado_pagos.test.sql` falla en el montaje y `14_notas_pedido.test.sql` tiene 50 aserciones) e integraciones HTTP locales.
 
 Pendiente o fuera de alcance:
 
-- Dashboard financiero, indicadores, gráficos, reportes, exportaciones y comprobantes.
-- Vista de detalle del pedido («Ver pedido» permanece visible y deshabilitada).
+- Reportes adicionales, exportaciones, comprobantes y vista pública por QR.
 - Historial visual de pagos eliminados (no existe: los pagos se borran físicamente).
 - Inclusión de pagos o saldos en la impresión del ticket térmico.
 - Clientes como entidad independiente, inventario, movimientos de stock y notificaciones.
 - Recuperación de contraseña, MFA y auditoría funcional.
-- Aplicación de migraciones y snippets en el proyecto remoto de Supabase (solo validado en local).
-- Verificación visual autenticada de los nuevos modales contra el stack real. (La prueba física de impresión se realizó el 2026-12-14 con Google Chrome en laptop Windows, laptop Windows 10 actualizada, tablet Android y teléfono Android: funcionando; en el entorno Apple probado con Chrome, Safari y Brave el navegador indicó incompatibilidad; Edge, Firefox y otros dispositivos no fueron probados.)
+- Aplicación de migraciones y scripts en el proyecto remoto de Supabase (validación y ejecución remota no verificadas desde este entorno).
+- Verificación visual autenticada y pruebas E2E de los distintos módulos; el Dashboard se verificó con comprobaciones de cálculo y fixture del CSS compilado, no con sesión autenticada real. Los scripts demo del Dashboard no se han ejecutado. (La prueba física de impresión se realizó el 2026-12-14 con Google Chrome en laptop Windows, laptop Windows 10 actualizada, tablet Android y teléfono Android: funcionando; en el entorno Apple probado con Chrome, Safari y Brave el navegador indicó incompatibilidad; Edge, Firefox y otros dispositivos no fueron probados.)
 
