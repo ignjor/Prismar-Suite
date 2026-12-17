@@ -465,7 +465,7 @@
 
 .dashboard-pedidos__footer {
     display: flex;
-    justify-content: flex-start;
+    justify-content: center;
     padding: 10px 16px;
     border-top: 1px solid var(--line);
 }
