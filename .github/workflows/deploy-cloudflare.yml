@@ -56,11 +56,22 @@ jobs:
             exit 1
           fi
 
+      - name: Verify public URL environment variable
+        shell: bash
+        env:
+          VITE_PUBLIC_URL: ${{ secrets.VITE_PUBLIC_URL }}
+        run: |
+          if [[ -z "$VITE_PUBLIC_URL" ]]; then
+            echo "::error::Missing VITE_PUBLIC_URL secret"
+            exit 1
+          fi
+
       - name: Build application
         run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_PUBLIC_URL: ${{ secrets.VITE_PUBLIC_URL }}
 
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v4

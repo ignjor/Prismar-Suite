@@ -5,20 +5,31 @@ import { formatFechaEntrega, formatNumeroPedido, formatPhoneForDisplay } from '.
 /** Columnas de texto de la MPT-II con FontType 12x24 y papel de 58 mm. */
 export const TICKET_COLUMNAS = 32
 
-/** Base pública de Prismar Suite para el QR del pedido; el dominio aparece una sola vez. */
-export const TICKET_QR_BASE_URL = 'https://prismar-suite.jorqware.workers.dev'
+/** Base pública de Prismar Suite para el QR del pedido, configurada por entorno. */
+function obtenerBaseUrlPublica(): string {
+  const baseUrl = import.meta.env.VITE_PUBLIC_URL?.trim()
+
+  if (!baseUrl) {
+    throw new Error(
+      'Falta configurar la variable de entorno VITE_PUBLIC_URL para generar la URL del QR del ticket.',
+    )
+  }
+
+  return baseUrl.replace(/\/+$/, '')
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * URL pública del pedido en la vista /pedido/:id. Devuelve null si el
  * identificador no es un UUID válido para no enlazar otro pedido ni imprimir
- * un QR genérico.
+ * un QR genérico. Sin VITE_PUBLIC_URL lanza un error explícito para no
+ * construir una URL inválida.
  */
 export function crearUrlQrPedido(pedidoId: string | null | undefined): string | null {
   if (typeof pedidoId !== 'string' || !UUID_REGEX.test(pedidoId)) return null
 
-  return `${TICKET_QR_BASE_URL}/pedido/${pedidoId}`
+  return `${obtenerBaseUrlPublica()}/pedido/${pedidoId}`
 }
 
 export const TICKET_CONTACTO = '+56 9 6181 0694'

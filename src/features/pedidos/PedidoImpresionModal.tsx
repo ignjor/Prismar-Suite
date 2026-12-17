@@ -114,18 +114,25 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
   }, [])
 
   const ticket = useMemo(() => {
-    if (!detalleQuery.data) return null
+    if (!detalleQuery.data) return { dato: null, error: null }
 
-    return crearTicketPedido({
-      pedidoId: pedido.id,
-      numeroPedido: pedido.numeroPedido,
-      nombreCliente: pedido.nombreCliente,
-      telefonoCliente: pedido.telefonoCliente,
-      fechaEntrega: pedido.fechaEntrega,
-      empresaNombre: pedido.empresaNombre,
-      total: pedido.total,
-      items: detalleQuery.data.items,
-    })
+    try {
+      return {
+        dato: crearTicketPedido({
+          pedidoId: pedido.id,
+          numeroPedido: pedido.numeroPedido,
+          nombreCliente: pedido.nombreCliente,
+          telefonoCliente: pedido.telefonoCliente,
+          fechaEntrega: pedido.fechaEntrega,
+          empresaNombre: pedido.empresaNombre,
+          total: pedido.total,
+          items: detalleQuery.data.items,
+        }),
+        error: null,
+      }
+    } catch (error) {
+      return { dato: null, error: mensajeDeErrorImpresora(error) }
+    }
   }, [detalleQuery.data, pedido])
 
   const cerrar = () => {
@@ -169,14 +176,14 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
   const imprimir = async () => {
     const actual = conexion.current
 
-    if (!actual || !ticket || !encabezado.dato || estado !== 'conectada') return
+    if (!actual || !ticket.dato || !encabezado.dato || estado !== 'conectada') return
 
     setMensaje(null)
     setEnviado(false)
     setEstado('enviando')
 
     try {
-      await actual.enviar(serializarTicket(ticket, encabezado.dato.raster))
+      await actual.enviar(serializarTicket(ticket.dato, encabezado.dato.raster))
       setEnviado(true)
       setEstado('desconectada')
     } catch (error) {
@@ -212,7 +219,7 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
             type="button"
             className="btn btn--primary"
             onClick={() => void imprimir()}
-            disabled={estado !== 'conectada' || !ticket || !encabezado.dato}
+            disabled={estado !== 'conectada' || !ticket.dato || !encabezado.dato}
           >
             <Printer size={15} strokeWidth={1.75} aria-hidden="true" />
             {estado === 'enviando' ? 'Enviando…' : 'Imprimir pedido'}
@@ -313,9 +320,15 @@ export function PedidoImpresionModal({ pedido, onClose }: PedidoImpresionModalPr
             </div>
           )}
 
-          {ticket && (
+          {ticket.error && (
+            <div className="banner banner--error" role="alert">
+              <span>{ticket.error}</span>
+            </div>
+          )}
+
+          {ticket.dato && (
             <PedidoTicketPreview
-              ticket={ticket}
+              ticket={ticket.dato}
               encabezadoUrl={encabezado.dato ? encabezado.dato.dataUrl : null}
             />
           )}
