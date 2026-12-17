@@ -1,6 +1,7 @@
 import { addMonths, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 
+import { formatCLP } from '../../lib/currency'
 import { getSantiagoToday, ZONA_SANTIAGO } from '../pedidos/pedido-utils'
 
 /** Mes calendario en formato YYYY-MM. */
@@ -62,6 +63,25 @@ export function rangoCincoMeses(mesSeleccionado: MesDashboard): MesDashboard[] {
 /** Diferencia neta del mes: pagos recibidos menos gastos. */
 export function calcularDiferenciaNeta(pagosRecibidos: number, gastos: number): number {
   return pagosRecibidos - gastos
+}
+
+export type TonoDiferenciaNeta = 'positivo' | 'negativo' | 'neutral'
+
+/**
+ * Resultado neto del mes listo para el gráfico: texto en CLP con el signo
+ * negativo delante del símbolo (`-$10.000`) y tono semántico. En cero el texto
+ * es `$0` con tono neutral.
+ */
+export function formatearDiferenciaNeta(
+  pagosRecibidos: number,
+  gastos: number,
+): { tono: TonoDiferenciaNeta; texto: string; valor: number } {
+  const valor = calcularDiferenciaNeta(pagosRecibidos, gastos)
+  const tono: TonoDiferenciaNeta =
+    valor > 0 ? 'positivo' : valor < 0 ? 'negativo' : 'neutral'
+  const texto = valor < 0 ? `-${formatCLP(Math.abs(valor))}` : formatCLP(valor)
+
+  return { tono, texto, valor }
 }
 
 /**

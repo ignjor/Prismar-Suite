@@ -160,6 +160,33 @@
     min-height: 0;
 }
 
+.dashboard-chart__neto {
+    position: absolute;
+    right: 0;
+    left: 0;
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    line-height: 1.1;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: color 0.14s ease;
+}
+
+.dashboard-chart__neto--positivo {
+    color: var(--success-ink);
+}
+
+.dashboard-chart__neto--negativo {
+    color: var(--danger);
+}
+
+.dashboard-chart__neto--neutral {
+    color: var(--ink-4);
+}
+
 .dashboard-chart__apilado {
     position: absolute;
     bottom: 0;

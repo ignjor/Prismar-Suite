@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom'
 import { formatCLP } from '../../lib/currency'
 import type { ResumenMesDashboard } from './dashboard-api'
 import {
-  calcularDiferenciaNeta,
   etiquetaMes,
   etiquetaMesCorta,
+  formatearDiferenciaNeta,
   type MesDashboard,
 } from './dashboard-utils'
 
@@ -106,11 +106,9 @@ export function DashboardActividadChart({
     1,
     ...meses.map((mes) => mes.pagosRecibidos + mes.gastos),
   )
-  const diferenciaActiva = mesActivo
-    ? calcularDiferenciaNeta(mesActivo.pagosRecibidos, mesActivo.gastos)
-    : 0
-  const tonoDiferencia =
-    diferenciaActiva > 0 ? 'positivo' : diferenciaActiva < 0 ? 'negativo' : 'neutral'
+  const netoActivo = mesActivo
+    ? formatearDiferenciaNeta(mesActivo.pagosRecibidos, mesActivo.gastos)
+    : null
 
   return (
     <section className="card dashboard-chart" aria-labelledby="dashboard-actividad-titulo">
@@ -127,11 +125,14 @@ export function DashboardActividadChart({
         {meses.map((mes) => {
           const total = mes.pagosRecibidos + mes.gastos
           const altura = total > 0 ? Math.max((total / maxTotal) * ALTURA_MAXIMA, 2) : 0
+          const neto = formatearDiferenciaNeta(mes.pagosRecibidos, mes.gastos)
           const activo = mes.mes === activeKey
           const seleccionado = mes.mes === mesSeleccionado
           const descripcion = `${etiquetaMes(mes.mes)}: ${mes.pedidos} ${
             mes.pedidos === 1 ? 'pedido' : 'pedidos'
-          }, pagos recibidos ${formatCLP(mes.pagosRecibidos)}, gastos ${formatCLP(mes.gastos)}.`
+          }, pagos recibidos ${formatCLP(mes.pagosRecibidos)}, gastos ${formatCLP(
+            mes.gastos,
+          )}, pagos recibidos menos gastos ${neto.texto}.`
           const clases = [
             'dashboard-chart__columna',
             seleccionado ? 'dashboard-chart__columna--seleccionada' : '',
@@ -158,6 +159,12 @@ export function DashboardActividadChart({
               }}
             >
               <span className="dashboard-chart__barra" aria-hidden="true">
+                <span
+                  className={`dashboard-chart__neto dashboard-chart__neto--${neto.tono}`}
+                  style={{ bottom: `calc(${altura}% + 4px)` }}
+                >
+                  {neto.texto}
+                </span>
                 <span
                   className="dashboard-chart__apilado"
                   style={altura > 0 ? { height: `${altura}%` } : undefined}
@@ -217,8 +224,12 @@ export function DashboardActividadChart({
             <dl className="dashboard-tooltip__lista dashboard-tooltip__lista--neto">
               <div className="dashboard-tooltip__fila">
                 <dt>Pagos recibidos − Gastos</dt>
-                <dd className={`dashboard-tooltip__neto dashboard-tooltip__neto--${tonoDiferencia}`}>
-                  {formatCLP(diferenciaActiva)}
+                <dd
+                  className={`dashboard-tooltip__neto dashboard-tooltip__neto--${
+                    netoActivo?.tono ?? 'neutral'
+                  }`}
+                >
+                  {netoActivo?.texto ?? formatCLP(0)}
                 </dd>
               </div>
             </dl>
