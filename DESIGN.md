@@ -496,6 +496,7 @@ Este componente es la referencia visual obligatoria para todos los menús contex
 
 - Archivo: `src/components/RowActionsMenu.tsx`.
 - Recibe `label`, `items: RowMenuItem[]` y `disabled`. Cada ítem tiene `label`, `icon` (componente Lucide), `tone?: 'danger'`, `disabled?` y `onSelect`.
+- Admite un disparador propio opcional con `trigger` (contenido) y `triggerClassName` (clases del botón; por defecto `btn`). El botón «Nuevo pedido» de `/pedidos` lo usa con `btn btn--primary` y abre el mismo menú `.menu`; sin `trigger` se mantiene el botón de tres puntos `.row-actions`.
 - Uso actual: Tallas, Empresas, Tipos de prenda, Productos, Pedidos, Cuentas Bancarias y cada fila de pagos del panel flotante.
 
 ### Botón de tres puntos
