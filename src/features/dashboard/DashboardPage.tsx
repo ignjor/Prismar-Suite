@@ -147,7 +147,7 @@ export function DashboardPage() {
 
           <div className="dashboard-central">
             <DashboardActividadChart
-              key={mes}
+              key={`actividad-${mes}`}
               meses={datos.meses}
               mesSeleccionado={mes}
             />
@@ -158,14 +158,14 @@ export function DashboardPage() {
           </div>
 
           <DashboardUltimosPedidos
-            key={mes}
+            key={`ultimos-${mes}`}
             userId={userId}
             mesSeleccionado={mes}
             pedidosEnMes={datos.indicadores.pedidosCreados}
             onVerPedido={(pedidoId) => navigate(`/pedido/${pedidoId}`)}
           />
 
-          <DashboardGastosMes key={mes} userId={userId} mesSeleccionado={mes} />
+          <DashboardGastosMes key={`gastos-${mes}`} userId={userId} mesSeleccionado={mes} />
         </>
       ) : null}
     </>
