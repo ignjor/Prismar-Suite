@@ -39,6 +39,26 @@ const fechaCalendarioValida = (value: string): boolean => {
   return isValid(parseISO(value))
 }
 
+/** Precio por línea compartido por pedidos y cotizaciones. */
+export const precioLineaSchema = z
+  .string()
+  .trim()
+  .min(1, 'Ingresa el precio de esta prenda.')
+  .regex(/^\d+$/, 'Ingresa solo números enteros, sin puntos ni decimales.')
+  .refine((value) => Number(value) <= PEDIDO_PRECIO_MAX, 'El precio supera el máximo permitido.')
+
+/** Cantidad por línea compartida por pedidos y cotizaciones. */
+export const cantidadLineaSchema = z
+  .string()
+  .trim()
+  .min(1, 'Ingresa la cantidad de esta prenda.')
+  .regex(/^\d+$/, 'La cantidad debe ser un número entero.')
+  .refine((value) => Number(value) >= 1, 'La cantidad debe ser al menos 1.')
+  .refine(
+    (value) => Number(value) <= PEDIDO_CANTIDAD_MAX,
+    'La cantidad supera el máximo permitido.',
+  )
+
 const itemSchema = z.object({
   itemId: z.string().optional(),
   productoId: z.string(),
@@ -47,22 +67,8 @@ const itemSchema = z.object({
   tipoPrenda: z.string(),
   empresa: z.string(),
   talla: z.string(),
-  precio: z
-    .string()
-    .trim()
-    .min(1, 'Ingresa el precio de esta prenda.')
-    .regex(/^\d+$/, 'Ingresa solo números enteros, sin puntos ni decimales.')
-    .refine((value) => Number(value) <= PEDIDO_PRECIO_MAX, 'El precio supera el máximo permitido.'),
-  cantidad: z
-    .string()
-    .trim()
-    .min(1, 'Ingresa la cantidad de esta prenda.')
-    .regex(/^\d+$/, 'La cantidad debe ser un número entero.')
-    .refine((value) => Number(value) >= 1, 'La cantidad debe ser al menos 1.')
-    .refine(
-      (value) => Number(value) <= PEDIDO_CANTIDAD_MAX,
-      'La cantidad supera el máximo permitido.',
-    ),
+  precio: precioLineaSchema,
+  cantidad: cantidadLineaSchema,
   completo: z.boolean(),
   medidas: z.array(
     z.object({
@@ -172,8 +178,18 @@ export const pedidoSchema = z
 export type PedidoFormValues = z.infer<typeof pedidoSchema>
 export type PedidoItemFormValues = PedidoFormValues['items'][number]
 
+/** Campos necesarios para señalar líneas con errores de validación. */
+export type ItemValidable = {
+  itemId?: string
+  productoId: string
+  varianteId: string
+  precio: string
+  cantidad: string
+  medidas?: MedidaFormValue[]
+}
+
 /** Índices de líneas inválidas para resaltarlas cuando falla la validación. */
-export function findItemErrorIndexes(items: PedidoItemFormValue[]): Set<number> {
+export function findItemErrorIndexes(items: ItemValidable[]): Set<number> {
   const invalidas = new Set<number>()
 
   items.forEach((item, index) => {
@@ -197,9 +213,10 @@ export function findItemErrorIndexes(items: PedidoItemFormValue[]): Set<number> 
     }
 
     const nombres = new Set<string>()
+    const medidas = item.medidas ?? []
     const medidasInvalidas =
-      item.medidas.length > PEDIDO_MEDIDAS_MAX ||
-      item.medidas.some((medida) => {
+      medidas.length > PEDIDO_MEDIDAS_MAX ||
+      medidas.some((medida) => {
         const nombre = medida.nombre.trim().toUpperCase()
 
         if (!nombre || nombre.length > PEDIDO_MEDIDA_MAX_LENGTH) return true
@@ -226,16 +243,19 @@ export function toCantidad(value: string): number {
   return Number(value.trim())
 }
 
-/** Total del pedido: suma de precio unitario × cantidad de cada línea. */
-export function toPrecioTotal(items: PedidoItemFormValue[]): number {
-  return items.reduce((total, item) => {
-    const precio = Number(item.precio.trim())
-    const cantidad = Number(item.cantidad.trim())
+/** Subtotal de una línea: precio unitario × cantidad; 0 si aún no es válida. */
+export function toSubtotalLinea(precio: string, cantidad: string): number {
+  const valor = Number(precio.trim())
+  const unidades = Number(cantidad.trim())
 
-    if (!Number.isFinite(precio) || !Number.isFinite(cantidad) || cantidad < 1) return total
+  if (!Number.isFinite(valor) || !Number.isFinite(unidades) || unidades < 1) return 0
 
-    return total + precio * cantidad
-  }, 0)
+  return valor * unidades
+}
+
+/** Total de líneas (pedido o cotización): suma de precio unitario × cantidad. */
+export function toPrecioTotal(items: readonly { precio: string; cantidad: string }[]): number {
+  return items.reduce((total, item) => total + toSubtotalLinea(item.precio, item.cantidad), 0)
 }
 
 export function toMedidasRecord(medidas: MedidaFormValue[]): Record<string, string> {

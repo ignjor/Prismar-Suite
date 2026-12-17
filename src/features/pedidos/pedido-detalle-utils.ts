@@ -17,10 +17,14 @@ export function esUuidValido(valor: string | undefined): valor is string {
 }
 
 /**
- * Enlace de WhatsApp con el teléfono real del pedido (E.164) y el mensaje
- * predeterminado sin agregados. Devuelve null si el teléfono no es válido.
+ * Enlace de WhatsApp con el teléfono real (E.164) y el mensaje indicado; sin
+ * mensaje usa el predeterminado del detalle del pedido. Devuelve null si el
+ * teléfono no es válido.
  */
-export function buildWhatsAppUrl(telefono: string | null | undefined): string | null {
+export function buildWhatsAppUrl(
+  telefono: string | null | undefined,
+  mensaje: string = WHATSAPP_MENSAJE,
+): string | null {
   if (!telefono) return null
 
   const numero = toE164(telefono)
@@ -31,7 +35,7 @@ export function buildWhatsAppUrl(telefono: string | null | undefined): string | 
 
   if (!digitos) return null
 
-  return `https://wa.me/${digitos}?text=${encodeURIComponent(WHATSAPP_MENSAJE)}`
+  return `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje)}`
 }
 
 /** Normalización para la búsqueda local de productos del pedido. */

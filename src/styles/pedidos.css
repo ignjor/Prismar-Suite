@@ -556,6 +556,27 @@
     font-size: var(--fs-xs);
 }
 
+/* Cotización: subtotal por línea y nota del envío -------------------------- */
+.pedido-item__subtotal {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+}
+
+.pedido-item__subtotal-value {
+    color: var(--ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.pedido-cotizacion__nota {
+    flex: 1 1 220px;
+    max-width: 52ch;
+}
+
 .pedido-resumen {
     display: flex;
     align-items: flex-start;

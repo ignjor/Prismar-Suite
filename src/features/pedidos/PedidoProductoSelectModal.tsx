@@ -58,6 +58,8 @@ type PedidoProductoSelectModalProps = {
   onRetry: () => void
   onSelect: (item: VarianteSeleccionable) => void
   onClose: () => void
+  title?: string
+  emptyMessage?: string
 }
 
 /**
@@ -72,6 +74,8 @@ export function PedidoProductoSelectModal({
   onRetry,
   onSelect,
   onClose,
+  title = 'Agregar producto al pedido',
+  emptyMessage = 'No hay productos activos con tallas. Crea un producto y sus variantes antes de agregarlo a un pedido.',
 }: PedidoProductoSelectModalProps) {
   const baseId = useId()
   const [searchTerm, setSearchTerm] = useState('')
@@ -122,12 +126,7 @@ export function PedidoProductoSelectModal({
     }
 
     if (items.length === 0) {
-      return (
-        <p className="selector__empty">
-          No hay productos activos con tallas. Crea un producto y sus variantes antes de
-          agregarlo a un pedido.
-        </p>
-      )
+      return <p className="selector__empty">{emptyMessage}</p>
     }
 
     if (gruposVisibles.length === 0) {
@@ -201,7 +200,7 @@ export function PedidoProductoSelectModal({
 
   return (
     <Modal
-      title="Agregar producto al pedido"
+      title={title}
       onClose={onClose}
       footer={
         <button type="button" className="btn btn--secondary" onClick={onClose}>

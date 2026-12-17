@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 
@@ -20,6 +28,13 @@ type RowActionsMenuProps = {
   label: string
   items: RowMenuItem[]
   disabled?: boolean
+  /**
+   * Contenido del disparador cuando no es el botón de tres puntos, por ejemplo
+   * un botón con texto e icono. Abre el mismo menú flotante.
+   */
+  trigger?: ReactNode
+  /** Clases del disparador propio; solo se aplican cuando existe `trigger`. */
+  triggerClassName?: string
 }
 
 /**
@@ -27,7 +42,13 @@ type RowActionsMenuProps = {
  * menú de Tallas: foco atrapado por teclado, Escape y reposicionamiento en el
  * viewport.
  */
-export function RowActionsMenu({ label, items, disabled = false }: RowActionsMenuProps) {
+export function RowActionsMenu({
+  label,
+  items,
+  disabled = false,
+  trigger,
+  triggerClassName = 'btn',
+}: RowActionsMenuProps) {
   const [position, setPosition] = useState<MenuPosition | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -160,14 +181,14 @@ export function RowActionsMenu({ label, items, disabled = false }: RowActionsMen
       <button
         ref={buttonRef}
         type="button"
-        className="row-actions"
+        className={trigger ? triggerClassName : 'row-actions'}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={label}
         disabled={disabled}
       >
-        <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+        {trigger ?? <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />}
       </button>
 
       {isOpen &&

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { MessageCircle, Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
+import { RowActionsMenu, type RowMenuItem } from '../../components/RowActionsMenu'
 import { useAuth } from '../auth/auth-context'
 import { canManageBusinessData } from '../auth/roles'
+import { PedidoCotizacionModal } from './PedidoCotizacionModal'
 import { PedidoDeleteModal } from './PedidoDeleteModal'
 import { PedidoEstadoModal } from './PedidoEstadoModal'
 import { PedidoFormModal } from './PedidoFormModal'
@@ -65,6 +67,7 @@ export function PedidosPage() {
   const [page, setPage] = useState(1)
 
   const [formTarget, setFormTarget] = useState<{ pedidoId: string | null } | null>(null)
+  const [cotizacionOpen, setCotizacionOpen] = useState(false)
   const [estadoTarget, setEstadoTarget] = useState<PedidoListado | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<PedidoListado | null>(null)
   const [printTarget, setPrintTarget] = useState<PedidoListado | null>(null)
@@ -162,6 +165,22 @@ export function PedidosPage() {
 
   const categoriaActual = CATEGORIAS.find((item) => item.value === categoria)
   const tieneFiltros = Boolean(debouncedSearch) || categoria !== 'activos'
+
+  const accionesNuevo = useMemo<RowMenuItem[]>(
+    () => [
+      {
+        label: 'Nuevo pedido',
+        icon: Plus,
+        onSelect: () => setFormTarget({ pedidoId: null }),
+      },
+      {
+        label: 'Enviar cotización',
+        icon: MessageCircle,
+        onSelect: () => setCotizacionOpen(true),
+      },
+    ],
+    [],
+  )
 
   const renderPanelContent = () => {
     if (pedidosQuery.isPending) {
@@ -264,14 +283,17 @@ export function PedidosPage() {
 
         {canManage && (
           <div className="empty-state__actions">
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => setFormTarget({ pedidoId: null })}
-            >
-              <Plus size={15} aria-hidden="true" />
-              Nuevo pedido
-            </button>
+            <RowActionsMenu
+              label="Nuevo pedido"
+              items={accionesNuevo}
+              triggerClassName="btn btn--primary btn--sm"
+              trigger={
+                <>
+                  <Plus size={15} aria-hidden="true" />
+                  Nuevo pedido
+                </>
+              }
+            />
           </div>
         )}
       </div>
@@ -289,14 +311,17 @@ export function PedidosPage() {
         </div>
 
         {canManage && (
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => setFormTarget({ pedidoId: null })}
-          >
-            <Plus size={16} strokeWidth={2} aria-hidden="true" />
-            Nuevo pedido
-          </button>
+          <RowActionsMenu
+            label="Nuevo pedido"
+            items={accionesNuevo}
+            triggerClassName="btn btn--primary"
+            trigger={
+              <>
+                <Plus size={16} strokeWidth={2} aria-hidden="true" />
+                Nuevo pedido
+              </>
+            }
+          />
         )}
       </header>
 
@@ -358,6 +383,8 @@ export function PedidosPage() {
           onSave={(input) => void handleSave(input)}
         />
       )}
+
+      {cotizacionOpen && <PedidoCotizacionModal onClose={() => setCotizacionOpen(false)} />}
 
       {estadoTarget && (
         <PedidoEstadoModal

@@ -7,12 +7,7 @@ import { formatCLP } from '../../lib/currency'
 import { createZodResolver } from '../../lib/zod-resolver'
 import { useAuth } from '../auth/auth-context'
 import { useCuentasBancariasQuery } from '../cuentas-bancarias/use-cuentas-bancarias'
-import { useEmpresasQuery } from '../empresas/use-empresas'
-import { useProductosQuery } from '../productos/use-productos'
-import type { ProductoVariante } from '../productos/productos-api'
 import { ProductoSelectModal } from '../productos/ProductoSelectModal'
-import { useTallasQuery } from '../tallas/use-tallas'
-import { useTiposPrendaQuery } from '../tipos-prenda/use-tipos-prenda'
 import { PagoDeleteModal, type PagoEliminar } from './PagoDeleteModal'
 import { PagoFormModal } from './PagoFormModal'
 import { PagosPanel, type PagoPanelItem } from './PagosPanel'
@@ -29,15 +24,16 @@ import {
   type PedidoFormValues,
 } from './pedido-schema'
 import {
+  aplicarFormatoTelefono,
   formatNumeroPedido,
   formatPhoneForDisplay,
-  formatPhoneInput,
   getSantiagoToday,
   normalizeNombreCliente,
   toE164,
 } from './pedido-utils'
 import type { PedidoDetalle, PedidoInput, PedidoItem, PedidoPago } from './pedidos-api'
 import { usePagosPedidoQuery, usePedidoDetalleQuery } from './use-pedidos'
+import { usePedidoCatalogo } from './use-pedido-catalogo'
 
 type PedidoFormModalProps = {
   /** `null` crea un pedido; un id abre el modo edición. */
@@ -163,10 +159,16 @@ function PedidoFormContent({
   const userId = session?.user.id
   const [selector, setSelector] = useState<SelectorAbierto>(null)
 
-  const productosQuery = useProductosQuery(userId)
-  const tallasQuery = useTallasQuery(userId)
-  const tiposPrendaQuery = useTiposPrendaQuery(userId)
-  const empresasQuery = useEmpresasQuery(userId)
+  const {
+    catalogo,
+    empresas,
+    isLoading: catalogoLoading,
+    errorMessage: catalogoError,
+    empresasPending,
+    empresasErrorMessage,
+    retry: retryCatalogo,
+    retryEmpresas,
+  } = usePedidoCatalogo(userId)
   const cuentasBancariasQuery = useCuentasBancariasQuery(userId)
 
   const readOnly = detalle?.entregado === true
@@ -251,8 +253,7 @@ function PedidoFormContent({
 
     return false
   }, [watchedItems])
-  const empresaSeleccionada =
-    (empresasQuery.data ?? []).find((empresa) => empresa.id === empresaId) ?? null
+  const empresaSeleccionada = empresas.find((empresa) => empresa.id === empresaId) ?? null
 
   const cuentasBancarias = useMemo(
     () => cuentasBancariasQuery.data ?? [],
@@ -290,135 +291,16 @@ function PedidoFormContent({
   const itemsError = (errors.items as FieldError | undefined)?.message
   const invalidItemIndexes = itemsError ? findItemErrorIndexes(itemsValues) : new Set<number>()
 
-  const tallaPorId = useMemo(
-    () => new Map((tallasQuery.data ?? []).map((talla) => [talla.id, talla])),
-    [tallasQuery.data],
-  )
-  const tipoPorId = useMemo(
-    () => new Map((tiposPrendaQuery.data ?? []).map((tipo) => [tipo.id, tipo])),
-    [tiposPrendaQuery.data],
-  )
-  const empresaPorId = useMemo(
-    () => new Map((empresasQuery.data ?? []).map((empresa) => [empresa.id, empresa])),
-    [empresasQuery.data],
-  )
+  const catalogLoading = catalogoLoading || cuentasBancariasQuery.isPending
 
-  const variantesPorProducto = useMemo(() => {
-    const mapa = new Map<string, ProductoVariante[]>()
-
-    for (const variante of productosQuery.data?.variantes ?? []) {
-      const actuales = mapa.get(variante.productoId)
-
-      if (actuales) actuales.push(variante)
-      else mapa.set(variante.productoId, [variante])
-    }
-
-    return mapa
-  }, [productosQuery.data])
-
-  // Mismo criterio que /productos: grupos según el orden del catálogo de Empresas
-  // (ya ordenado por "order") y, dentro de cada empresa, la posición del listado
-  // de productos (updated_at DESC, created_at DESC, id DESC). Sin empresa al final.
-  const ordenProducto = useMemo(() => {
-    const posicionEmpresa = new Map<string, number>(
-      (empresasQuery.data ?? []).map((empresa, index) => [empresa.id, index]),
-    )
-    const posiciones = new Map<string, { empresa: number; producto: number }>()
-
-    for (const [index, producto] of (productosQuery.data?.productos ?? []).entries()) {
-      const posicion = producto.empresaId
-        ? posicionEmpresa.get(producto.empresaId)
-        : undefined
-
-      posiciones.set(producto.id, {
-        empresa: posicion ?? Number.MAX_SAFE_INTEGER,
-        producto: index,
-      })
-    }
-
-    return posiciones
-  }, [empresasQuery.data, productosQuery.data])
-
-  const catalogo = useMemo<VarianteSeleccionable[]>(() => {
-    const items: VarianteSeleccionable[] = []
-    const ordenTalla = (nombre: string) =>
-      tallasQuery.data?.find((talla) => talla.nombre === nombre)?.order ?? Number.MAX_SAFE_INTEGER
-
-    for (const producto of productosQuery.data?.productos ?? []) {
-      if (!producto.activo) continue
-
-      const tipo = producto.tipoPrendaId ? tipoPorId.get(producto.tipoPrendaId) ?? null : null
-      const empresa = producto.empresaId ? empresaPorId.get(producto.empresaId) ?? null : null
-
-      for (const variante of variantesPorProducto.get(producto.id) ?? []) {
-        const talla = tallaPorId.get(variante.tallaId)
-
-        if (!talla) continue
-
-        items.push({
-          productoId: producto.id,
-          varianteId: variante.id,
-          nombre: producto.nombre,
-          tipoPrenda: tipo?.nombre ?? null,
-          empresa: empresa?.nombre ?? null,
-          talla: talla.nombre,
-          precio: variante.precio,
-          medidasTemplate: tipo?.medidas ?? [],
-        })
-      }
-    }
-
-    return items.sort((a, b) => {
-      const ordenA = ordenProducto.get(a.productoId)
-      const ordenB = ordenProducto.get(b.productoId)
-      const empresaA = ordenA?.empresa ?? Number.MAX_SAFE_INTEGER
-      const empresaB = ordenB?.empresa ?? Number.MAX_SAFE_INTEGER
-
-      return (
-        empresaA - empresaB ||
-        (ordenA?.producto ?? Number.MAX_SAFE_INTEGER) -
-          (ordenB?.producto ?? Number.MAX_SAFE_INTEGER) ||
-        ordenTalla(a.talla) - ordenTalla(b.talla) ||
-        a.talla.localeCompare(b.talla, 'es')
-      )
-    })
-  }, [
-    productosQuery.data,
-    variantesPorProducto,
-    tipoPorId,
-    empresaPorId,
-    tallaPorId,
-    tallasQuery.data,
-    ordenProducto,
-  ])
-
-  const catalogLoading =
-    productosQuery.isPending ||
-    tallasQuery.isPending ||
-    tiposPrendaQuery.isPending ||
-    empresasQuery.isPending ||
-    cuentasBancariasQuery.isPending
-
-  const catalogError = empresasQuery.isError
-    ? mensaje(empresasQuery.error, 'No se pudieron cargar las empresas.')
-    : productosQuery.isError
-      ? mensaje(productosQuery.error, 'No se pudieron cargar los productos.')
-      : tallasQuery.isError
-        ? mensaje(tallasQuery.error, 'No se pudieron cargar las tallas.')
-        : tiposPrendaQuery.isError
-          ? mensaje(tiposPrendaQuery.error, 'No se pudieron cargar los tipos de prenda.')
-          : cuentasBancariasQuery.isError
-            ? mensaje(
-                cuentasBancariasQuery.error,
-                'No se pudieron cargar las cuentas bancarias.',
-              )
-            : null
+  const catalogError =
+    catalogoError ??
+    (cuentasBancariasQuery.isError
+      ? mensaje(cuentasBancariasQuery.error, 'No se pudieron cargar las cuentas bancarias.')
+      : null)
 
   const retryCatalogs = () => {
-    void empresasQuery.refetch()
-    void productosQuery.refetch()
-    void tallasQuery.refetch()
-    void tiposPrendaQuery.refetch()
+    retryCatalogo()
     void cuentasBancariasQuery.refetch()
   }
 
@@ -455,19 +337,7 @@ function PedidoFormContent({
   }
 
   const handleTelefonoChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.target
-    const antes = input.value
-    const formato = formatPhoneInput(antes)
-
-    if (antes !== formato) {
-      const caret = input.selectionStart ?? antes.length
-      const delta = formato.length - antes.length
-      input.value = formato
-      const posicion = Math.min(Math.max(caret + delta, 0), formato.length)
-      input.setSelectionRange(posicion, posicion)
-    }
-
-    setValue('telefonoCliente', formato, { shouldDirty: true })
+    setValue('telefonoCliente', aplicarFormatoTelefono(event.target), { shouldDirty: true })
   }
 
   const handleAgregarProducto = (item: VarianteSeleccionable) => {
@@ -861,18 +731,14 @@ function PedidoFormContent({
           searchPlaceholder="Buscar empresa"
           emptyMessage="Todavía no hay empresas en el catálogo."
           clearLabel="Quitar empresa"
-          items={(empresasQuery.data ?? []).map((empresa) => ({
+          items={empresas.map((empresa) => ({
             id: empresa.id,
             nombre: empresa.nombre,
           }))}
           selectedId={empresaId || null}
-          isLoading={empresasQuery.isPending}
-          errorMessage={
-            empresasQuery.isError
-              ? mensaje(empresasQuery.error, 'No se pudieron cargar las empresas.')
-              : null
-          }
-          onRetry={() => void empresasQuery.refetch()}
+          isLoading={empresasPending}
+          errorMessage={empresasErrorMessage}
+          onRetry={retryEmpresas}
           onSelect={(id) => {
             setValue('empresaId', id ?? '', { shouldDirty: true })
             setSelector(null)

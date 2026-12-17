@@ -135,6 +135,12 @@ La fuente de verdad es `public.users.role`; nunca se usa `user_metadata`. Los ro
 - `activo` permite ocultar un pedido sin borrar datos; `delete_pedido` (solo Admin) solo es posible si el pedido no tiene pagos registrados.
 - El pedido entregado restringe `update_pedido_with_items` (datos generales, líneas y estado de entrega); desactivar/reactivar no modifica productos ni pagos. La administración de pagos usa `update_pedido_pagos`, que no modifica `pedidos` ni `pedido_items` y sigue disponible aunque el pedido esté entregado.
 
+### Cotización por WhatsApp
+
+- En `/pedidos`, el botón **Nuevo pedido** abre el mismo menú flotante de los tres puntos con dos opciones: **Nuevo pedido** (abre el modal de alta existente sin cambios en su flujo) y **Enviar cotización**.
+- El modal **Enviar cotización** (Admin y Manager) pide **Teléfono** (obligatorio) y **Empresa o colegio** (opcional, catálogo de Empresas) y permite agregar productos activos con su talla, precio unitario y cantidad usando el mismo catálogo, selector y validaciones que el alta de pedidos; muestra el subtotal de cada línea y el total. No incluye nombre de cliente, fecha de entrega, pagos, estado de entrega ni medidas personalizadas.
+- Al pulsar **Enviar** valida el teléfono (E.164) y las líneas, arma un mensaje con empresa o colegio (si existe), productos, talla, cantidad, precio unitario, subtotal por línea y total, y abre `https://wa.me/<número>?text=<mensaje>` codificado en una pestaña nueva. La cotización no crea pedidos, no registra pagos ni persiste datos; no requiere cambios de base de datos.
+
 ## 7. Cálculo de totales del pedido
 
 - **Total oficial del pedido:** `SUM(pedido_items.precio * pedido_items.cantidad)`. Se calcula en SQL (listado y RPC) y en el formulario con la misma fórmula (`toPrecioTotal`). No existe una columna total duplicada.
@@ -249,6 +255,7 @@ Implementado:
 - Gestionar usuarios mediante Edge Function.
 - Productos con variantes por talla.
 - Pedidos con copias históricas, estados, filtros (incluido «Todos»), búsqueda, paginación, impresión térmica MPT-II y pagos.
+- Cotización independiente desde `/pedidos` con envío por WhatsApp (sin persistencia ni cambios de base de datos).
 - Vista de detalle del pedido «Ver pedido» (`/pedido/:id`), con entrega global independiente, estado por producto, pagos administrables mediante `update_pedido_pagos`, notas del taller persistentes en `public.notas` (máximo 10) y eliminación.
 - Cuentas Bancarias con EFECTIVO protegido.
 - Dashboard financiero mensual (`/dashboard`) para Admin y Manager.

@@ -123,6 +123,25 @@ export function formatPhoneInput(value: string): string {
   return formatter.input(trimmed)
 }
 
+/**
+ * Formatea el teléfono mientras se escribe y recoloca el caret al final del
+ * texto introducido. Devuelve el valor formateado que queda en el input.
+ */
+export function aplicarFormatoTelefono(input: HTMLInputElement): string {
+  const antes = input.value
+  const formato = formatPhoneInput(antes)
+
+  if (antes !== formato) {
+    const caret = input.selectionStart ?? antes.length
+    const delta = formato.length - antes.length
+    input.value = formato
+    const posicion = Math.min(Math.max(caret + delta, 0), formato.length)
+    input.setSelectionRange(posicion, posicion)
+  }
+
+  return formato
+}
+
 /** Devuelve el E.164 si el número es realmente válido; si no, null. */
 export function toE164(value: string): string | null {
   const trimmed = value.trim()
