@@ -56,6 +56,10 @@ create index pagos_pedido_id_idx
 create index pagos_cuenta_bancaria_id_idx
   on public.pagos (cuenta_bancaria_id);
 
+-- Dashboard: pagos por rango de fecha_pago (actividad mensual, variación y por cuenta).
+create index pagos_fecha_pago_idx
+  on public.pagos (fecha_pago);
+
 -- Triggers de fechas y protección de la identidad del pago ------------------------
 
 create function public.set_pagos_timestamps()

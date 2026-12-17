@@ -1,4 +1,4 @@
-import { addMonths, endOfMonth, format, parseISO } from 'date-fns'
+import { addMonths, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 
 import { getSantiagoToday, ZONA_SANTIAGO } from '../pedidos/pedido-utils'
@@ -6,9 +6,9 @@ import { getSantiagoToday, ZONA_SANTIAGO } from '../pedidos/pedido-utils'
 /** Mes calendario en formato YYYY-MM. */
 export type MesDashboard = string
 
-const DIA_MS = 24 * 60 * 60 * 1000
 const MES_CALENDARIO = /^\d{4}-\d{2}$/
 const MESES_SELECTOR_MINIMOS = 12
+const MESES_ACTIVIDAD = 5
 
 const santiagoMonthFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: ZONA_SANTIAGO,
@@ -52,30 +52,16 @@ export function sumarMeses(mes: MesDashboard, cantidad: number): MesDashboard {
   return format(addMonths(parseMes(mes), cantidad), 'yyyy-MM')
 }
 
-/** Seis meses consecutivos en orden ascendente; el último es el seleccionado. */
-export function rangoSeisMeses(mesSeleccionado: MesDashboard): MesDashboard[] {
-  return Array.from({ length: 6 }, (_, index) => sumarMeses(mesSeleccionado, index - 5))
+/** Cinco meses consecutivos en orden ascendente; el último es el seleccionado. */
+export function rangoCincoMeses(mesSeleccionado: MesDashboard): MesDashboard[] {
+  return Array.from({ length: MESES_ACTIVIDAD }, (_, index) =>
+    sumarMeses(mesSeleccionado, index - (MESES_ACTIVIDAD - 1)),
+  )
 }
 
-/** Primer y último día calendario de un mes (YYYY-MM-DD). */
-export function rangoDiasMes(mes: MesDashboard): { inicio: string; fin: string } {
-  const primerDia = parseMes(mes)
-
-  return {
-    inicio: format(primerDia, 'yyyy-MM-dd'),
-    fin: format(endOfMonth(primerDia), 'yyyy-MM-dd'),
-  }
-}
-
-/**
- * Límite superior UTC holgado para consultar pedidos creados hasta el mes
- * indicado, sin perder registros por el desfase horario de Santiago. El
- * agrupamiento definitivo se hace por mes calendario de Santiago en el cliente.
- */
-export function finUtcMes(mes: MesDashboard): string {
-  const { fin } = rangoDiasMes(mes)
-
-  return new Date(Date.parse(`${fin}T00:00:00.000Z`) + 2 * DIA_MS).toISOString()
+/** Diferencia neta del mes: pagos recibidos menos gastos. */
+export function calcularDiferenciaNeta(pagosRecibidos: number, gastos: number): number {
+  return pagosRecibidos - gastos
 }
 
 /**

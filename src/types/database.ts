@@ -452,6 +452,45 @@ export type Database = {
           },
         ]
       }
+
+      gastos: {
+        Row: {
+          id: string
+          cuenta_bancaria_id: string | null
+          monto: number
+          fecha_cargo: string
+          motivo: string
+          created_at: string
+          updated_at: string
+        }
+
+        Insert: {
+          id?: string
+          cuenta_bancaria_id?: string | null
+          monto: number
+          fecha_cargo?: string
+          motivo: string
+          created_at?: string
+          updated_at?: string
+        }
+
+        Update: {
+          cuenta_bancaria_id?: string | null
+          monto?: number
+          fecha_cargo?: string
+          motivo?: string
+        }
+
+        Relationships: [
+          {
+            foreignKeyName: 'gastos_cuenta_bancaria_id_fkey'
+            columns: ['cuenta_bancaria_id']
+            isOneToOne: false
+            referencedRelation: 'cuentas_bancarias'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
 
     Views: {
@@ -632,6 +671,47 @@ export type Database = {
           atrasados: number
           entregados: number
           inactivos: number
+        }[]
+      }
+      dashboard_resumen: {
+        Args: {
+          p_mes: string
+        }
+        Returns: Json
+      }
+      dashboard_ultimos_pedidos: {
+        Args: {
+          p_mes: string
+          p_filtro: string
+          p_cursor_created_at?: string | null
+          p_cursor_id?: string | null
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          numero_pedido: number
+          total: number
+          saldo_pendiente: number
+          created_at: string
+          hay_mas: boolean
+        }[]
+      }
+      dashboard_gastos_mes: {
+        Args: {
+          p_mes: string
+          p_cursor_fecha?: string | null
+          p_cursor_created_at?: string | null
+          p_cursor_id?: string | null
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          motivo: string
+          monto: number
+          fecha_cargo: string
+          cuenta_bancaria_id: string | null
+          created_at: string
+          hay_mas: boolean
         }[]
       }
     }

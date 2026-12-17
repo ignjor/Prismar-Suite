@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { dashboardKeys } from '../dashboard/use-dashboard'
 import {
   createCuentaBancaria,
   deleteCuentaBancaria,
@@ -46,8 +47,12 @@ function useCuentasBancariasMutation<TVariables>(
 
   return useMutation({
     mutationFn,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: cuentasBancariasKeys.all(userId) }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cuentasBancariasKeys.all(userId) }),
+        queryClient.invalidateQueries({ queryKey: dashboardKeys.resumenRoot(userId) }),
+      ])
+    },
   })
 }
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 
 import { useAuth } from '../auth/auth-context'
 import { DashboardActividadChart } from './DashboardActividadChart'
+import { DashboardGastosMes } from './DashboardGastosMes'
 import { DashboardPanelFinanciero } from './DashboardPanelFinanciero'
 import { DashboardResumenCards } from './DashboardResumenCards'
 import { DashboardUltimosPedidos } from './DashboardUltimosPedidos'
@@ -12,7 +13,7 @@ import {
   listarMesesSelector,
   type MesDashboard,
 } from './dashboard-utils'
-import { useDashboardDatosQuery, useDashboardMesesQuery } from './use-dashboard'
+import { useDashboardMesesQuery, useDashboardResumenQuery } from './use-dashboard'
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
@@ -64,6 +65,15 @@ function DashboardSkeleton() {
           <span className="skeleton dashboard-skeleton__fila-ancha" key={row} />
         ))}
       </div>
+
+      <div className="card dashboard-pedidos" aria-hidden="true">
+        <div className="dashboard-pedidos__head">
+          <span className="skeleton dashboard-skeleton__titulo" />
+        </div>
+        {[0, 1, 2].map((row) => (
+          <span className="skeleton dashboard-skeleton__fila-ancha" key={row} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -76,7 +86,7 @@ export function DashboardPage() {
   const [mes, setMes] = useState<MesDashboard>(mesActual)
 
   const mesesQuery = useDashboardMesesQuery(userId)
-  const datosQuery = useDashboardDatosQuery(userId, mes)
+  const datosQuery = useDashboardResumenQuery(userId, mes)
 
   const mesesDisponibles = useMemo(
     () => listarMesesSelector(mesesQuery.data ?? null, mesActual, mes),
@@ -133,7 +143,7 @@ export function DashboardPage() {
         </section>
       ) : datos ? (
         <>
-          <DashboardResumenCards meses={datos.meses} mesSeleccionado={mes} />
+          <DashboardResumenCards indicadores={datos.indicadores} mesSeleccionado={mes} />
 
           <div className="dashboard-central">
             <DashboardActividadChart
@@ -144,15 +154,18 @@ export function DashboardPage() {
             <DashboardPanelFinanciero
               cuentasPorCobrar={datos.cuentasPorCobrar}
               pagosPorCuenta={datos.pagosPorCuenta}
-              mesSeleccionado={mes}
             />
           </div>
 
           <DashboardUltimosPedidos
             key={mes}
-            pedidos={datos.pedidosDelMes}
+            userId={userId}
+            mesSeleccionado={mes}
+            pedidosEnMes={datos.indicadores.pedidosCreados}
             onVerPedido={(pedidoId) => navigate(`/pedido/${pedidoId}`)}
           />
+
+          <DashboardGastosMes key={mes} userId={userId} mesSeleccionado={mes} />
         </>
       ) : null}
     </>

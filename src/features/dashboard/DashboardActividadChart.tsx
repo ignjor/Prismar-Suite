@@ -3,7 +3,12 @@ import { createPortal } from 'react-dom'
 
 import { formatCLP } from '../../lib/currency'
 import type { ResumenMesDashboard } from './dashboard-api'
-import { etiquetaMes, etiquetaMesCorta, type MesDashboard } from './dashboard-utils'
+import {
+  calcularDiferenciaNeta,
+  etiquetaMes,
+  etiquetaMesCorta,
+  type MesDashboard,
+} from './dashboard-utils'
 
 const TOOLTIP_GAP = 8
 const VIEWPORT_MARGIN = 8
@@ -21,8 +26,9 @@ type DashboardActividadChartProps = {
 }
 
 /**
- * Actividad de los últimos seis meses (pedidos creados por mes). El tooltip
- * reutiliza la superficie `.menu` y se abre en portal para no quedar recortado.
+ * Actividad de los últimos cinco meses: columnas apiladas con gastos en la
+ * base y pagos recibidos encima. El tooltip reutiliza la superficie `.menu` y
+ * se abre en portal para no quedar recortado.
  */
 export function DashboardActividadChart({
   meses,
@@ -96,7 +102,15 @@ export function DashboardActividadChart({
     setPosicion({ mes: activeKey, top: Math.max(VIEWPORT_MARGIN, top), left })
   }, [activeKey, mesActivo])
 
-  const maxPedidos = Math.max(1, ...meses.map((mes) => mes.pedidos))
+  const maxTotal = Math.max(
+    1,
+    ...meses.map((mes) => mes.pagosRecibidos + mes.gastos),
+  )
+  const diferenciaActiva = mesActivo
+    ? calcularDiferenciaNeta(mesActivo.pagosRecibidos, mesActivo.gastos)
+    : 0
+  const tonoDiferencia =
+    diferenciaActiva > 0 ? 'positivo' : diferenciaActiva < 0 ? 'negativo' : 'neutral'
 
   return (
     <section className="card dashboard-chart" aria-labelledby="dashboard-actividad-titulo">
@@ -105,21 +119,19 @@ export function DashboardActividadChart({
           Actividad mensual
         </h2>
         <p className="dashboard-chart__subtitle">
-          Pedidos registrados durante los últimos seis meses.
+          Pagos recibidos y gastos durante los últimos cinco meses.
         </p>
       </div>
 
       <div className="dashboard-chart__plot" ref={plotRef}>
         {meses.map((mes) => {
-          const altura =
-            mes.pedidos > 0 ? Math.max((mes.pedidos / maxPedidos) * ALTURA_MAXIMA, 2) : 0
+          const total = mes.pagosRecibidos + mes.gastos
+          const altura = total > 0 ? Math.max((total / maxTotal) * ALTURA_MAXIMA, 2) : 0
           const activo = mes.mes === activeKey
           const seleccionado = mes.mes === mesSeleccionado
           const descripcion = `${etiquetaMes(mes.mes)}: ${mes.pedidos} ${
             mes.pedidos === 1 ? 'pedido' : 'pedidos'
-          }, pagos recibidos ${formatCLP(mes.pagosRecibidos)}, valor de pedidos ${formatCLP(
-            mes.valorPedidos,
-          )}.`
+          }, pagos recibidos ${formatCLP(mes.pagosRecibidos)}, gastos ${formatCLP(mes.gastos)}.`
           const clases = [
             'dashboard-chart__columna',
             seleccionado ? 'dashboard-chart__columna--seleccionada' : '',
@@ -147,12 +159,22 @@ export function DashboardActividadChart({
             >
               <span className="dashboard-chart__barra" aria-hidden="true">
                 <span
-                  className="dashboard-chart__cantidad"
-                  style={{ bottom: `calc(${altura}% + 4px)` }}
+                  className="dashboard-chart__apilado"
+                  style={altura > 0 ? { height: `${altura}%` } : undefined}
                 >
-                  {mes.pedidos}
+                  {mes.pagosRecibidos > 0 && (
+                    <span
+                      className="dashboard-chart__segmento dashboard-chart__segmento--pagos"
+                      style={{ flexGrow: mes.pagosRecibidos }}
+                    />
+                  )}
+                  {mes.gastos > 0 && (
+                    <span
+                      className="dashboard-chart__segmento dashboard-chart__segmento--gastos"
+                      style={{ flexGrow: mes.gastos }}
+                    />
+                  )}
                 </span>
-                <span className="dashboard-chart__relleno" style={{ height: `${altura}%` }} />
               </span>
               <span className="dashboard-chart__mes">{etiquetaMesCorta(mes.mes)}</span>
             </button>
@@ -174,6 +196,7 @@ export function DashboardActividadChart({
             }}
           >
             <p className="dashboard-tooltip__mes">{etiquetaMes(mesActivo.mes).toUpperCase()}</p>
+
             <dl className="dashboard-tooltip__lista">
               <div className="dashboard-tooltip__fila">
                 <dt>Pedidos</dt>
@@ -184,8 +207,19 @@ export function DashboardActividadChart({
                 <dd>{formatCLP(mesActivo.pagosRecibidos)}</dd>
               </div>
               <div className="dashboard-tooltip__fila">
-                <dt>Valor de pedidos</dt>
-                <dd>{formatCLP(mesActivo.valorPedidos)}</dd>
+                <dt>Total de Gastos</dt>
+                <dd className="dashboard-tooltip__valor-gastos">{formatCLP(mesActivo.gastos)}</dd>
+              </div>
+            </dl>
+
+            <div className="dashboard-tooltip__divisor" role="separator" />
+
+            <dl className="dashboard-tooltip__lista dashboard-tooltip__lista--neto">
+              <div className="dashboard-tooltip__fila">
+                <dt>Pagos recibidos − Gastos</dt>
+                <dd className={`dashboard-tooltip__neto dashboard-tooltip__neto--${tonoDiferencia}`}>
+                  {formatCLP(diferenciaActiva)}
+                </dd>
               </div>
             </dl>
           </div>,
@@ -194,3 +228,4 @@ export function DashboardActividadChart({
     </section>
   )
 }
+

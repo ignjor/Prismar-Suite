@@ -1,22 +1,20 @@
 import { formatCLP } from '../../lib/currency'
 import type { CuentaPagoDashboard, CuentaPorCobrarDashboard } from './dashboard-api'
-import { type MesDashboard } from './dashboard-utils'
 
 type DashboardPanelFinancieroProps = {
   cuentasPorCobrar: CuentaPorCobrarDashboard
   pagosPorCuenta: CuentaPagoDashboard[]
-  mesSeleccionado: MesDashboard
 }
 
 /**
- * Panel lateral: cuentas por cobrar de los pedidos creados hasta el mes
- * seleccionado y pagos del mes agrupados por cuenta bancaria.
+ * Panel lateral: cuentas por cobrar del mes seleccionado (con la deuda de meses
+ * anteriores informada por separado) y pagos del mes agrupados por cuenta.
  */
 export function DashboardPanelFinanciero({
   cuentasPorCobrar,
   pagosPorCuenta,
 }: DashboardPanelFinancieroProps) {
-  const { totalPendiente, saldoMesesAnteriores } = cuentasPorCobrar
+  const { saldoMesSeleccionado, saldoMesesAnteriores } = cuentasPorCobrar
 
   return (
     <aside className="card dashboard-panel" aria-label="Información financiera del mes">
@@ -25,9 +23,9 @@ export function DashboardPanelFinanciero({
           Cuentas por cobrar
         </h2>
 
-        <p className="dashboard-panel__monto">{formatCLP(totalPendiente)}</p>
+        <p className="dashboard-panel__monto">{formatCLP(saldoMesSeleccionado)}</p>
         <p className="dashboard-panel__meta">
-          {`${formatCLP(saldoMesesAnteriores)} del saldo pendiente corresponde a pedidos de meses anteriores.`}
+          {`${formatCLP(saldoMesesAnteriores)} pendiente corresponde a pedidos de meses anteriores.`}
         </p>
       </section>
 

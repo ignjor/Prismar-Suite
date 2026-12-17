@@ -129,7 +129,7 @@
 
 .dashboard-chart__plot {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--sp-2);
     align-items: stretch;
     height: 220px;
@@ -160,28 +160,32 @@
     min-height: 0;
 }
 
-.dashboard-chart__relleno {
+.dashboard-chart__apilado {
     position: absolute;
     bottom: 0;
     left: 50%;
+    display: flex;
+    flex-direction: column;
     width: min(46px, 68%);
+    overflow: hidden;
     border-radius: var(--r-pill) var(--r-pill) 0 0;
-    background-color: var(--ink-4);
     transform: translateX(-50%);
+}
+
+.dashboard-chart__segmento {
+    display: block;
+    flex-basis: 0;
+    flex-shrink: 1;
+    min-height: 0;
     transition: background-color 0.14s ease;
 }
 
-.dashboard-chart__cantidad {
-    position: absolute;
-    right: 0;
-    left: 0;
-    color: var(--ink-4);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    transition: color 0.14s ease;
+.dashboard-chart__segmento--pagos {
+    background-color: var(--ink-4);
+}
+
+.dashboard-chart__segmento--gastos {
+    background-color: var(--danger-line);
 }
 
 .dashboard-chart__mes {
@@ -193,16 +197,14 @@
     transition: color 0.14s ease;
 }
 
-.dashboard-chart__columna--seleccionada .dashboard-chart__relleno,
-.dashboard-chart__columna:hover .dashboard-chart__relleno,
-.dashboard-chart__columna--activa .dashboard-chart__relleno {
+.dashboard-chart__columna--seleccionada .dashboard-chart__segmento--pagos,
+.dashboard-chart__columna:hover .dashboard-chart__segmento--pagos,
+.dashboard-chart__columna--activa .dashboard-chart__segmento--pagos {
     background-color: var(--ink);
 }
 
 .dashboard-chart__columna--seleccionada .dashboard-chart__mes,
-.dashboard-chart__columna--seleccionada .dashboard-chart__cantidad,
-.dashboard-chart__columna--activa .dashboard-chart__mes,
-.dashboard-chart__columna--activa .dashboard-chart__cantidad {
+.dashboard-chart__columna--activa .dashboard-chart__mes {
     color: var(--ink-2);
 }
 
@@ -247,6 +249,32 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.dashboard-tooltip__fila dd.dashboard-tooltip__valor-gastos {
+    color: var(--danger);
+}
+
+.dashboard-tooltip__divisor {
+    height: 1px;
+    margin: 8px 0 6px;
+    background-color: var(--line);
+}
+
+.dashboard-tooltip__lista--neto {
+    margin-top: 0;
+}
+
+.dashboard-tooltip__fila dd.dashboard-tooltip__neto--positivo {
+    color: var(--success-ink);
+}
+
+.dashboard-tooltip__fila dd.dashboard-tooltip__neto--negativo {
+    color: var(--danger);
+}
+
+.dashboard-tooltip__fila dd.dashboard-tooltip__neto--neutral {
+    color: var(--ink-4);
 }
 
 /* Panel financiero lateral ----------------------------------------------- */
@@ -465,9 +493,65 @@
 
 .dashboard-pedidos__footer {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
+    gap: var(--sp-2);
     padding: 10px 16px;
     border-top: 1px solid var(--line);
+}
+
+.dashboard-pedidos__feedback {
+    padding: 14px 16px;
+}
+
+.dashboard-pedidos__skeleton {
+    padding-bottom: 2px;
+}
+
+/* Gastos del mes: misma estructura visual que Últimos pedidos ------------ */
+.dashboard-gastos__columns,
+.dashboard-gasto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 132px 120px 28px;
+    align-items: center;
+    gap: var(--sp-3);
+}
+
+.dashboard-gastos__columns {
+    padding: 8px 16px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-4);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.dashboard-gasto {
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--line);
+}
+
+.dashboard-gasto:last-child {
+    border-bottom: none;
+}
+
+.dashboard-gasto:hover {
+    background-color: #fafafa;
+}
+
+.dashboard-gasto__motivo {
+    min-width: 0;
+    color: var(--ink);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-gastos__feedback {
+    padding: 14px 16px;
 }
 
 /* Skeleton --------------------------------------------------------------- */
@@ -568,6 +652,19 @@
     .dashboard-pedidos__footer {
         padding: 10px 12px;
     }
+
+    .dashboard-pedidos__feedback,
+    .dashboard-gastos__feedback {
+        padding: 14px 12px;
+    }
+
+    .dashboard-gastos__columns {
+        padding: 8px 12px;
+    }
+
+    .dashboard-gasto {
+        padding: 9px 12px;
+    }
 }
 
 @media (max-width: 560px) {
@@ -618,6 +715,31 @@
 
     .dashboard-pedido__etiqueta {
         display: inline;
+    }
+
+    .dashboard-gastos__columns {
+        display: none;
+    }
+
+    .dashboard-gasto {
+        grid-template-columns: minmax(0, 1fr) 28px;
+        grid-template-areas:
+            'motivo actions'
+            'total total'
+            'fecha fecha';
+        align-items: start;
+        gap: 2px var(--sp-3);
+        padding: 10px 12px;
+    }
+
+    .dashboard-gasto__motivo {
+        grid-area: motivo;
+    }
+
+    .dashboard-gasto__fecha {
+        grid-area: fecha;
+        justify-content: flex-start;
+        white-space: normal;
     }
 }
 

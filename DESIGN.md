@@ -332,7 +332,7 @@ Las secciones siguientes conservan la documentación original de Prismar Suite (
 | `src/styles/pedidos.css` | Listado, paginación, skeleton, formulario, editor de líneas, resumen |
 | `src/styles/pedidos-pagos.css` | Panel flotante de pagos y resumen de abonos (módulo nuevo) |
 | `src/styles/cuentas-bancarias.css` | Tabla y casilla de estado de Cuentas Bancarias (módulo nuevo) |
-| `src/styles/dashboard.css` | Dashboard financiero: tarjetas, gráfico CSS, tooltip sobre `.menu`, panel financiero, tabla de últimos pedidos, filtros y responsive |
+| `src/styles/dashboard.css` | Dashboard financiero: tarjetas, gráfico CSS apilado de cinco meses, tooltip sobre `.menu`, panel financiero, tablas de últimos pedidos y gastos del mes, filtros y responsive |
 | `src/styles/pedido-impresion.css` | Modal y vista previa del ticket térmico |
 | `src/styles/auth.css`, `users.css`, `site-footer.css` | Login, usuarios y pie institucional |
 | `src/components/Modal.tsx` | Modal compartido con foco atrapado y bloqueo de scroll |
@@ -561,7 +561,7 @@ Este componente es la referencia visual obligatoria para todos los menús contex
 - Cuentas Bancarias: la tabla conserva sus tres columnas de datos; en `<=767px` el padding de celdas baja a 9–10 px y el skeleton oculta la tercera celda. El formulario usa `.form__grid` (dos columnas en escritorio, una en `<=560px`).
 - Pagos: en móvil el panel se limita a `calc(100vw - 16px)`, la lista desplaza internamente y el pie del modal coloca Pagos a la izquierda con ancho natural mientras Cancelar y Guardar se reparten el resto.
 - El resumen de abonos y saldo (`pedido-pagos-resumen`) mantiene alineación derecha en escritorio y pasa a filas `space-between` de ancho completo en `<=767px`, debajo del total oficial.
-- Dashboard: cuatro tarjetas en escritorio, dos en `<=1023px` y una en `<=359px`; gráfico y panel financiero pasan a una columna en `<=1023px`; el pie con el botón de carga del historial se centra; las filas del historial se apilan en `<=560px` y el filtro usa `.select` ocupando el ancho completo en `<=359px`. El saldo pendiente usa un indicador compacto con tokens `warning` (mayor que cero) y `success` (cero); el tooltip del gráfico reutiliza `.menu` y `--shadow-menu`.
+- Dashboard: cuatro tarjetas en escritorio, dos en `<=1023px` y una en `<=359px`; gráfico y panel financiero pasan a una columna en `<=1023px`; el pie de paginación se centra; las filas de Últimos pedidos y Gastos del mes se apilan en `<=560px` y el filtro usa `.select` ocupando el ancho completo en `<=359px`. El saldo pendiente usa un indicador compacto con tokens `warning` (mayor que cero) y `success` (cero); el tooltip del gráfico reutiliza `.menu` y `--shadow-menu`. El gráfico de cinco meses apila gastos en la base (`--danger-line`) y pagos recibidos encima (`--ink-4`, `--ink` en la columna activa); Gastos del mes reutiliza la grilla de Últimos pedidos y trunca el motivo en una línea con elipsis.
 
 ## 15. Reglas de interacción
 
