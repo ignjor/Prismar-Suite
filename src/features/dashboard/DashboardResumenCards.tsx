@@ -22,15 +22,15 @@ function calcularVariacion(valorActual: number, valorAnterior: number): number |
 }
 
 /**
- * Cuatro indicadores del mes seleccionado. Pagos recibidos usa la fecha del
- * pago; pedidos creados y valor de pedidos usan la fecha de creación.
+ * Cuatro indicadores del mes seleccionado. Pagos recibidos y su variación usan
+ * la fecha del pago; pedidos creados y valor de pedidos usan la fecha de creación.
  */
 export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResumenCardsProps) {
   const actual = meses[meses.length - 1]
   const mesAnterior = sumarMeses(mesSeleccionado, -1)
   const anterior = meses.find((mes) => mes.mes === mesAnterior)
-  const valorAnterior = anterior?.valorPedidos ?? 0
-  const variacion = calcularVariacion(actual.valorPedidos, valorAnterior)
+  const pagosAnterior = anterior?.pagosRecibidos ?? 0
+  const variacion = calcularVariacion(actual.pagosRecibidos, pagosAnterior)
 
   const tonoVariacion =
     variacion === null ? 'sin-base' : variacion > 0 ? 'positiva' : variacion < 0 ? 'negativa' : 'neutral'
@@ -90,7 +90,7 @@ export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResum
 
       <article className={`card dashboard-card dashboard-card--${tonoVariacion}`}>
         <div className="dashboard-card__head">
-          <h2 className="dashboard-card__label">Variación del valor de pedidos</h2>
+          <h2 className="dashboard-card__label">Variación del valor de pagos recibidos</h2>
           <IconoVariacion
             size={16}
             strokeWidth={1.75}
@@ -109,7 +109,7 @@ export function DashboardResumenCards({ meses, mesSeleccionado }: DashboardResum
 
         <p className="dashboard-card__meta">
           {variacion === null
-            ? `Valor del mes anterior: ${formatCLP(valorAnterior)}`
+            ? `Pagos del mes anterior: ${formatCLP(pagosAnterior)}`
             : `Frente a ${etiquetaMes(mesAnterior).toLowerCase()}`}
         </p>
       </article>

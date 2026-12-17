@@ -3,10 +3,10 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
 import { fetchCuentasBancarias } from '../cuentas-bancarias/cuentas-bancarias-api'
 import {
+  finUtcMes,
   getMesSantiago,
   rangoDiasMes,
   rangoSeisMeses,
-  ventanaUtcPedidos,
   type MesDashboard,
 } from './dashboard-utils'
 
@@ -19,7 +19,8 @@ export type ResumenMesDashboard = {
 
 export type CuentaPorCobrarDashboard = {
   totalPendiente: number
-  pedidosPendientes: number
+  /** Parte del saldo pendiente de pedidos creados antes del mes seleccionado. */
+  saldoMesesAnteriores: number
 }
 
 export type CuentaPagoDashboard = {
@@ -28,7 +29,7 @@ export type CuentaPagoDashboard = {
   monto: number
 }
 
-export type UltimoPedidoDashboard = {
+export type PedidoMesDashboard = {
   id: string
   numeroPedido: number
   total: number
@@ -41,7 +42,8 @@ export type DashboardDatos = {
   meses: ResumenMesDashboard[]
   cuentasPorCobrar: CuentaPorCobrarDashboard
   pagosPorCuenta: CuentaPagoDashboard[]
-  ultimosPedidos: UltimoPedidoDashboard[]
+  /** Todos los pedidos creados en el mes seleccionado, del más reciente al más antiguo. */
+  pedidosDelMes: PedidoMesDashboard[]
 }
 
 type PedidoCalculo = {
@@ -86,9 +88,11 @@ type PagoPedidoFila = {
 export type DatosDashboardEntrada = {
   mesesRango: MesDashboard[]
   mesSeleccionado: MesDashboard
+  /** Pedidos existentes creados hasta el último día del mes seleccionado. */
   pedidos: PedidoCalculo[]
   pagosRango: PagoRango[]
-  pagosPedidosMes: PagoPedido[]
+  /** Todos los pagos (de cualquier fecha) de los pedidos considerados. */
+  pagosPedidos: PagoPedido[]
   cuentas: { id: string; nombre: string }[]
 }
 
@@ -185,9 +189,17 @@ async function fetchPagosDePedidos(pedidoIds: string[]): Promise<PagoPedido[]> {
  * Calcula los indicadores del Dashboard a partir de los datos ya consultados.
  * Total oficial del pedido = SUM(precio × cantidad) y saldo pendiente por
  * pedido = total oficial − SUM(pagos), igual que el módulo de Pedidos.
+ *
+ * Criterios temporales:
+ *   - Pagos recibidos y su variación: fecha_pago.
+ *   - Pedidos creados y valor de pedidos: created_at del pedido.
+ *   - Cuentas por cobrar: saldo actual de los pedidos creados hasta el último
+ *     día del mes seleccionado, considerando todos sus pagos (de cualquier fecha).
+ *   - Saldo de meses anteriores: parte de ese saldo con created_at en meses
+ *     anteriores al mes seleccionado.
  */
 export function construirDashboardDatos(entrada: DatosDashboardEntrada): DashboardDatos {
-  const { mesesRango, mesSeleccionado, pedidos, pagosRango, pagosPedidosMes, cuentas } = entrada
+  const { mesesRango, mesSeleccionado, pedidos, pagosRango, pagosPedidos, cuentas } = entrada
 
   const resumenPorMes = new Map<MesDashboard, ResumenMesDashboard>(
     mesesRango.map((mes) => [mes, { mes, pedidos: 0, pagosRecibidos: 0, valorPedidos: 0 }]),
@@ -210,23 +222,32 @@ export function construirDashboardDatos(entrada: DatosDashboardEntrada): Dashboa
 
   const pagadoPorPedido = new Map<string, number>()
 
-  for (const pago of pagosPedidosMes) {
+  for (const pago of pagosPedidos) {
     pagadoPorPedido.set(pago.pedidoId, (pagadoPorPedido.get(pago.pedidoId) ?? 0) + pago.monto)
   }
 
-  const pedidosMes = pedidos.filter((pedido) => pedido.mes === mesSeleccionado)
+  // En Prismar Suite no existe anulación de pedidos: los eliminados ya no
+  // existen y los inactivos conservan sus datos y pagos. El universo de deuda
+  // son los pedidos creados hasta el último día del mes seleccionado.
+  const pedidosConsiderados = pedidos.filter(
+    (pedido) => Boolean(pedido.mes) && pedido.mes <= mesSeleccionado,
+  )
+
   const saldoPorPedido = new Map<string, number>()
   let totalPendiente = 0
-  let pedidosPendientes = 0
+  let saldoMesesAnteriores = 0
 
-  for (const pedido of pedidosMes) {
+  for (const pedido of pedidosConsiderados) {
     // PostgreSQL impide sobrepagar un pedido; se acota a 0 como resguardo de presentación.
     const saldo = Math.max(0, pedido.total - (pagadoPorPedido.get(pedido.id) ?? 0))
     saldoPorPedido.set(pedido.id, saldo)
 
-    if (saldo > 0) {
-      totalPendiente += saldo
-      pedidosPendientes += 1
+    if (saldo <= 0) continue
+
+    totalPendiente += saldo
+
+    if (pedido.mes < mesSeleccionado) {
+      saldoMesesAnteriores += saldo
     }
   }
 
@@ -250,12 +271,12 @@ export function construirDashboardDatos(entrada: DatosDashboardEntrada): Dashboa
     }))
     .sort((a, b) => b.monto - a.monto || a.nombre.localeCompare(b.nombre, 'es'))
 
-  const ultimosPedidos = [...pedidosMes]
+  const pedidosDelMes = pedidosConsiderados
+    .filter((pedido) => pedido.mes === mesSeleccionado)
     .sort(
       (a, b) =>
         Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.numeroPedido - a.numeroPedido,
     )
-    .slice(0, 5)
     .map((pedido) => ({
       id: pedido.id,
       numeroPedido: pedido.numeroPedido,
@@ -266,9 +287,9 @@ export function construirDashboardDatos(entrada: DatosDashboardEntrada): Dashboa
 
   return {
     meses: mesesRango.map((mes) => resumenPorMes.get(mes) as ResumenMesDashboard),
-    cuentasPorCobrar: { totalPendiente, pedidosPendientes },
+    cuentasPorCobrar: { totalPendiente, saldoMesesAnteriores },
     pagosPorCuenta,
-    ultimosPedidos,
+    pedidosDelMes,
   }
 }
 
@@ -278,15 +299,16 @@ export async function fetchDashboardDatos(
   const mesesRango = rangoSeisMeses(mesSeleccionado)
   const primerDiaRango = rangoDiasMes(mesesRango[0]).inicio
   const { fin: ultimoDiaMes } = rangoDiasMes(mesSeleccionado)
-  const ventana = ventanaUtcPedidos(mesesRango)
+  const limiteUtcHastaMes = finUtcMes(mesSeleccionado)
 
   const [pedidosFilas, pagosFilas, cuentas] = await Promise.all([
+    // Cuentas por cobrar necesita todos los pedidos creados hasta el último día
+    // del mes seleccionado; el filtro final por mes de Santiago se hace abajo.
     fetchTodasLasFilas<PedidoFila>(async (desde, hasta) => {
       const { data, error } = await supabase
         .from('pedidos')
         .select('id, numero_pedido, created_at, pedido_items(precio, cantidad)')
-        .gte('created_at', ventana.desde)
-        .lt('created_at', ventana.hasta)
+        .lt('created_at', limiteUtcHastaMes)
         .order('created_at', { ascending: true })
         .order('id', { ascending: true })
         .range(desde, hasta)
@@ -319,7 +341,7 @@ export async function fetchDashboardDatos(
         0,
       ),
     }))
-    .filter((pedido) => mesesRango.includes(pedido.mes))
+    .filter((pedido) => Boolean(pedido.mes) && pedido.mes <= mesSeleccionado)
 
   const pagosRango: PagoRango[] = pagosFilas.map((fila) => ({
     pedidoId: fila.pedido_id,
@@ -328,15 +350,16 @@ export async function fetchDashboardDatos(
     fechaPago: fila.fecha_pago,
   }))
 
-  const pedidosMes = pedidos.filter((pedido) => pedido.mes === mesSeleccionado)
-  const pagosPedidosMes = await fetchPagosDePedidos(pedidosMes.map((pedido) => pedido.id))
+  // Todos los pagos (de cualquier fecha) de los pedidos considerados para el
+  // saldo pendiente individual. Se consulta en bloques de pedidos, sin N+1.
+  const pagosPedidos = await fetchPagosDePedidos(pedidos.map((pedido) => pedido.id))
 
   return construirDashboardDatos({
     mesesRango,
     mesSeleccionado,
     pedidos,
     pagosRango,
-    pagosPedidosMes,
+    pagosPedidos,
     cuentas,
   })
 }

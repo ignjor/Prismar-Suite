@@ -341,7 +341,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding: 14px 16px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
 }
 
 .dashboard-pedidos__title {
@@ -350,6 +351,16 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.3;
+}
+
+.dashboard-pedidos__filtro {
+    display: flex;
+    min-width: 0;
+}
+
+.dashboard-pedidos__select {
+    width: auto;
+    min-width: 178px;
 }
 
 .dashboard-pedidos__columns,
@@ -423,13 +434,40 @@
     font-weight: 500;
 }
 
-.dashboard-pedido__valor--cero {
-    color: var(--ink-4);
+.dashboard-pedido__saldo-valor {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 7px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.dashboard-pedido__saldo-valor--pendiente {
+    background-color: var(--warning-surface);
+    color: var(--warning-ink);
+}
+
+.dashboard-pedido__saldo-valor--pagado {
+    background-color: var(--success-surface);
+    color: var(--success-ink);
 }
 
 .dashboard-pedido__actions {
     display: flex;
     justify-content: flex-end;
+}
+
+.dashboard-pedidos__footer {
+    display: flex;
+    justify-content: flex-start;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
 }
 
 /* Skeleton --------------------------------------------------------------- */
@@ -516,7 +554,7 @@
     }
 
     .dashboard-pedidos__head {
-        padding: 12px 14px;
+        padding: 10px 12px;
     }
 
     .dashboard-pedidos__columns {
@@ -525,6 +563,10 @@
 
     .dashboard-pedido {
         padding: 9px 12px;
+    }
+
+    .dashboard-pedidos__footer {
+        padding: 10px 12px;
     }
 }
 
@@ -582,5 +624,14 @@
 @media (max-width: 359px) {
     .dashboard-cards {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dashboard-pedidos__filtro {
+        flex: 1 1 100%;
+    }
+
+    .dashboard-pedidos__select {
+        width: 100%;
+        min-width: 0;
     }
 }

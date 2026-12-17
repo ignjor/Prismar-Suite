@@ -68,20 +68,14 @@ export function rangoDiasMes(mes: MesDashboard): { inicio: string; fin: string }
 }
 
 /**
- * Ventana UTC holgada para consultar pedidos por `created_at` sin perder
- * registros por el desfase horario de Santiago. El agrupamiento definitivo se
- * hace por mes calendario de Santiago en el cliente.
+ * Límite superior UTC holgado para consultar pedidos creados hasta el mes
+ * indicado, sin perder registros por el desfase horario de Santiago. El
+ * agrupamiento definitivo se hace por mes calendario de Santiago en el cliente.
  */
-export function ventanaUtcPedidos(meses: MesDashboard[]): { desde: string; hasta: string } {
-  const primerDia = rangoDiasMes(meses[0]).inicio
-  const ultimoDia = rangoDiasMes(meses[meses.length - 1]).fin
-  const desde = Date.parse(`${primerDia}T00:00:00.000Z`) - DIA_MS
-  const hasta = Date.parse(`${ultimoDia}T00:00:00.000Z`) + 2 * DIA_MS
+export function finUtcMes(mes: MesDashboard): string {
+  const { fin } = rangoDiasMes(mes)
 
-  return {
-    desde: new Date(desde).toISOString(),
-    hasta: new Date(hasta).toISOString(),
-  }
+  return new Date(Date.parse(`${fin}T00:00:00.000Z`) + 2 * DIA_MS).toISOString()
 }
 
 /**

@@ -144,11 +144,13 @@ export function DashboardPage() {
             <DashboardPanelFinanciero
               cuentasPorCobrar={datos.cuentasPorCobrar}
               pagosPorCuenta={datos.pagosPorCuenta}
+              mesSeleccionado={mes}
             />
           </div>
 
           <DashboardUltimosPedidos
-            pedidos={datos.ultimosPedidos}
+            key={mes}
+            pedidos={datos.pedidosDelMes}
             onVerPedido={(pedidoId) => navigate(`/pedido/${pedidoId}`)}
           />
         </>
