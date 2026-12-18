@@ -17,7 +17,8 @@ type DashboardResumenCardsProps = {
 
 /**
  * Cuatro indicadores del mes seleccionado. Pagos recibidos y su variación usan
- * la fecha del pago; pedidos creados y valor de pedidos usan la fecha de creación.
+ * la fecha del pago; pedidos creados y valor de pedidos usan la fecha de creación
+ * y contabilizan únicamente pedidos activos.
  */
 export function DashboardResumenCards({
   indicadores,
@@ -65,7 +66,7 @@ export function DashboardResumenCards({
         </div>
 
         <p className="dashboard-card__value">{formatearCantidad(indicadores.pedidosCreados)}</p>
-        <p className="dashboard-card__meta">Según fecha de creación</p>
+        <p className="dashboard-card__meta">Activos según fecha de creación</p>
       </article>
 
       <article className="card dashboard-card">
@@ -80,7 +81,7 @@ export function DashboardResumenCards({
         </div>
 
         <p className="dashboard-card__value">{formatCLP(indicadores.valorPedidos)}</p>
-        <p className="dashboard-card__meta">Total oficial de los pedidos</p>
+        <p className="dashboard-card__meta">Total oficial de pedidos activos</p>
       </article>
 
       <article className={`card dashboard-card dashboard-card--${tonoVariacion}`}>

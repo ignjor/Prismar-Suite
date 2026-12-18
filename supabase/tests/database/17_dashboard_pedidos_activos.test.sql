@@ -1,14 +1,15 @@
--- Dashboard: pedidos activos en los cálculos financieros y columna Cliente en
--- Últimos pedidos. Cubre pagos recibidos, variación mensual, actividad de cinco
--- meses, pagos por cuenta, cuentas por cobrar, filtros y paginación keyset de
--- Últimos pedidos, nombre_cliente y regresión de Pedidos y Pagos.
+-- Dashboard: pedidos activos en los indicadores y cálculos financieros y columna
+-- Cliente en Últimos pedidos. Cubre Pedidos creados y Valor de pedidos, pagos
+-- recibidos, variación mensual, actividad de cinco meses, pagos por cuenta,
+-- cuentas por cobrar, filtros y paginación keyset de Últimos pedidos,
+-- nombre_cliente y regresión de Pedidos y Pagos.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(37);
+select plan(44);
 
 -- Aislamiento transaccional: la transacción termina en rollback.
 alter table public.users disable trigger users_enforce_last_admin;
@@ -79,6 +80,11 @@ from (values
   ('10000000-0000-4000-8000-000000000009'::uuid, '2026-09-01 15:00:00+00'::timestamptz)
 ) as v(id, created_at)
 where p.id = v.id;
+
+-- El pedido P2 queda entregado y activo: la entrega es independiente de la actividad.
+update public.pedidos
+set entregado = true
+where id = '10000000-0000-4000-8000-000000000002';
 
 -- Pagos de pedidos activos e inactivos repartidos entre septiembre y diciembre.
 insert into public.pagos (id, pedido_id, cuenta_bancaria_id, monto, fecha_pago) values
@@ -161,7 +167,10 @@ select ok(
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 set local role authenticated;
 
-insert into res (clave, data) values ('nov', public.dashboard_resumen('2026-11'));
+insert into res (clave, data) values
+  ('nov', public.dashboard_resumen('2026-11')),
+  ('oct', public.dashboard_resumen('2026-10')),
+  ('sep', public.dashboard_resumen('2026-09'));
 
 insert into ult
 select 'todos_all', * from public.dashboard_ultimos_pedidos('2026-11', 'todos', null, null, 50);
@@ -203,13 +212,41 @@ select is(
   800::numeric,
   'La variación mensual excluye los pagos de pedidos inactivos (+800%)'
 );
+-- Pedidos creados y valor de pedidos -------------------------------------------
+
 select ok(
   (
-    select (data->'indicadores'->>'pedidosCreados')::bigint = 6
-      and (data->'indicadores'->>'valorPedidos')::numeric = 360000
-    from res where clave = 'nov'
+    select p.activo and p.entregado
+    from public.pedidos p
+    where p.id = '10000000-0000-4000-8000-000000000002'
   ),
-  'Pedidos creados y valor oficial de pedidos conservan su cálculo (6 y 360000)'
+  'El pedido entregado de la fixture sigue activo'
+);
+select is(
+  (select (data->'indicadores'->>'pedidosCreados')::bigint from res where clave = 'nov'),
+  3::bigint,
+  'Pedidos creados contabiliza solo pedidos activos del mes, incluido el entregado activo (3)'
+);
+select is(
+  (select (data->'indicadores'->>'valorPedidos')::numeric from res where clave = 'nov'),
+  180000::numeric,
+  'Valor de pedidos suma el total oficial de los pedidos activos (100000 + 50000 + 30000)'
+);
+select ok(
+  (
+    select (data->'indicadores'->>'pedidosCreados')::bigint = 1
+      and (data->'indicadores'->>'valorPedidos')::numeric = 70000
+    from res where clave = 'oct'
+  ),
+  'Octubre contabiliza solo su pedido activo y excluye el inactivo (1 y 70000)'
+);
+select ok(
+  (
+    select (data->'indicadores'->>'pedidosCreados')::bigint = 1
+      and (data->'indicadores'->>'valorPedidos')::numeric = 20000
+    from res where clave = 'sep'
+  ),
+  'Septiembre contabiliza solo su pedido activo sin mezclar otros meses (1 y 20000)'
 );
 
 -- Pagos por cuenta -------------------------------------------------------------
@@ -427,6 +464,14 @@ select ok(
   ),
   'El pedido creado aparece en Últimos pedidos con su cliente y saldo'
 );
+select ok(
+  (
+    select (data->'indicadores'->>'pedidosCreados')::bigint = 4
+      and (data->'indicadores'->>'valorPedidos')::numeric = 230000
+    from res where clave = 'nov_reg'
+  ),
+  'Un pedido activo creado en el mes incrementa Pedidos creados y Valor de pedidos'
+);
 
 select public.update_pedido_with_items(
   (select id from reg where clave = 'pedido'),
@@ -467,6 +512,14 @@ select ok(
   ),
   'Desactivar un pedido lo excluye de pagos recibidos y cuentas por cobrar'
 );
+select ok(
+  (
+    select (data->'indicadores'->>'pedidosCreados')::bigint = 3
+      and (data->'indicadores'->>'valorPedidos')::numeric = 180000
+    from res where clave = 'nov_off'
+  ),
+  'Desactivar un pedido lo excluye de Pedidos creados y Valor de pedidos'
+);
 select is(
   (
     select count(*)::integer
@@ -488,6 +541,14 @@ select ok(
     from res where clave = 'nov_on'
   ),
   'Reactivar un pedido lo devuelve a pagos recibidos y cuentas por cobrar'
+);
+select ok(
+  (
+    select (data->'indicadores'->>'pedidosCreados')::bigint = 4
+      and (data->'indicadores'->>'valorPedidos')::numeric = 230000
+    from res where clave = 'nov_on'
+  ),
+  'Reactivar un pedido lo devuelve a Pedidos creados y Valor de pedidos en su mes de creación'
 );
 
 select public.update_pedido_with_items(

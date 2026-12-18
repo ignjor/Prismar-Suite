@@ -11,7 +11,7 @@ import { useDashboardUltimosPedidosQuery } from './use-dashboard'
 type DashboardUltimosPedidosProps = {
   userId: string | undefined
   mesSeleccionado: MesDashboard
-  /** Cantidad total de pedidos creados en el mes (indicador del resumen). */
+  /** Cantidad de pedidos activos creados en el mes (indicador del resumen). */
   pedidosEnMes: number
   onVerPedido: (pedidoId: string) => void
 }
@@ -32,28 +32,28 @@ function obtenerEstadoVacio(
 ): { titulo: string; texto: string } {
   if (pedidosEnMes === 0) {
     return {
-      titulo: 'Sin pedidos en el mes',
-      texto: 'No se registraron pedidos durante el mes seleccionado.',
+      titulo: 'Sin pedidos activos en el mes',
+      texto: 'No hay pedidos activos creados durante el mes seleccionado.',
     }
   }
 
   if (filtro === 'con-saldo') {
     return {
-      titulo: 'Sin pedidos con saldo pendiente',
-      texto: 'Todos los pedidos del mes seleccionado están pagados.',
+      titulo: 'Sin pedidos activos con saldo pendiente',
+      texto: 'Los pedidos activos del mes seleccionado están pagados por completo.',
     }
   }
 
   if (filtro === 'sin-saldo') {
     return {
-      titulo: 'Sin pedidos pagados por completo',
-      texto: 'Ningún pedido del mes seleccionado tiene el saldo en cero.',
+      titulo: 'Sin pedidos activos pagados por completo',
+      texto: 'Ningún pedido activo del mes seleccionado tiene el saldo en cero.',
     }
   }
 
   return {
-    titulo: 'Sin pedidos en el mes',
-    texto: 'No se registraron pedidos durante el mes seleccionado.',
+    titulo: 'Sin pedidos activos en el mes',
+    texto: 'No hay pedidos activos creados durante el mes seleccionado.',
   }
 }
 

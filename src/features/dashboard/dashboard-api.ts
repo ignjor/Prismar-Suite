@@ -16,7 +16,9 @@ export type ResumenMesDashboard = {
 
 export type IndicadoresDashboard = {
   pagosRecibidos: number
+  /** Pedidos activos creados durante el mes (por created_at). */
   pedidosCreados: number
+  /** Valor oficial SUM(precio × cantidad) de los pedidos activos creados en el mes. */
   valorPedidos: number
   pagosMesAnterior: number
   /** Porcentaje de variación; null cuando el mes anterior no tiene pagos. */

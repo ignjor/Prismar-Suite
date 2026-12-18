@@ -297,13 +297,13 @@ select is(
 );
 select is(
   (select (data->'indicadores'->>'pedidosCreados')::bigint from res where clave = 'nov'),
-  10::bigint,
-  'Noviembre cuenta los pedidos creados por created_at (10)'
+  9::bigint,
+  'Noviembre cuenta solo los pedidos activos creados por created_at (9)'
 );
 select is(
   (select (data->'indicadores'->>'valorPedidos')::numeric from res where clave = 'nov'),
-  325000::numeric,
-  'Noviembre calcula el valor oficial de los pedidos creados (325000)'
+  305000::numeric,
+  'Noviembre calcula el valor oficial solo de los pedidos activos creados (305000)'
 );
 select is(
   (select (data->'indicadores'->>'pagosMesAnterior')::numeric from res where clave = 'nov'),

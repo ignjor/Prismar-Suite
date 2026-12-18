@@ -3,7 +3,8 @@
 -- Centraliza en PostgreSQL los cálculos del Dashboard:
 --   * dashboard_resumen: indicadores del mes, actividad de cinco meses, cuentas
 --     por cobrar separadas (mes seleccionado / meses anteriores) y pagos por cuenta.
---     Solo contabiliza pagos y deudas de pedidos activos (pedidos.activo = true).
+--     Pagos, deudas, pedidos creados y valor de pedidos contabilizan solo pedidos
+--     activos (pedidos.activo = true).
 --   * dashboard_ultimos_pedidos: pedidos activos del mes con nombre del cliente,
 --     filtro de saldo aplicado en PostgreSQL y paginación keyset por created_at + id.
 --   * dashboard_gastos_mes: gastos del mes con paginación keyset por
@@ -62,8 +63,9 @@ begin
 
   -- Indicadores del mes seleccionado -------------------------------------------
   -- Pagos recibidos y variación: fecha_pago (fecha calendario de Santiago).
-  -- Pedidos creados y valor oficial: created_at del pedido convertido a Santiago.
-  -- Los pagos de pedidos inactivos (pedidos.activo = false) se excluyen.
+  -- Pedidos creados y valor oficial: pedidos activos por created_at convertido a
+  -- Santiago, con el total oficial SUM(precio × cantidad).
+  -- Pagos y pedidos inactivos (pedidos.activo = false) se excluyen.
 
   select coalesce(pg_catalog.sum(pa.monto), 0)
     into v_pagos
@@ -84,7 +86,8 @@ begin
   with mes_pedidos as (
     select p.id
     from public.pedidos p
-    where p.created_at >= v_inicio_ts
+    where p.activo
+      and p.created_at >= v_inicio_ts
       and p.created_at < v_fin_ts
   )
   select
@@ -266,7 +269,7 @@ end;
 $$;
 
 comment on function public.dashboard_resumen(text) is
-  'Resumen financiero del Dashboard para un mes YYYY-MM: indicadores, cinco meses de actividad (pedidos, pagos y gastos), cuentas por cobrar separadas y pagos por cuenta. Excluye los pagos y las deudas de pedidos inactivos (pedidos.activo = false). SECURITY INVOKER con RLS vigente.';
+  'Resumen financiero del Dashboard para un mes YYYY-MM: indicadores, cinco meses de actividad (pedidos, pagos y gastos), cuentas por cobrar separadas y pagos por cuenta. Pedidos creados y valor de pedidos contabilizan solo pedidos activos; los pagos y las deudas de pedidos inactivos (pedidos.activo = false) también se excluyen. SECURITY INVOKER con RLS vigente.';
 
 revoke all on function public.dashboard_resumen(text) from public;
 revoke all on function public.dashboard_resumen(text) from anon;
