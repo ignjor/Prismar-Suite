@@ -421,7 +421,7 @@
 .dashboard-pedidos__columns,
 .dashboard-pedido {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 132px 152px 28px;
+    grid-template-columns: minmax(0, 1fr) 104px 132px 152px 28px;
     align-items: center;
     gap: var(--sp-3);
 }
@@ -458,10 +458,20 @@
     background-color: #fafafa;
 }
 
-.dashboard-pedido__numero {
+.dashboard-pedido__cliente {
+    min-width: 0;
     color: var(--ink);
     font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-pedido__numero {
+    color: var(--ink-2);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .dashboard-pedido__celda {
@@ -694,16 +704,9 @@
     }
 }
 
-@media (max-width: 560px) {
-    .dashboard-mes {
-        width: 100%;
-    }
-
-    .dashboard-mes__select {
-        width: 100%;
-        min-width: 0;
-    }
-
+/* Últimos pedidos apila sus filas antes que Gastos porque la columna Cliente
+   necesita espacio para no truncar el nombre ni desplazar las demás columnas. */
+@media (max-width: 700px) {
     .dashboard-pedidos__columns {
         display: none;
     }
@@ -711,12 +714,21 @@
     .dashboard-pedido {
         grid-template-columns: minmax(0, 1fr) 28px;
         grid-template-areas:
-            'numero actions'
+            'cliente actions'
+            'numero numero'
             'total total'
             'saldo saldo';
         align-items: start;
         gap: 2px var(--sp-3);
         padding: 10px 12px;
+    }
+
+    .dashboard-pedido__cliente {
+        grid-area: cliente;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .dashboard-pedido__numero {
@@ -742,6 +754,17 @@
 
     .dashboard-pedido__etiqueta {
         display: inline;
+    }
+}
+
+@media (max-width: 560px) {
+    .dashboard-mes {
+        width: 100%;
+    }
+
+    .dashboard-mes__select {
+        width: 100%;
+        min-width: 0;
     }
 
     .dashboard-gastos__columns {

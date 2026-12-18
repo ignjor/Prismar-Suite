@@ -3,8 +3,10 @@
 -- Centraliza en PostgreSQL los cálculos del Dashboard:
 --   * dashboard_resumen: indicadores del mes, actividad de cinco meses, cuentas
 --     por cobrar separadas (mes seleccionado / meses anteriores) y pagos por cuenta.
---   * dashboard_ultimos_pedidos: pedidos del mes con filtro de saldo aplicado en
---     PostgreSQL y paginación keyset por created_at + id.
+--     Pagos, deudas, pedidos creados y valor de pedidos contabilizan solo pedidos
+--     activos (pedidos.activo = true).
+--   * dashboard_ultimos_pedidos: pedidos activos del mes con nombre del cliente,
+--     filtro de saldo aplicado en PostgreSQL y paginación keyset por created_at + id.
 --   * dashboard_gastos_mes: gastos del mes con paginación keyset por
 --     fecha_cargo + created_at + id.
 -- Requiere: 07_pedidos.sql, 08_pedido_items.sql, 09_cuentas_bancarias.sql,
@@ -61,24 +63,31 @@ begin
 
   -- Indicadores del mes seleccionado -------------------------------------------
   -- Pagos recibidos y variación: fecha_pago (fecha calendario de Santiago).
-  -- Pedidos creados y valor oficial: created_at del pedido convertido a Santiago.
+  -- Pedidos creados y valor oficial: pedidos activos por created_at convertido a
+  -- Santiago, con el total oficial SUM(precio × cantidad).
+  -- Pagos y pedidos inactivos (pedidos.activo = false) se excluyen.
 
   select coalesce(pg_catalog.sum(pa.monto), 0)
     into v_pagos
   from public.pagos pa
-  where pa.fecha_pago >= v_inicio_mes
+  join public.pedidos p on p.id = pa.pedido_id
+  where p.activo
+    and pa.fecha_pago >= v_inicio_mes
     and pa.fecha_pago < v_fin_mes;
 
   select coalesce(pg_catalog.sum(pa.monto), 0)
     into v_pagos_anterior
   from public.pagos pa
-  where pa.fecha_pago >= v_inicio_anterior
+  join public.pedidos p on p.id = pa.pedido_id
+  where p.activo
+    and pa.fecha_pago >= v_inicio_anterior
     and pa.fecha_pago < v_inicio_mes;
 
   with mes_pedidos as (
     select p.id
     from public.pedidos p
-    where p.created_at >= v_inicio_ts
+    where p.activo
+      and p.created_at >= v_inicio_ts
       and p.created_at < v_fin_ts
   )
   select
@@ -105,14 +114,15 @@ begin
   -- Cuentas por cobrar ----------------------------------------------------------
   -- Saldo individual = total oficial del pedido − todos los pagos asociados
   -- (cualquier fecha). Solo se suman saldos positivos. Los pedidos inactivos
-  -- participan igual que antes.
+  -- (pedidos.activo = false) quedan excluidos por completo.
   --   * saldoMesSeleccionado: pedidos creados en el mes seleccionado.
   --   * saldoMesesAnteriores: pedidos creados antes del mes seleccionado.
 
   with pedidos_hasta_mes as (
     select p.id, p.created_at
     from public.pedidos p
-    where p.created_at < v_fin_ts
+    where p.activo
+      and p.created_at < v_fin_ts
   ),
   items_por_pedido as (
     select i.pedido_id, pg_catalog.sum(i.precio * i.cantidad) as total
@@ -148,6 +158,7 @@ begin
   -- Actividad mensual: exactamente cinco meses consecutivos --------------------
   -- Pedidos por created_at, pagos por fecha_pago y gastos por fecha_cargo.
   -- Cada fuente se agrupa por su propio mes calendario de America/Santiago.
+  -- Los pagos de pedidos inactivos quedan excluidos de los cinco meses.
 
   with meses as (
     select
@@ -177,7 +188,9 @@ begin
       pg_catalog.to_char(pg_catalog.date_trunc('month', pa.fecha_pago), 'YYYY-MM') as mes,
       pg_catalog.sum(pa.monto) as pagos
     from public.pagos pa
-    where pa.fecha_pago >= v_inicio_5meses
+    join public.pedidos p on p.id = pa.pedido_id
+    where p.activo
+      and pa.fecha_pago >= v_inicio_5meses
       and pa.fecha_pago < v_fin_mes
     group by 1
   ),
@@ -228,8 +241,10 @@ begin
       coalesce(c.nombre, 'Cuenta no disponible') as nombre,
       pg_catalog.sum(pa.monto) as monto
     from public.pagos pa
+    join public.pedidos p on p.id = pa.pedido_id
     left join public.cuentas_bancarias c on c.id = pa.cuenta_bancaria_id
-    where pa.fecha_pago >= v_inicio_mes
+    where p.activo
+      and pa.fecha_pago >= v_inicio_mes
       and pa.fecha_pago < v_fin_mes
     group by pa.cuenta_bancaria_id, c.nombre
   ) t;
@@ -254,7 +269,7 @@ end;
 $$;
 
 comment on function public.dashboard_resumen(text) is
-  'Resumen financiero del Dashboard para un mes YYYY-MM: indicadores, cinco meses de actividad (pedidos, pagos y gastos), cuentas por cobrar separadas y pagos por cuenta. SECURITY INVOKER con RLS vigente.';
+  'Resumen financiero del Dashboard para un mes YYYY-MM: indicadores, cinco meses de actividad (pedidos, pagos y gastos), cuentas por cobrar separadas y pagos por cuenta. Pedidos creados y valor de pedidos contabilizan solo pedidos activos; los pagos y las deudas de pedidos inactivos (pedidos.activo = false) también se excluyen. SECURITY INVOKER con RLS vigente.';
 
 revoke all on function public.dashboard_resumen(text) from public;
 revoke all on function public.dashboard_resumen(text) from anon;
@@ -273,6 +288,7 @@ create function public.dashboard_ultimos_pedidos(
 returns table (
   id uuid,
   numero_pedido bigint,
+  nombre_cliente text,
   total numeric,
   saldo_pendiente numeric,
   created_at timestamptz,
@@ -327,9 +343,10 @@ begin
 
   return query
   with pedidos_mes as (
-    select p.id, p.numero_pedido, p.created_at
+    select p.id, p.numero_pedido, p.nombre_cliente, p.created_at
     from public.pedidos p
-    where p.created_at >= v_inicio_ts
+    where p.activo
+      and p.created_at >= v_inicio_ts
       and p.created_at < v_fin_ts
   ),
   items_por_pedido as (
@@ -348,6 +365,7 @@ begin
     select
       pm.id,
       pm.numero_pedido,
+      pm.nombre_cliente,
       pm.created_at,
       coalesce(ip.total, 0)::numeric as total,
       case
@@ -385,6 +403,7 @@ begin
   select
     pg.id,
     pg.numero_pedido,
+    pg.nombre_cliente,
     pg.total,
     pg.saldo_pendiente,
     pg.created_at,
@@ -400,7 +419,7 @@ end;
 $$;
 
 comment on function public.dashboard_ultimos_pedidos(text, text, timestamptz, uuid, integer) is
-  'Pedidos del mes seleccionado con saldo pendiente calculado en PostgreSQL, filtro de saldo aplicado antes de paginar y paginación keyset por created_at + id.';
+  'Últimos pedidos activos (pedidos.activo = true) del mes seleccionado con nombre del cliente y saldo pendiente calculado en PostgreSQL, filtro de saldo aplicado antes de paginar y paginación keyset por created_at + id.';
 
 revoke all on function public.dashboard_ultimos_pedidos(text, text, timestamptz, uuid, integer) from public;
 revoke all on function public.dashboard_ultimos_pedidos(text, text, timestamptz, uuid, integer) from anon;

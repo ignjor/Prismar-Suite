@@ -11,7 +11,7 @@ import { useDashboardUltimosPedidosQuery } from './use-dashboard'
 type DashboardUltimosPedidosProps = {
   userId: string | undefined
   mesSeleccionado: MesDashboard
-  /** Cantidad total de pedidos creados en el mes (indicador del resumen). */
+  /** Cantidad de pedidos activos creados en el mes (indicador del resumen). */
   pedidosEnMes: number
   onVerPedido: (pedidoId: string) => void
 }
@@ -32,35 +32,35 @@ function obtenerEstadoVacio(
 ): { titulo: string; texto: string } {
   if (pedidosEnMes === 0) {
     return {
-      titulo: 'Sin pedidos en el mes',
-      texto: 'No se registraron pedidos durante el mes seleccionado.',
+      titulo: 'Sin pedidos activos en el mes',
+      texto: 'No hay pedidos activos creados durante el mes seleccionado.',
     }
   }
 
   if (filtro === 'con-saldo') {
     return {
-      titulo: 'Sin pedidos con saldo pendiente',
-      texto: 'Todos los pedidos del mes seleccionado están pagados.',
+      titulo: 'Sin pedidos activos con saldo pendiente',
+      texto: 'Los pedidos activos del mes seleccionado están pagados por completo.',
     }
   }
 
   if (filtro === 'sin-saldo') {
     return {
-      titulo: 'Sin pedidos pagados por completo',
-      texto: 'Ningún pedido del mes seleccionado tiene el saldo en cero.',
+      titulo: 'Sin pedidos activos pagados por completo',
+      texto: 'Ningún pedido activo del mes seleccionado tiene el saldo en cero.',
     }
   }
 
   return {
-    titulo: 'Sin pedidos en el mes',
-    texto: 'No se registraron pedidos durante el mes seleccionado.',
+    titulo: 'Sin pedidos activos en el mes',
+    texto: 'No hay pedidos activos creados durante el mes seleccionado.',
   }
 }
 
 /**
- * Pedidos del mes seleccionado con filtro de saldo aplicado en PostgreSQL y
- * paginación por cursor en el servidor: cinco registros por página, sin
- * duplicados, con reinicio al cambiar de mes o filtro.
+ * Pedidos activos del mes seleccionado con filtro de saldo aplicado en
+ * PostgreSQL y paginación por cursor en el servidor: cinco registros por página,
+ * sin duplicados, con reinicio al cambiar de mes o filtro.
  */
 export function DashboardUltimosPedidos({
   userId,
@@ -164,6 +164,7 @@ export function DashboardUltimosPedidos({
     return (
       <>
         <div className="dashboard-pedidos__columns" aria-hidden="true">
+          <span>Cliente</span>
           <span>Pedido</span>
           <span className="dashboard-pedidos__num">Total</span>
           <span className="dashboard-pedidos__num">Saldo pendiente</span>
@@ -184,6 +185,10 @@ export function DashboardUltimosPedidos({
 
             return (
               <li className="dashboard-pedido" key={pedido.id}>
+                <span className="dashboard-pedido__cliente" title={pedido.nombreCliente}>
+                  {pedido.nombreCliente}
+                </span>
+
                 <span className="dashboard-pedido__numero">{numero}</span>
 
                 <span className="dashboard-pedido__celda dashboard-pedido__total">

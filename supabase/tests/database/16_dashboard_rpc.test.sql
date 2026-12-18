@@ -127,6 +127,7 @@ create temp table ult (
   clave text,
   id uuid,
   numero_pedido bigint,
+  nombre_cliente text,
   total numeric,
   saldo_pendiente numeric,
   created_at timestamptz,
@@ -296,13 +297,13 @@ select is(
 );
 select is(
   (select (data->'indicadores'->>'pedidosCreados')::bigint from res where clave = 'nov'),
-  10::bigint,
-  'Noviembre cuenta los pedidos creados por created_at (10)'
+  9::bigint,
+  'Noviembre cuenta solo los pedidos activos creados por created_at (9)'
 );
 select is(
   (select (data->'indicadores'->>'valorPedidos')::numeric from res where clave = 'nov'),
-  325000::numeric,
-  'Noviembre calcula el valor oficial de los pedidos creados (325000)'
+  305000::numeric,
+  'Noviembre calcula el valor oficial solo de los pedidos activos creados (305000)'
 );
 select is(
   (select (data->'indicadores'->>'pagosMesAnterior')::numeric from res where clave = 'nov'),
@@ -376,8 +377,8 @@ select is(
 );
 select is(
   (select (data->'cuentasPorCobrar'->>'saldoMesSeleccionado')::numeric from res where clave = 'nov'),
-  171000::numeric,
-  'Cuentas por cobrar de noviembre solo suma pedidos creados en noviembre (171000)'
+  151000::numeric,
+  'Cuentas por cobrar de noviembre suma solo pedidos activos creados en noviembre (151000)'
 );
 select is(
   (select (data->'cuentasPorCobrar'->>'saldoMesesAnteriores')::numeric from res where clave = 'nov'),
@@ -554,9 +555,13 @@ select is(
   'El pedido del 01-11 00:30 de Santiago pertenece a noviembre'
 );
 select is(
-  (select saldo_pendiente from ult where clave = 'todos_p1' and id = '10000000-0000-4000-8000-000000000004'),
-  20000::numeric,
-  'El pedido inactivo participa con su saldo pendiente'
+  (
+    select count(*)::integer
+    from public.dashboard_ultimos_pedidos('2026-11', 'todos', null, null, 50)
+    where id = '10000000-0000-4000-8000-000000000004'
+  ),
+  0,
+  'El pedido inactivo queda excluido de Últimos pedidos'
 );
 select throws_ok(
   $$ select public.dashboard_resumen('2026-13') $$,
@@ -582,8 +587,8 @@ select is(
     '10000000-0000-4000-8000-000000000014',
     '10000000-0000-4000-8000-000000000013',
     '10000000-0000-4000-8000-000000000012',
-    '10000000-0000-4000-8000-000000000004',
-    '10000000-0000-4000-8000-000000000003'
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000015'
   ],
   'La primera página ordena de más reciente a más antiguo y desempata por id'
 );
@@ -593,8 +598,8 @@ select ok(
 );
 select is(
   (select count(*)::integer from ult where clave = 'todos_p2'),
-  5,
-  'La segunda página de Todos devuelve cinco pedidos'
+  4,
+  'La segunda página de Todos devuelve los pedidos activos restantes'
 );
 select is(
   (
@@ -602,7 +607,6 @@ select is(
     from ult where clave = 'todos_p2'
   ),
   array[
-    '10000000-0000-4000-8000-000000000015',
     '10000000-0000-4000-8000-000000000016',
     '10000000-0000-4000-8000-000000000002',
     '10000000-0000-4000-8000-000000000001',
@@ -619,13 +623,13 @@ select is(
     select count(distinct id)::integer from ult
     where clave in ('todos_p1', 'todos_p2')
   ),
-  10,
+  9,
   'No hay pedidos duplicados entre páginas'
 );
 select is(
   (select count(*)::integer from ult where clave in ('todos_p1', 'todos_p2')),
-  10,
-  'Todos los pedidos del mes se recorren una sola vez'
+  9,
+  'Todos los pedidos activos del mes se recorren una sola vez'
 );
 select is(
   (
@@ -660,9 +664,9 @@ select is(
   array[
     '10000000-0000-4000-8000-000000000014',
     '10000000-0000-4000-8000-000000000012',
-    '10000000-0000-4000-8000-000000000004',
     '10000000-0000-4000-8000-000000000003',
-    '10000000-0000-4000-8000-000000000015'
+    '10000000-0000-4000-8000-000000000015',
+    '10000000-0000-4000-8000-000000000016'
   ],
   'El filtro Con saldo pendiente se aplica en PostgreSQL antes de paginar'
 );
@@ -678,7 +682,6 @@ select is(
     from ult where clave = 'con_p2'
   ),
   array[
-    '10000000-0000-4000-8000-000000000016',
     '10000000-0000-4000-8000-000000000002',
     '10000000-0000-4000-8000-000000000010'
   ],
@@ -690,10 +693,10 @@ select ok(
 );
 select ok(
   (
-    select count(*)::integer = 8 and bool_and(saldo_pendiente > 0)
+    select count(*)::integer = 7 and bool_and(saldo_pendiente > 0)
     from ult where clave = 'con_all'
   ),
-  'El filtro Con saldo pendiente devuelve solo pedidos con saldo positivo'
+  'El filtro Con saldo pendiente devuelve solo pedidos activos con saldo positivo'
 );
 select is(
   (
