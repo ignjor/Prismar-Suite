@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 
 import { DressIcon } from './DressIcon'
 import { SiteFooter } from './SiteFooter'
-import { getNavItemsForRole } from './navigation'
+import { getNavGroupsForRole } from './navigation'
 import { useAuth } from '../features/auth/auth-context'
 import { ROLE_LABELS } from '../features/auth/roles'
 
@@ -25,7 +25,7 @@ export function AppShell() {
   const [isNavOpen, setIsNavOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
 
-  const navItems = getNavItemsForRole(role)
+  const navGroups = getNavGroupsForRole(role)
   const email = profile?.email ?? session?.user.email ?? ''
   const displayName = profile ? `${profile.nombre} ${profile.apellido}`.trim() : email
   const initials = profile
@@ -71,16 +71,20 @@ export function AppShell() {
         </p>
 
         <nav className="shell__nav">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) => (isActive ? 'nav-item is-active' : 'nav-item')}
-              onClick={() => setIsNavOpen(false)}
-            >
-              <item.icon size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>{item.label}</span>
-            </NavLink>
+          {navGroups.map((group) => (
+            <div className="shell__nav-group" key={group[0].group}>
+              {group.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  className={({ isActive }) => (isActive ? 'nav-item is-active' : 'nav-item')}
+                  onClick={() => setIsNavOpen(false)}
+                >
+                  <item.icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 

@@ -223,7 +223,7 @@ export function DashboardActividadChart({
 
             <dl className="dashboard-tooltip__lista dashboard-tooltip__lista--neto">
               <div className="dashboard-tooltip__fila">
-                <dt>Pagos recibidos − Gastos</dt>
+                <dt>Flujo neto</dt>
                 <dd
                   className={`dashboard-tooltip__neto dashboard-tooltip__neto--${
                     netoActivo?.tono ?? 'neutral'

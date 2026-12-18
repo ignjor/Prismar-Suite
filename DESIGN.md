@@ -411,18 +411,15 @@ Pesos utilizados: 400 (texto), 500 (controles, celdas principales), 600 (título
 - Rejilla de dos columnas (`248px minmax(0, 1fr)`), `min-height: 100vh`.
 - Barra lateral blanca con borde derecho `--line`, `padding: 16px 12px 12px`, `position: sticky; top: 0; height: 100vh`.
 - Marca: `DressIcon` (17 px) + «Prismar Suite» en 15 px/600; `padding: 20px 10px 40px`.
-- Navegación: elementos `NavLink` de 36 px de alto, radio 8 px, icono Lucide de 16 px con `strokeWidth={1.75}`, texto 13 px/500, separación vertical de 2 px. Hover y estado activo usan `--surface-2` y tinta `--ink`; el activo suma peso 600 y su icono pasa a `--ink`.
+- Navegación: elementos `NavLink` de 36 px de alto, radio 8 px, icono Lucide de 16 px con `strokeWidth={1.75}`, texto 13 px/500, separación vertical de 2 px dentro de cada grupo. Los grupos (`.shell__nav-group`) se separan con `--nav-group-gap`, definido en `.shell__nav` con valor por defecto `var(--sp-5)` (20 px). Hover y estado activo usan `--surface-2` y tinta `--ink`; el activo suma peso 600 y su icono pasa a `--ink`.
 - Bloque de usuario al pie de la barra: avatar circular de 30 px, nombre/rol en dos líneas y botón fantasma de cierre de sesión (`LogOut`).
 - En móvil (`<=1023px`): topbar sticky de 52 px con botón hamburguesa, marca con `DressIcon` (15 px) y barra lateral deslizable con scrim `rgba(24,24,27,0.34)`.
-- Orden actual del menú (`navigation.ts`):
-  1. Tallas (`Ruler`, todos los roles)
-  2. Empresas (`Building2`, todos)
-  3. Tipos de prenda (`Shirt`, todos)
-  4. Productos (`Package`, Admin/Manager)
-  5. Pedidos (`ClipboardList`, Admin/Manager)
-  6. Dashboard (`LayoutDashboard`, Admin/Manager)
-  7. Cuentas Bancarias (`CreditCard`, Admin/Manager)
-  8. Gestionar usuarios (`Users`, solo Admin)
+- Orden actual del menú (`navigation.ts`), agrupado por el campo `group`:
+  - `pedidos`: Pedidos (`ClipboardList`, Admin/Manager).
+  - `operacion`: Productos (`Package`, Admin/Manager), Empresas (`Building2`, todos), Tipos de prenda (`Shirt`, todos), Tallas (`Ruler`, todos).
+  - `finanzas`: Dashboard financiero (`PiggyBank`, Admin/Manager), Cuentas Bancarias (`CreditCard`, Admin/Manager).
+  - `administracion`: Gestionar usuarios (`Users`, solo Admin).
+- `getNavGroupsForRole()` filtra por rol y devuelve los grupos visibles; los grupos vacíos no se renderizan.
 - Dashboard y Cuentas Bancarias son elementos independientes; no existe un grupo padre «Cuentas».
 
 ## 5. Estructura de página
