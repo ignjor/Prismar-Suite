@@ -58,9 +58,9 @@ function obtenerEstadoVacio(
 }
 
 /**
- * Pedidos del mes seleccionado con filtro de saldo aplicado en PostgreSQL y
- * paginación por cursor en el servidor: cinco registros por página, sin
- * duplicados, con reinicio al cambiar de mes o filtro.
+ * Pedidos activos del mes seleccionado con filtro de saldo aplicado en
+ * PostgreSQL y paginación por cursor en el servidor: cinco registros por página,
+ * sin duplicados, con reinicio al cambiar de mes o filtro.
  */
 export function DashboardUltimosPedidos({
   userId,
@@ -164,6 +164,7 @@ export function DashboardUltimosPedidos({
     return (
       <>
         <div className="dashboard-pedidos__columns" aria-hidden="true">
+          <span>Cliente</span>
           <span>Pedido</span>
           <span className="dashboard-pedidos__num">Total</span>
           <span className="dashboard-pedidos__num">Saldo pendiente</span>
@@ -184,6 +185,10 @@ export function DashboardUltimosPedidos({
 
             return (
               <li className="dashboard-pedido" key={pedido.id}>
+                <span className="dashboard-pedido__cliente" title={pedido.nombreCliente}>
+                  {pedido.nombreCliente}
+                </span>
+
                 <span className="dashboard-pedido__numero">{numero}</span>
 
                 <span className="dashboard-pedido__celda dashboard-pedido__total">

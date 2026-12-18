@@ -690,6 +690,7 @@ export type Database = {
         Returns: {
           id: string
           numero_pedido: number
+          nombre_cliente: string
           total: number
           saldo_pendiente: number
           created_at: string

@@ -50,6 +50,8 @@ export type FiltroSaldoDashboard = 'con-saldo' | 'sin-saldo' | 'todos'
 export type PedidoMesDashboard = {
   id: string
   numeroPedido: number
+  /** Nombre del cliente registrado en public.pedidos.nombre_cliente. */
+  nombreCliente: string
   total: number
   saldoPendiente: number
   createdAt: string
@@ -201,6 +203,7 @@ export async function fetchDashboardUltimosPedidos({
   const pedidos: PedidoMesDashboard[] = filas.map((fila) => ({
     id: fila.id,
     numeroPedido: Number(fila.numero_pedido),
+    nombreCliente: toTexto(fila.nombre_cliente),
     total: toNumero(fila.total),
     saldoPendiente: toNumero(fila.saldo_pendiente),
     createdAt: fila.created_at,
@@ -218,7 +221,10 @@ export async function fetchDashboardUltimosPedidos({
   }
 }
 
-/** Mes más antiguo con actividad (pedidos, pagos o gastos) para acotar el selector. */
+/**
+ * Mes más antiguo con actividad (pedidos, pagos de pedidos activos o gastos)
+ * para acotar el selector. Los pagos de pedidos inactivos no influyen en el límite.
+ */
 export async function fetchMesMasAntiguo(): Promise<MesDashboard | null> {
   const [pedidoResult, pagoResult, gastoResult] = await Promise.all([
     supabase
@@ -229,7 +235,8 @@ export async function fetchMesMasAntiguo(): Promise<MesDashboard | null> {
       .maybeSingle(),
     supabase
       .from('pagos')
-      .select('fecha_pago')
+      .select('fecha_pago, pedidos!inner(activo)')
+      .eq('pedidos.activo', true)
       .order('fecha_pago', { ascending: true })
       .limit(1)
       .maybeSingle(),
