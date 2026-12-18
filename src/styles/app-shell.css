@@ -31,6 +31,14 @@
 }
 
 .shell__nav {
+    /* Espacio entre grupos del menú. */
+    --nav-group-gap: var(--sp-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--nav-group-gap);
+}
+
+.shell__nav-group {
     display: flex;
     flex-direction: column;
     gap: 2px;

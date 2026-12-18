@@ -5,6 +5,7 @@ export type CotizacionItemMensaje = {
   talla: string
   precio: number
   cantidad: number
+  empresa: string
 }
 
 export type CotizacionMensajeDatos = {
@@ -24,22 +25,22 @@ export function calcularTotalCotizacion(items: CotizacionItemMensaje[]): number 
  * subtotal por línea y total.
  */
 export function buildCotizacionMensaje({ empresa, items }: CotizacionMensajeDatos): string {
-  const bloques: string[] = ['Hola, le compartimos la cotización de PRISMAR CONFECCIONES.']
+  const bloques: string[] = ['Hola, le comparto la cotización:']
 
   if (empresa) {
-    bloques.push(`Empresa o colegio: ${empresa}`)
+    bloques.push(`${empresa}`)
   }
 
   const productos = items.map((item, index) =>
     [
-      `${index + 1}. ${item.nombre} (Talla ${item.talla})`,
+      `${index + 1}. ${item.nombre} (Talla ${item.talla}) - ${item.empresa}`,
       `    ${item.cantidad} x ${formatCLP(item.precio)} = ${formatCLP(item.precio * item.cantidad)}`,
     ].join('\n'),
   )
 
   bloques.push(['Productos:', ...productos].join('\n'))
   bloques.push(`Total: ${formatCLP(calcularTotalCotizacion(items))}`)
-  bloques.push('Quedamos atentos a sus comentarios.')
+  bloques.push('Quedo atenta a sus comentarios.')
 
   return bloques.join('\n\n')
 }

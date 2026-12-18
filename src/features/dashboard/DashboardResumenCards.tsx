@@ -85,7 +85,7 @@ export function DashboardResumenCards({
 
       <article className={`card dashboard-card dashboard-card--${tonoVariacion}`}>
         <div className="dashboard-card__head">
-          <h2 className="dashboard-card__label">Variación del valor de pagos recibidos</h2>
+          <h2 className="dashboard-card__label">Comparación de pagos</h2>
           <IconoVariacion
             size={16}
             strokeWidth={1.75}

@@ -132,6 +132,7 @@ export function PedidoCotizacionModal({ onClose }: PedidoCotizacionModalProps) {
       empresa: empresaSeleccionada?.nombre ?? null,
       items: values.items.map((item) => ({
         nombre: item.nombre,
+        empresa: item.empresa,
         talla: item.talla,
         precio: toPrecio(item.precio),
         cantidad: toCantidad(item.cantidad),
@@ -198,7 +199,7 @@ export function PedidoCotizacionModal({ onClose }: PedidoCotizacionModalProps) {
                 </p>
               ) : (
                 <p className="field__hint" id="cotizacion-telefono-hint">
-                  WhatsApp se abrirá en este número. Chile por defecto; también admite números
+                  Chile por defecto; también admite números
                   internacionales con +.
                 </p>
               )}
@@ -265,8 +266,7 @@ export function PedidoCotizacionModal({ onClose }: PedidoCotizacionModalProps) {
 
           <div className="pedido-resumen">
             <p className="field__hint pedido-cotizacion__nota">
-              Al enviar se abre WhatsApp con el mensaje listo para compartir. La cotización no
-              crea pedidos ni registra pagos.
+              Al enviar se abre WhatsApp con el mensaje listo para compartir.
             </p>
 
             <p className="pedido-total">
