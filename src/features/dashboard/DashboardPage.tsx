@@ -157,6 +157,11 @@ export function DashboardPage() {
             />
           </div>
 
+          <DashboardGastosMes 
+            key={`gastos-${mes}`} 
+            userId={userId} 
+            mesSeleccionado={mes} />
+
           <DashboardUltimosPedidos
             key={`ultimos-${mes}`}
             userId={userId}
@@ -164,8 +169,6 @@ export function DashboardPage() {
             pedidosEnMes={datos.indicadores.pedidosCreados}
             onVerPedido={(pedidoId) => navigate(`/pedido/${pedidoId}`)}
           />
-
-          <DashboardGastosMes key={`gastos-${mes}`} userId={userId} mesSeleccionado={mes} />
         </>
       ) : null}
     </>
