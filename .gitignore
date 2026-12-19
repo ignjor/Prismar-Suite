@@ -24,9 +24,13 @@ dist-ssr
 *.sw?
 .env
 vite-env.d.ts
+
 .clinerules
-memory-bank
+.clineignore
 .impeccable
+AGENTS.md
+.agent-guides/
+
 
 # Supabase CLI (estado local, nunca se versiona)
 supabase/.branches
