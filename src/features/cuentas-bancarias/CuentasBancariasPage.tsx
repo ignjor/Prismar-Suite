@@ -199,7 +199,7 @@ export function CuentasBancariasPage() {
         <div>
           <h1 className="page-head__title">Cuentas Bancarias</h1>
           <p className="page-head__text">
-            Administra las cuentas disponibles para registrar los pagos de los pedidos.
+            Administra las cuentas para registrar pagos y gastos de tus activdades.
           </p>
         </div>
 
