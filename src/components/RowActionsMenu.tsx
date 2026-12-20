@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { MoreHorizontal } from 'lucide-react'
+import { MoreVertical } from 'lucide-react'
 
 const MENU_MIN_WIDTH = 196
 const MENU_GAP = 6
@@ -18,7 +18,7 @@ type MenuPosition = { top: number; left: number }
 
 export type RowMenuItem = {
   label: string
-  icon: typeof MoreHorizontal
+  icon: typeof MoreVertical
   tone?: 'danger'
   disabled?: boolean
   onSelect: () => void
@@ -188,7 +188,7 @@ export function RowActionsMenu({
         aria-label={label}
         disabled={disabled}
       >
-        {trigger ?? <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />}
+        {trigger ?? <MoreVertical size={16} strokeWidth={1.75} aria-hidden="true" />}
       </button>
 
       {isOpen &&
