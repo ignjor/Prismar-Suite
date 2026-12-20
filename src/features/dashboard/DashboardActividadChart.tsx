@@ -117,7 +117,7 @@ export function DashboardActividadChart({
           Actividad mensual
         </h2>
         <p className="dashboard-chart__subtitle">
-          Pagos recibidos y gastos durante los últimos cinco meses.
+          Flujo neto de los últimos cinco meses.
         </p>
       </div>
 

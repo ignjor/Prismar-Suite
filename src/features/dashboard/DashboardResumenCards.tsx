@@ -66,7 +66,7 @@ export function DashboardResumenCards({
         </div>
 
         <p className="dashboard-card__value">{formatearCantidad(indicadores.pedidosCreados)}</p>
-        <p className="dashboard-card__meta">Activos según fecha de creación</p>
+        <p className="dashboard-card__meta">Creados dentro del mes</p>
       </article>
 
       <article className="card dashboard-card">
@@ -81,7 +81,7 @@ export function DashboardResumenCards({
         </div>
 
         <p className="dashboard-card__value">{formatCLP(indicadores.valorPedidos)}</p>
-        <p className="dashboard-card__meta">Total oficial de pedidos activos</p>
+        <p className="dashboard-card__meta">Total oficial de pedidos del mes</p>
       </article>
 
       <article className={`card dashboard-card dashboard-card--${tonoVariacion}`}>
