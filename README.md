@@ -1,3 +1,9 @@
+<p align="center">
+  <picture>
+    <img alt="Logo de la app" src="public/favicon.svg" width="70">
+  </picture>
+</p>
+
 # Prismar Suite
 
 Aplicación web interna de gestión administrativa para **PRISMAR CONFECCIONES**. Es una SPA (React + Vite) que usa Supabase para autenticación, base de datos PostgreSQL con RLS, PostgREST y una Edge Function administrativa, y que se publica como assets estáticos mediante **Cloudflare Workers**.
